@@ -28,7 +28,7 @@ extension FileSystemTestSupport.ItemMetadata {
         )
         return .init(
             fileId: UInt64(metadata.inode.rawValue),
-            deviceId: UInt32(truncatingIfNeeded: metadata.deviceID.rawValue)
+            deviceId: UInt64(truncatingIfNeeded: metadata.deviceID.rawValue)
         )
         #endif
     }

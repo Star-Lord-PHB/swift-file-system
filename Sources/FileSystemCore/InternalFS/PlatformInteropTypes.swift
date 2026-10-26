@@ -27,10 +27,12 @@ public enum PlatformInteropTypes {
 
     #if canImport(WinSDK)
     public typealias FileId = UInt128
+    /// The identifier of the volume holding a file: its volume serial number
     public typealias DeviceId = UInt64
     #else
     public typealias FileId = UInt64
-    public typealias DeviceId = UInt32
+    /// The identifier of the device holding a file: its `st_dev` as a 64-bit value
+    public typealias DeviceId = UInt64
     #endif
 
     #if canImport(WinSDK)
@@ -71,12 +73,12 @@ public enum PlatformInteropTypes {
 
         package let platformStat: PlatformStat
 
-        package var st_dev: UInt32 { .init(platformStat.st_dev) }
-        package var st_ino: UInt64 { .init(platformStat.st_ino) }
-        package var st_mode: mode_t { .init(platformStat.st_mode) }
-        package var st_nlink: UInt32 { .init(platformStat.st_nlink) }
-        package var st_rdev: UInt32 { .init(platformStat.st_rdev) }
-        package var st_size: UInt64 { .init(platformStat.st_size) }
+        package var st_dev: UInt64 { .init(truncatingIfNeeded: platformStat.st_dev) }
+        package var st_ino: UInt64 { .init(truncatingIfNeeded: platformStat.st_ino) }
+        package var st_mode: mode_t { .init(truncatingIfNeeded: platformStat.st_mode) }
+        package var st_nlink: UInt32 { .init(truncatingIfNeeded: platformStat.st_nlink) }
+        package var st_rdev: UInt64 { .init(truncatingIfNeeded: platformStat.st_rdev) }
+        package var st_size: UInt64 { .init(truncatingIfNeeded: platformStat.st_size) }
 
         #if !canImport(WinSDK)
         package var st_uid: UInt32 { platformStat.st_uid }
