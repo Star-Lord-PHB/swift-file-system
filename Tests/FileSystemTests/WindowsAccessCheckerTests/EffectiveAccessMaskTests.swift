@@ -246,6 +246,51 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
     }
 
 
+    // The thread impersonates a copy of the process token in which Everyone is deny-only, so
+    // the DACL's only entry stops applying exactly while the impersonation lasts.
+    @Test
+    func `ForCurrentProcess uses the impersonation token of the calling thread`() throws {
+
+        let acl = WindowsRawAcl(entries: [
+            .init(permission: fileGenericRead, trustee: .everyone)
+        ])
+        let sd = makeSelfRelativeSD(dacl: .acl(acl))
+        let checker = WindowsAccessChecker()
+
+        var optionalProcessToken = nil as HANDLE?
+        try #require(
+            OpenProcessToken(
+                GetCurrentProcess(),
+                DWORD(TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE),
+                &optionalProcessToken
+            )
+        )
+        let processToken = try #require(optionalProcessToken)
+        defer { CloseHandle(processToken) }
+
+        var optionalRestrictedToken = nil as HANDLE?
+        try #require(
+            WindowsSid.everyone.withUnsafePSid { everyoneSid in
+                var disabledSid = SID_AND_ATTRIBUTES(Sid: everyoneSid, Attributes: 0)
+                return CreateRestrictedToken(processToken, 0, 1, &disabledSid, 0, nil, 0, nil, &optionalRestrictedToken)
+            }
+        )
+        let restrictedToken = try #require(optionalRestrictedToken)
+        defer { CloseHandle(restrictedToken) }
+
+        #expect(try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: sd) == fileGenericRead)
+
+        try #require(ImpersonateLoggedOnUser(restrictedToken))
+        do {
+            defer { _ = RevertToSelf() }
+            #expect(try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: sd) == [])
+        }
+
+        #expect(try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: sd) == fileGenericRead)
+
+    }
+
+
     // White-box smoke test: the implementation shares one process-wide Authz resource
     // manager, so this hammers concurrent context creation and checks against that one
     // handle. It can only demonstrate that concurrent use is safe (a crash or wrong

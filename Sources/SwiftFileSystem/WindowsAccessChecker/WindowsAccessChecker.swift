@@ -20,8 +20,8 @@ extension WindowsAccessChecker {
     ///   - securityDescriptor: The security descriptor to evaluate against.
     /// 
     /// - Attention: To evaluate the effective access mask for the current process, use 
-    ///              ``effectiveAccessMaskForCurrentProcess(whenAccessing:)`` instead, which uses the 
-    ///              actual process token instead of the SID of the current account.
+    ///              ``effectiveAccessMaskForCurrentProcess(whenAccessing:)`` instead, which evaluates
+    ///              an actual token rather than just the SID of the current account.
     /// 
     /// - Attention: The security descriptor must carry an owner. Evaluating one without it fails with
     ///              an invalid-parameter error.
@@ -39,12 +39,12 @@ extension WindowsAccessChecker {
     }
 
 
-    /// Evaluates the access mask the calling process would be granted by the security descriptor.
+    /// Evaluates the access mask the current process would be granted by the security descriptor.
     ///
-    /// The evaluation context is built from the process token, so the token's actual group list — including
-    /// deny-only and restricted SIDs — is reflected. This is more faithful than calling 
-    /// ``effectiveAccessMask(for:whenAccessing:)`` with the current identity when trying to evaluate 
-    /// the access for the current process.
+    /// The check uses the calling thread's impersonation token if the thread is impersonating, and
+    /// the process token otherwise. Either way the token's actual group list — including deny-only
+    /// and restricted SIDs — is reflected. This is more faithful than calling 
+    /// ``effectiveAccessMask(for:whenAccessing:)`` with the current identity.
     /// 
     /// - Attention: The security descriptor must carry an owner. Evaluating one without it fails with
     ///              an invalid-parameter error.

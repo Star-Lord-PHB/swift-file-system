@@ -20,6 +20,9 @@ public protocol PlatformAccountSystemProtocol: Sendable {
     ) throws(PlatformError) -> PlatformIdentity?
 
     /// Gets the identity of the current process.
+    ///
+    /// - Note: On Windows, this is the user of the calling thread's impersonation token if the thread is
+    ///         impersonating, and the user of the process token otherwise.
     func currentIdentity() throws(PlatformError) -> PlatformIdentity
 
 }

@@ -22,6 +22,10 @@ public protocol AsyncPlatformAccountSystemProtocol: Sendable {
     ) async throws(PlatformError) -> PlatformIdentity?
 
     /// Gets the identity of the current process.
+    ///
+    /// - Attention: On Windows, the lookup runs on an executor thread, so impersonation on the calling
+    ///              thread is not carried over: this is the user of the executor thread's impersonation
+    ///              token if it has one, and the user of the process token otherwise.
     @concurrent
     func currentIdentity() async throws(PlatformError) -> PlatformIdentity
 
