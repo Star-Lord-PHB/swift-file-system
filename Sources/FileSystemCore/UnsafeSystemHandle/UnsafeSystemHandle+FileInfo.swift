@@ -233,10 +233,10 @@ extension UnsafeSystemHandle {
         #if canImport(WinSDK)
 
         var basicInfo = FILE_BASIC_INFO(
-            CreationTime: .init(QuadPart: -1), 
-            LastAccessTime: .init(QuadPart: -1), 
-            LastWriteTime: .init(QuadPart: -1), 
-            ChangeTime: .init(QuadPart: -1), 
+            CreationTime: .init(QuadPart: 0), 
+            LastAccessTime: .init(QuadPart: 0), 
+            LastWriteTime: .init(QuadPart: 0), 
+            ChangeTime: .init(QuadPart: 0), 
             FileAttributes: attributes.normalized.rawValue
         )
 
