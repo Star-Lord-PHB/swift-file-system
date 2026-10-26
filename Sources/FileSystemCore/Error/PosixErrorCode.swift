@@ -81,6 +81,8 @@ extension SystemErrorCode {
     @inlinable public static var noEnoughSpace: Self { .init(rawValue: ENOSPC) }
     /// `ENOTSUP`
     @inlinable public static var operationNotSupported: Self { .init(rawValue: ENOTSUP) }
+    /// `EOPNOTSUPP`
+    @inlinable public static var operationNotSupportedOnSocket: Self { .init(rawValue: EOPNOTSUPP) }
     /// `ECANCELED`
     @inlinable public static var operationCanceled: Self { .init(rawValue: ECANCELED) }
 
@@ -110,7 +112,7 @@ extension SystemErrorCode {
             case .badFileDescriptor: .invalidHandle
             case .noEnoughSpace: .noEnoughSpace
             case .fileNameTooLong: .nameTooLong
-            case .operationNotSupported: .unsupported
+            case .operationNotSupported, .operationNotSupportedOnSocket, .functionNotImplemented: .unsupported
             case .valueTooLarge: .arithmeticOverflow
             case .tooManyLevelSymbolicLinks: .pathResolutionFailed
             case .brokenPipe: .brokenPipe
