@@ -209,9 +209,34 @@ extension InternalFS {
         permissions: FilePermissions,
         followSymlink: Bool
     ) throws(LowLevelError) {
-        try execThrowingCFunction {
-            path.withPlatformString { pathPtr in 
-                fchmodat(AT_FDCWD, pathPtr, permissions.rawValue, followSymlink ? 0 : AT_SYMLINK_NOFOLLOW)
+        if followSymlink {
+            try execThrowingCFunction {
+                path.withPlatformString { pathPtr in 
+                    chmod(pathPtr, permissions.rawValue)
+                }
+            }
+        } else {
+            do {
+                try execThrowingCFunction {
+                    path.withPlatformString { pathPtr in 
+                        fchmodat(AT_FDCWD, pathPtr, permissions.rawValue, AT_SYMLINK_NOFOLLOW)
+                    }
+                }
+            } catch let originalError where originalError.kind == .unsupported {
+                #if os(Linux) || os(Android)
+                let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .none, followSymlink: false))
+                if try handle.type() == .symlink { throw originalError }
+                do {
+                    try execThrowingCFunction {
+                        chmod("/proc/self/fd/\(handle.unsafeRawHandle)", permissions.rawValue)
+                    }
+                } catch where error.kind == .notFound {
+                    throw originalError
+                }
+                try handle.close()
+                #else
+                throw originalError
+                #endif
             }
         }
     }
