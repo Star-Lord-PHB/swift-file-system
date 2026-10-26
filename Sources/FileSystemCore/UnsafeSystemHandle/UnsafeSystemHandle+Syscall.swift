@@ -781,6 +781,220 @@ extension UnsafeSystemHandle {
 
 
 
+#if canImport(WinSDK)
+extension UnsafeSystemHandle {
+
+    package func volumeSupportPosixUnlinkRename() -> Bool {
+        var fileSystemFlags = 0 as DWORD
+        let success = GetVolumeInformationByHandleW(unsafeRawHandle, nil, 0, nil, nil, &fileSystemFlags, nil, 0)
+        guard success else { return false }
+        return fileSystemFlags & DWORD(FILE_SUPPORTS_POSIX_UNLINK_RENAME) != 0
+    }
+
+    package func posixSemanticRename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
+
+        // The NT layer does not resolve working-directory-relative names.
+        let absoluteDstPath = try Self.windowsFullPath(of: dstPath)
+
+        let nameBytes = absoluteDstPath.length * MemoryLayout<WCHAR>.size
+        // FILE_RENAME_INFO already reserves one WCHAR, which holds the terminator.
+        let infoSize = MemoryLayout<FILE_RENAME_INFO>.size + nameBytes
+
+        let infoBuffer = UnsafeMutableRawPointer.allocate(
+            byteCount: infoSize,
+            alignment: MemoryLayout<FILE_RENAME_INFO>.alignment
+        )
+        defer { infoBuffer.deallocate() }
+        infoBuffer.initializeMemory(as: UInt8.self, repeating: 0, count: infoSize)
+
+        let info = infoBuffer.assumingMemoryBound(to: FILE_RENAME_INFO.self)
+        info.pointee.Flags = DWORD(FILE_RENAME_FLAG_POSIX_SEMANTICS)
+            | (replace ? DWORD(FILE_RENAME_FLAG_REPLACE_IF_EXISTS) : 0)
+        info.pointee.RootDirectory = nil
+        info.pointee.FileNameLength = DWORD(nameBytes)
+
+        let nameOffset = MemoryLayout<FILE_RENAME_INFO>.offset(of: \.FileName)!
+        absoluteDstPath.withPlatformString { dstPtr in
+            (infoBuffer + nameOffset).copyMemory(from: dstPtr, byteCount: nameBytes)
+        }
+
+        try execThrowingCFunction {
+            SetFileInformationByHandle(unsafeRawHandle, FileRenameInfoEx, infoBuffer, DWORD(infoSize))
+        } onError: { () throws(LowLevelError) in
+            let error = LowLevelError.fromLastError()
+            switch error?.systemCode {
+                // On the replace path the kernel reports a directory destination with
+                // the same code as a genuine permission problem.
+                case .accessDenied where replace:
+                    throw error!.overridingKind(.windows.permissionDeniedOrIsADirectory)
+                default:
+                    throw error ?? .unknown
+            }
+        }
+
+    }
+
+
+    private func _rename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
+
+        // The NT layer does not resolve working-directory-relative names.
+        let absoluteDstPath = try Self.windowsFullPath(of: dstPath)
+
+        let nameBytes = absoluteDstPath.length * MemoryLayout<WCHAR>.size
+        // FILE_RENAME_INFO already reserves one WCHAR, which holds the terminator.
+        let infoSize = MemoryLayout<FILE_RENAME_INFO>.size + nameBytes
+
+        let infoBuffer = UnsafeMutableRawPointer.allocate(
+            byteCount: infoSize,
+            alignment: MemoryLayout<FILE_RENAME_INFO>.alignment
+        )
+        defer { infoBuffer.deallocate() }
+        infoBuffer.initializeMemory(as: UInt8.self, repeating: 0, count: infoSize)
+
+        let info = infoBuffer.assumingMemoryBound(to: FILE_RENAME_INFO.self)
+        info.pointee.ReplaceIfExists = replace ? 1 : 0
+        info.pointee.RootDirectory = nil
+        info.pointee.FileNameLength = DWORD(nameBytes)
+
+        let nameOffset = MemoryLayout<FILE_RENAME_INFO>.offset(of: \.FileName)!
+        absoluteDstPath.withPlatformString { dstPtr in
+            (infoBuffer + nameOffset).copyMemory(from: dstPtr, byteCount: nameBytes)
+        }
+
+        try execThrowingCFunction {
+            SetFileInformationByHandle(unsafeRawHandle, FileRenameInfo, infoBuffer, DWORD(infoSize))
+        }
+
+    }
+
+
+    /// Renames the item without POSIX semantics, for volumes lacking `FILE_SUPPORTS_POSIX_UNLINK_RENAME`.
+    ///
+    /// `FileRenameInfo` never replaces an entry carrying the DIRECTORY attribute, so when replacing is
+    /// requested such a destination is deleted through its own handle first: an empty directory for a
+    /// directory source, a directory symlink or junction for any other source. Unlike
+    /// ``posixSemanticRename(to:replace:)`` this takes several steps, and a deleted destination only goes
+    /// once every other handle to it is closed.
+    package func rename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
+
+        // No data or delete access, so neither the entry's DACL nor the share modes of other
+        // handles block the inspection.
+        func openDstHandle() throws(LowLevelError) -> UnsafeSystemHandle {
+            try UnsafeSystemHandle.open(
+                at: dstPath,
+                openOptions: .init(
+                    access: .none,
+                    creation: .never,
+                    followSymlink: false,
+                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                    windowsExtraAccess: .readAttributes,
+                    windowsShareMode: [.read, .write, .delete]
+                )
+            )
+        }
+
+        func unlinkAndClose(_ dstHandle: consuming UnsafeSystemHandle) throws(LowLevelError) {
+            let deleteHandle = try dstHandle.reOpen(withAccess: .delete, openOptions: ULONG(FILE_OPEN_REPARSE_POINT))
+            try deleteHandle.unlink()
+            try deleteHandle.close()
+            try dstHandle.close()
+        }
+
+        do {
+            try _rename(to: dstPath, replace: false)
+            return
+        } catch let error where replace && error.kind == .alreadyExists {
+            // The existing destination is replaced below.
+        } catch let error where replace && error.systemCode == .accessDenied {
+            throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)
+        }
+
+        do throws(LowLevelError) {
+
+            if try type() != .directory {
+                do throws(LowLevelError) {
+                    try _rename(to: dstPath, replace: true)
+                } catch let error where error.systemCode == .accessDenied {
+                    // A destination that cannot be inspected keeps the original error.
+                    guard let dstHandle = try? openDstHandle() else { throw error }
+                    // Only a directory symlink or junction is deleted and retried. A real directory
+                    // (non-surrogate reparse ones such as cloud placeholders included) keeps the error.
+                    guard
+                        (try? dstHandle.attributes())?.contains(.windows.isDirectory) == true,
+                        let dstKind = try? dstHandle.type(), dstKind != .directory
+                    else { throw error }
+                    try unlinkAndClose(dstHandle)
+                    try _rename(to: dstPath, replace: true)
+                }
+                return
+            }
+
+            // A directory only replaces an empty directory, which is deleted first.
+            do throws(LowLevelError) {
+                let dstHandle = try openDstHandle()
+                guard try dstHandle.type() == .directory else {
+                    throw .init(kind: .notADirectory)
+                }
+                // The source itself under another spelling, e.g. its 8.3 short name, which FAT reports
+                // as a collision: there is nothing to replace, and deleting it would lose the source.
+                // A directory has no other hard links, so the same identifier means the same entry.
+                if try identifier() == dstHandle.identifier() { return }
+                try unlinkAndClose(dstHandle)
+            } catch let error where error.kind == .notFound {
+                // Only a destination that vanished since the first attempt is ignored.
+            }
+
+            try _rename(to: dstPath, replace: true)
+
+        } catch let error where error.systemCode == .accessDenied {
+            throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)
+        }
+
+    }
+
+
+    package func unlink() throws(LowLevelError) {
+
+        var info = FILE_DISPOSITION_INFO()
+        info.DeleteFileA = 1
+
+        try execThrowingCFunction {
+            SetFileInformationByHandle(unsafeRawHandle, FileDispositionInfo, &info, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
+        } onError: { () throws(LowLevelError) in
+            let error = LowLevelError.fromLastError() ?? .unknown
+            switch error.systemCode {
+                case .accessDenied:
+                    throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)
+                default:
+                    throw error
+            }
+        }
+
+    }
+
+
+    private static func windowsFullPath(of path: FilePath) throws(LowLevelError) -> FilePath {
+
+        let fullPath = path.withPlatformString { pathPtr in
+            let requiredLength = GetFullPathNameW(pathPtr, 0, nil, nil)
+            guard requiredLength > 0 else { return nil as FilePath? }
+            return withUnsafeTemporaryAllocation(of: WCHAR.self, capacity: Int(requiredLength)) { buffer in
+                let writtenLength = GetFullPathNameW(pathPtr, requiredLength, buffer.baseAddress, nil)
+                guard writtenLength > 0, writtenLength < requiredLength else { return nil as FilePath? }
+                return FilePath(platformString: buffer.baseAddress!)
+            }
+        }
+
+        guard let fullPath else { try LowLevelError.assertError() }
+        return fullPath
+
+    }
+
+}
+#endif
+
+
+
 extension UnsafeUnownedSystemHandle {
 
     package func duplicate() throws(LowLevelError) -> UnsafeSystemHandle {

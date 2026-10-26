@@ -108,6 +108,7 @@ extern const ACCESS_MASK _FILE_ALL_ACCESS;
 #define FILE_DIRECTORY_FILE                     0x00000001
 #define FILE_SYNCHRONOUS_IO_NONALERT            0x00000020
 #define FILE_NON_DIRECTORY_FILE                 0x00000040
+#define FILE_OPEN_REPARSE_POINT                 0x00200000
 #define FILE_OPEN_FOR_BACKUP_INTENT             0x00004000
 
 

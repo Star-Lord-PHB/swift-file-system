@@ -116,6 +116,33 @@ extension UnsafeSystemHandle {
 
 
 
+#if canImport(WinSDK)
+extension UnsafeSystemHandle {
+    package func identifier() throws(LowLevelError) -> FileIdentifier {
+        do {
+            var fileIdInfo = FILE_ID_INFO()
+            try execThrowingCFunction {
+                GetFileInformationByHandleEx(
+                    unsafeRawHandle, FileIdInfo, &fileIdInfo, DWORD(MemoryLayout<FILE_ID_INFO>.size)
+                )
+            }
+            return .init(fileId: fileIdInfo.FileId.uint128, deviceId: fileIdInfo.VolumeSerialNumber)
+        } catch {
+            var info = BY_HANDLE_FILE_INFORMATION()
+            try execThrowingCFunction {
+                GetFileInformationByHandle(unsafeRawHandle, &info)
+            }
+            return .init(
+                fileId: UInt128(info.nFileIndexHigh) << 32 | UInt128(info.nFileIndexLow), 
+                deviceId: .init(truncatingIfNeeded: info.dwVolumeSerialNumber)
+            )
+        }
+    }
+}
+#endif
+
+
+
 extension UnsafeSystemHandle {
 
     package func setTimes(
