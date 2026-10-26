@@ -323,12 +323,14 @@ extension InternalFS {
         replace: Bool
     ) throws(LowLevelError) {
 
-        let flags = replace ? UInt32(0) : UInt32(RENAME_NOREPLACE)
-
         try execThrowingCFunction {
             srcPath.withPlatformString { srcPtr in
                 dstPath.withPlatformString { dstPtr in
-                    renameat2(AT_FDCWD, srcPtr, AT_FDCWD, dstPtr, flags)
+                    if replace {
+                        renameat(AT_FDCWD, srcPtr, AT_FDCWD, dstPtr)
+                    } else {
+                        renameat2(AT_FDCWD, srcPtr, AT_FDCWD, dstPtr, UInt32(RENAME_NOREPLACE))
+                    }
                 }
             }
         }
