@@ -194,6 +194,13 @@ package struct UnsafeOwnedMutableAutoPointer<Pointee: ~Copyable>: ~Copyable {
         allocator.dealloc(pointer: unsafeRawPtr)
     }
 
+    package consuming func immutableCast() -> UnsafeOwnedAutoPointer<Pointee> {
+        let ptr = unsafeRawPtr
+        let allocator = self.allocator
+        discard self
+        return .init(owningPointer: .init(ptr), allocator: allocator)
+    }
+
     package consuming func take() -> UnsafeMutablePointer<Pointee> {
         let ptr = unsafeRawPtr
         discard self

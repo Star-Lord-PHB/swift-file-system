@@ -144,6 +144,19 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
         }
     }
 
+    /// Create an independent copy of the security descriptor, with its own copies of the control flags, ACLs, owner
+    /// and group.
+    public func copy() -> WindowsAbsoluteSecurityDescriptor {
+        var newCopy = WindowsAbsoluteSecurityDescriptor()
+        newCopy._psd.pointee.Control = self._psd.pointee.Control
+        newCopy.dacl = self.dacl.copy()
+        newCopy.sacl = self.sacl.copy()
+        newCopy.owner = self.owner
+        newCopy.group = self.group
+        newCopy.preconditionValid()
+        return newCopy
+    }
+
     fileprivate func preconditionValid(file: StaticString = #file, line: UInt = #line) {
 
         precondition(IsValidSecurityDescriptor(_psd.unsafeRawPtr), "Invalid security descriptor", file: file, line: line)
@@ -308,7 +321,7 @@ extension WindowsAbsoluteSecurityDescriptor {
 extension WindowsAbsoluteSecurityDescriptor {
 
     package init(converting selfRelativeSd: borrowing WindowsSelfRelativeSecurityDescriptor) throws(LowLevelError) {
-        try self.init(converting: selfRelativeSd.psd.unownedView())
+        try self.init(converting: selfRelativeSd.psd)
     }
 
 
@@ -391,6 +404,40 @@ extension WindowsAbsoluteSecurityDescriptor {
             owner: owner.map { .init(psid: .init(owningResource: $0, freeingFunc: { $0.deallocate() })) },
             group: group.map { .init(psid: .init(owningResource: $0, freeingFunc: { $0.deallocate() })) }
         )
+
+    }
+
+
+    package init(copying sdPtr: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>) throws(LowLevelError) {
+
+        let view = WindowsSecurityDescriptorView(psd: sdPtr)
+
+        self.init()
+
+        self._psd.pointee.Control = view.control.rawValue & (~WindowsSecurityDescriptorControl.ReadOnlyControlFlags.selfRelative.rawValue)
+
+        self.dacl = if view.control.contains(.daclPresent) {
+            switch view.dacl?.detach() {
+                case .some(let dacl): .acl(dacl)
+                case .none: .null
+            }
+        } else {
+            .absent
+        }
+
+        self.sacl = if view.control.contains(.saclPresent) {
+            switch view.sacl?.detach() {
+                case .some(let sacl): .acl(sacl)
+                case .none: .null
+            }
+        } else {
+            .absent
+        }
+
+        self.owner = view.owner?.detach()
+        self.group = view.group?.detach()
+
+        self.preconditionValid()
 
     }
 

@@ -68,6 +68,54 @@ public enum WindowsRawAclState: ~Copyable, Sendable {
         }
     }
 
+    package mutating func insertAce(_ ace: WindowsRawAceView, at index: Int) {
+        switch consume self {
+            case .acl(var acl):
+                acl.insertAce(ace, at: index)
+                self = .acl(acl)
+            case .absent:
+                var newAcl = WindowsRawAcl()
+                newAcl.insertAce(ace, at: index)
+                self = .acl(newAcl)
+            case .null:
+                var newAcl = WindowsRawAcl()
+                newAcl.insertAce(ace, at: index)
+                self = .acl(newAcl)
+        }
+    }
+
+    package mutating func appendAce(_ ace: WindowsRawAceView) {
+        switch consume self {
+            case .acl(var acl):
+                acl.appendAce(ace)
+                self = .acl(acl)
+            case .absent:
+                var newAcl = WindowsRawAcl()
+                newAcl.appendAce(ace)
+                self = .acl(newAcl)
+            case .null:
+                var newAcl = WindowsRawAcl()
+                newAcl.appendAce(ace)
+                self = .acl(newAcl)
+        }
+    }
+
+    package mutating func appendAceList(from acl: WindowsRawAcl.View, range: some RangeExpression<Int>) {
+        switch consume self {
+            case .acl(var selfAcl):
+                selfAcl.appendAceList(from: acl, range: range)
+                self = .acl(selfAcl)
+            case .absent:
+                var newAcl = WindowsRawAcl()
+                newAcl.appendAceList(from: acl, range: range)
+                self = .acl(newAcl)
+            case .null:
+                var newAcl = WindowsRawAcl()
+                newAcl.appendAceList(from: acl, range: range)
+                self = .acl(newAcl)
+        }
+    }
+
     /// Takes the ACL value out of an `.acl` state, leaving `newState` behind
     /// 
     /// The state always becomes `newState` even when there was no ACL to take.
@@ -82,6 +130,16 @@ public enum WindowsRawAclState: ~Copyable, Sendable {
             case .null:
                 self = newState
                 return nil
+        }
+    }
+
+
+    /// Creates an independent copy of the state, including its own copy of the ACL if one is present.
+    public func copy() -> WindowsRawAclState {
+        switch self {
+            case .absent: return .absent
+            case .null: return .null
+            case .acl(let acl): return .acl(acl.copy())
         }
     }
 

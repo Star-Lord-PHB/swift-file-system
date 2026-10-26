@@ -263,6 +263,22 @@ public struct WindowsACEType: Sendable, RawRepresentable, Hashable {
         self.rawValue = rawValue
     }
 
+    /// The lowest ACL revision whose ACLs may contain an ACE of this type
+    package var requiredRevision: BYTE {
+        switch self {
+            case 
+                .accessAllowedObject, .accessAllowedCallBackObject, 
+                .accessDeniedObject, .accessDeniedCallBackObject, 
+                .systemAlarmObject, .systemAlarmCallBackObject, 
+                .systemAuditObject, .systemAuditCallBackObject: 
+                return .init(ACL_REVISION_DS)
+            case .accessAllowedCompound:
+                return .init(ACL_REVISION3)
+            default: 
+                return .init(ACL_REVISION)
+        }
+    }
+
     /// Access-allowed ACE (`ACCESS_ALLOWED_ACE_TYPE`)
     public static var accessAllowed: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_ACE_TYPE)) }
     /// Access-allowed callback ACE (`ACCESS_ALLOWED_CALLBACK_ACE_TYPE`)

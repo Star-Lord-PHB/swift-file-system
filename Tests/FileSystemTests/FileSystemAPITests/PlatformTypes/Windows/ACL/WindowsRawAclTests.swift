@@ -246,6 +246,33 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
     }
 
+
+    // NOTE: object ACEs are only valid in an `ACL_REVISION_DS` ACL, so appending one to a new
+    // ACL (which starts at `ACL_REVISION`) must raise its revision; other types leave it as is.
+    @Test(
+        arguments: [
+            ("D:(XA;;0x120089;;;WD;(Member_of {SID(BA)}))", BYTE(ACL_REVISION)),
+            ("D:(OA;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;;WD)", BYTE(ACL_REVISION_DS)),
+            ("D:(ZA;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;;WD;(Member_of {SID(BA)}))", BYTE(ACL_REVISION_DS))
+        ] as [(String, BYTE)]
+    )
+    func `Appending an ACE raises the ACL revision its type needs`(_ sddl: String, _ revision: BYTE) throws {
+
+        let descriptor = try makeDescriptor(fromSddl: sddl)
+        var acl = WindowsRawAcl()
+
+        if let dacl = descriptor.view.dacl {
+            acl.appendAce(dacl[0])
+        }
+
+        #expect(acl.aceCount == 1)
+        #expect(acl.revision == revision)
+        acl.withUnsafePACL { aclPointer in
+            #expect(IsValidAcl(aclPointer))
+        }
+
+    }
+
 }
 
 #endif

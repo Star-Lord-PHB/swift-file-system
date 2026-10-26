@@ -29,6 +29,22 @@ extension WindowRawAclProtocol where Self: ~Copyable & ~Escapable {
         }
     }
 
+    package var size: Int {
+        return self.withUnsafePACL { pacl in
+            Int(pacl.pointee.AclSize)
+        }
+    }
+
+    package var sizeInUse: Int {
+        var info = ACL_SIZE_INFORMATION()
+        self.withUnsafePACL { pacl in
+            guard GetAclInformation(pacl, &info, DWORD(MemoryLayout<ACL_SIZE_INFORMATION>.size), AclSizeInformation) else {
+                preconditionFailure("Failed to get ACL size information: \(LowLevelError.fromLastError()!)")
+            }
+        }
+        return Int(info.AclBytesInUse)
+    }
+
     /// Access the ACE at the specified index.
     public subscript(_ index: Int) -> WindowsRawAceView {
         @_lifetime(borrow self)

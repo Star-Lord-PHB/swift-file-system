@@ -8,10 +8,14 @@ import SystemPackage
 /// Wrapper for Windows SECURITY_DESCRIPTOR that is self-relative
 public struct WindowsSelfRelativeSecurityDescriptor: ~Copyable {
 
-    package let psd: UnsafeOwnedAutoPointer<SECURITY_DESCRIPTOR>
+    fileprivate let _psd: UnsafeOwnedAutoPointer<SECURITY_DESCRIPTOR>
+    package var psd: UnsafeUnownedPointer<SECURITY_DESCRIPTOR> {
+        @_lifetime(borrow self)
+        get { _psd.unownedView() }
+    }
 
     package init(psd: consuming UnsafeOwnedAutoPointer<SECURITY_DESCRIPTOR>) {
-        self.psd = psd
+        self._psd = psd
         precondition(self.isValid(), "Invalid SECURITY_DESCRIPTOR pointer")
     }
 
@@ -31,7 +35,7 @@ public struct WindowsSelfRelativeSecurityDescriptor: ~Copyable {
 
     /// Gets an unowned view of the security descriptor.
     public var view: WindowsSecurityDescriptorView {
-        .init(psd: psd.unownedView())
+        .init(psd: psd)
     }
 
     /// Access the underlying SECURITY_DESCRIPTOR pointer in a closure.
@@ -50,7 +54,7 @@ public struct WindowsSelfRelativeSecurityDescriptor: ~Copyable {
 
     /// Creates a fully parsed representation of the security descriptor.
     public func fullyParsedDescriptor() -> WindowsSecurityDescriptor {
-        return .init(unsafeFromSecurityDescriptorPtr: psd.unownedView())
+        return .init(unsafeFromSecurityDescriptorPtr: psd)
     }
 
     /// Create an absolute copy of the self-relative security descriptor.
@@ -83,31 +87,32 @@ extension WindowsSelfRelativeSecurityDescriptor {
 
     /// The DACL state
     public var dacl: WindowsRawAclStateView {
-        .init(unsafeExtractingFromPSD: psd.unownedView(), type: .dacl)
+        .init(unsafeExtractingFromPSD: psd, type: .dacl)
     }
 
     /// The SACL state
     public var sacl: WindowsRawAclStateView {
-        .init(unsafeExtractingFromPSD: psd.unownedView(), type: .sacl)
+        .init(unsafeExtractingFromPSD: psd, type: .sacl)
     }
 
-    /// The control flags and the revision number of the security descriptor.
+    /// The control flags of the security descriptor.
     public var control: WindowsSecurityDescriptorControl {
-        return WindowsSecurityDescriptorControl.make(unsafeExtractingFromPSD: psd.unownedView()).control
+        return WindowsSecurityDescriptorControl.make(unsafeExtractingFromPSD: psd).control
     }
 
+    /// The revision number of the security descriptor.
     public var revision: DWORD {
-        return WindowsSecurityDescriptorControl.make(unsafeExtractingFromPSD: psd.unownedView()).revision
+        return WindowsSecurityDescriptorControl.make(unsafeExtractingFromPSD: psd).revision
     }
 
     /// The owner SID and whether it is defaulted, if present.
     public var owner: (sid: WindowsSid.View, defaulted: Bool)? {
-        return WindowsSid.View.make(unsafeExtractingOwnerFromPSD: psd.unownedView())
+        return WindowsSid.View.make(unsafeExtractingOwnerFromPSD: psd)
     }
 
     /// The group SID and whether it is defaulted, if present.
     public var group: (sid: WindowsSid.View, defaulted: Bool)? {
-        return WindowsSid.View.make(unsafeExtractingGroupFromPSD: psd.unownedView())
+        return WindowsSid.View.make(unsafeExtractingGroupFromPSD: psd)
     }
 
 }

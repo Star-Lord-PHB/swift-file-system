@@ -54,6 +54,92 @@ public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
         }
     }
 
+    /// Updates the ACL by adding a single new rule described in the given ``WindowsExplicitAccess``.
+    /// - Parameter entry: The ``WindowsExplicitAccess`` describing the new rule to be added to the ACL.
+    public mutating func addEntry(_ entry: WindowsExplicitAccess) {
+        entry.withUnsafeRawExplicitAccess { rawEA in
+            withUnsafePointer(to: rawEA) { ptr in
+                let newPacl = try! Self.addEntries(.init(unownedBuffer: .init(start: ptr, count: 1)), toAcl: self.pacl.unownedView())
+                self = .init(pacl: newPacl)
+            }
+        }
+    }
+
+    private mutating func allocateEnoughSpace(forAdditionalByteCount additionalByteCount: Int) {
+        let currentSizeInUse = self.sizeInUse
+        let requiredByteCount = currentSizeInUse + additionalByteCount
+        guard self.size < requiredByteCount else { return }
+        precondition(requiredByteCount <= 0xFFFC, "Requrie \(requiredByteCount) bytes for the new ACL, exceeding the maximum size (64K)")
+        let newSize = min(max(self.size * 2, requiredByteCount), 0xFFFC)
+        let newPacl = UnsafeOwnedMutableRawAutoPointer.swiftAllocate(byteCount: newSize, alignment: MemoryLayout<ACL>.alignment)
+            .assumingMemoryBound(to: ACL.self)
+        guard InitializeAcl(newPacl.unsafeRawPtr, DWORD(newSize), DWORD(self.revision)) else {
+            preconditionFailure("Failed to initialize new ACL: \(LowLevelError.fromLastError()!)")
+        }
+        if self.aceCount > 0 {
+            let currentAceListSize = currentSizeInUse - MemoryLayout<ACL>.size
+            let currentAceListBasePtr = UnsafeMutableRawPointer(self.pacl.unsafelyCastedMutableRawPtr) + MemoryLayout<ACL>.size
+            guard 
+                AddAce(newPacl.unsafeRawPtr, DWORD(self.revision), DWORD(MAXDWORD), currentAceListBasePtr, DWORD(currentAceListSize)) 
+            else {
+                preconditionFailure("Failed to copy existing ACEs to new ACL: \(LowLevelError.fromLastError()!)")
+            }
+        }
+        self.pacl = newPacl.immutableCast()
+    }
+
+    package mutating func insertAce(_ ace: WindowsRawAceView, at index: Int) {
+        allocateEnoughSpace(forAdditionalByteCount: ace.size)
+        guard 
+            AddAce(
+                self.pacl.unsafelyCastedMutableRawPtr,
+                DWORD(max(self.revision, ace.type.requiredRevision)),
+                DWORD(truncatingIfNeeded: index),
+                ace.pace.unsafelyCastedMutableRawPtr,
+                DWORD(ace.size)
+            ) 
+        else {
+            preconditionFailure("Failed to insert ACE at index \(index): \(LowLevelError.fromLastError()!)")
+        }
+    }
+
+    package mutating func appendAce(_ ace: WindowsRawAceView) {
+        self.insertAce(ace, at: Int(truncatingIfNeeded: MAXDWORD))
+    }
+
+    package mutating func insertAceList(from acl: WindowsRawAcl.View, range: some RangeExpression<Int>, at index: Int) {
+        let range = range.relative(to: 0 ..< acl.aceCount).clamped(to: 0 ..< acl.aceCount)
+        var rangedListSize = 0
+        var acePtr = UnsafeRawPointer(acl.pacl.unsafeRawPtr) + MemoryLayout<ACL>.size
+        for _ in 0 ..< range.lowerBound {
+            let size = Int(acePtr.load(as: ACE_HEADER.self).AceSize)
+            acePtr += size
+        }
+        let srcAceCopyStartPtr = acePtr
+        for _ in range {
+            let size = Int(acePtr.load(as: ACE_HEADER.self).AceSize)
+            rangedListSize += size
+            acePtr += size
+        }
+        guard rangedListSize > 0 else { return }
+        allocateEnoughSpace(forAdditionalByteCount: rangedListSize)
+        guard
+            AddAce(
+                self.pacl.unsafelyCastedMutableRawPtr,
+                DWORD(max(self.revision, acl.revision)),
+                DWORD(truncatingIfNeeded: index),
+                UnsafeMutableRawPointer(mutating: srcAceCopyStartPtr),
+                DWORD(rangedListSize)
+            ) 
+        else {
+            preconditionFailure("Failed to insert ACE list from ACL at index \(index): \(LowLevelError.fromLastError()!)")
+        }
+    }
+
+    package mutating func appendAceList(from acl: WindowsRawAcl.View, range: some RangeExpression<Int>) {
+        self.insertAceList(from: acl, range: range, at: Int(truncatingIfNeeded: MAXDWORD))
+    }
+
     /// Access the underlying ACL pointer in a closure for reading.
     /// - Parameter operation: A closure for accessing the underlying ACL pointer.
     ///
@@ -61,6 +147,11 @@ public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
     ///            Win32 APIs take `PACL`, do not modify the ACL through it.
     public func withUnsafePACL<R, E>(_ operation: (PACL) throws(E) -> R) throws(E) -> R where E : Error, R : ~Copyable {
         return try operation(pacl.unsafelyCastedMutableRawPtr)
+    }
+
+    /// Creates an independent copy of the ACL.
+    public func copy() -> WindowsRawAcl {
+        return self.view.detach()
     }
 
     /// An empty ACL with no entries.
@@ -88,11 +179,10 @@ public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
 
         /// Copies the view into a standalone ``WindowsRawAcl``.
         public func detach() -> WindowsRawAcl {
-            do {
-                return .init(pacl: try WindowsRawAcl.addEntries(nil, toAcl: pacl))
-            } catch {
-                fatalError("Failed to copy ACL: \(error)")
-            }
+            let size = pacl.pointee.AclSize
+            let newPacl = UnsafeOwnedMutableRawAutoPointer.swiftAllocate(byteCount: Int(size), alignment: MemoryLayout<ACL>.alignment)
+            newPacl.unsafeRawPtr.copyMemory(from: pacl.unsafeRawPtr, byteCount: Int(size))
+            return .init(pacl: newPacl.assumingMemoryBound(to: ACL.self).immutableCast())
         }
 
     }
