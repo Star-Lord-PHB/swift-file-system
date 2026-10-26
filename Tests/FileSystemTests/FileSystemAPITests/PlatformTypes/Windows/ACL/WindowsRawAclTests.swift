@@ -17,6 +17,23 @@ extension PlatformTypesAPITests.WindowsSecurityTests {
 
 extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
+    /// Parses `sddl` into a security descriptor, for ACE types that have no `WindowsExplicitAccess` form.
+    private func makeDescriptor(
+        fromSddl sddl: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsSelfRelativeSecurityDescriptor {
+        var descriptorPointer = nil as PSECURITY_DESCRIPTOR?
+        let converted = sddl.withCString(encodedAs: UTF16.self) { sddlPointer in
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(sddlPointer, DWORD(SDDL_REVISION_1), &descriptorPointer, nil)
+        }
+        try #require(converted, sourceLocation: sourceLocation)
+        return WindowsSelfRelativeSecurityDescriptor(
+            unsafeOwningSdPtr: try #require(descriptorPointer, sourceLocation: sourceLocation),
+            allocator: .localAlloc
+        )
+    }
+
+
     @Test
     func `Empty ACL has no entries`() {
 
@@ -46,7 +63,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
         let ace = acl[0]
 
-        #expect(ace.type == .allow)
+        #expect(ace.type == .accessAllowed)
         #expect(ace.permission.mask == [.readData, .readAttributes])
         #expect(ace.permission.sid.string == "S-1-1-0")
 
@@ -64,9 +81,9 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         ])
 
         #expect(acl.aceCount == 2)
-        #expect(acl[0].type == .deny)
+        #expect(acl[0].type == .accessDenied)
         #expect(acl[0].permission.sid.string == "S-1-5-18")
-        #expect(acl[1].type == .allow)
+        #expect(acl[1].type == .accessAllowed)
         #expect(acl[1].permission.sid.string == "S-1-1-0")
 
     }
@@ -155,6 +172,77 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         #expect(view.aceCount == acl.aceCount)
         #expect(view[0].permission.sid.string == acl[0].permission.sid.string)
         #expect(view[1].permission.sid.string == acl[1].permission.sid.string)
+
+    }
+
+
+    // NOTE: SDDL only builds the ACEs, of types that `WindowsExplicitAccess` cannot express; the
+    // reads are what is tested. Object ACEs store only the GUIDs they carry, ahead of the SID, so
+    // every GUID combination is listed. SDDL writes an object ACE without any GUID as the plain type.
+    @Test(
+        arguments: [
+            ("D:(XA;;0x120089;;;WD;(Member_of {SID(BA)}))", .accessAllowedCallBack, .mappedGenericRead, "S-1-1-0"),
+            ("D:(XD;;0x120089;;;BA;(Member_of {SID(BA)}))", .accessDeniedCallBack, .mappedGenericRead, "S-1-5-32-544"),
+            ("D:(OA;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;;WD)", .accessAllowedObject, .readData, "S-1-1-0"),
+            ("D:(OA;;CC;;bf967a86-0de6-11d0-a285-00aa003049e2;WD)", .accessAllowedObject, .readData, "S-1-1-0"),
+            ("D:(OA;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;bf967a86-0de6-11d0-a285-00aa003049e2;BA)", .accessAllowedObject, .readData, "S-1-5-32-544"),
+            ("D:(OD;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;;BA)", .accessDeniedObject, .readData, "S-1-5-32-544"),
+            ("D:(ZA;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;;WD;(Member_of {SID(BA)}))", .accessAllowedCallBackObject, .readData, "S-1-1-0")
+        ] as [(String, WindowsACEType, WindowsAccessMask, String)]
+    )
+    func `Type and permission support callback and object ACEs`(
+        _ sddl: String,
+        _ type: WindowsACEType,
+        _ mask: WindowsAccessMask,
+        _ sidString: String
+    ) throws {
+
+        let descriptor = try makeDescriptor(fromSddl: sddl)
+
+        #expect(descriptor.view.dacl?.aceCount == 1)
+
+        if let dacl = descriptor.view.dacl {
+            let ace = dacl[0]
+
+            #expect(ace.type == type)
+            #expect(ace.permission.mask == mask)
+            #expect(ace.permission.sid.string == sidString)
+        }
+
+    }
+
+
+    // NOTE: as above, SDDL only builds ACEs that `WindowsExplicitAccess` cannot express.
+    @Test(
+        arguments: [
+            ("S:(AU;SA;0x120089;;;WD)", .systemAudit, .mappedGenericRead, "S-1-1-0"),
+            ("S:(XU;SA;0x120089;;;WD;(Member_of {SID(BA)}))", .systemAuditCallBack, .mappedGenericRead, "S-1-1-0"),
+            ("S:(OU;SA;CC;bf967aba-0de6-11d0-a285-00aa003049e2;bf967a86-0de6-11d0-a285-00aa003049e2;BA)", .systemAuditObject, .readData, "S-1-5-32-544"),
+            ("S:(ML;;NW;;;LW)", .systemMandatoryLabel, .init(rawValue: DWORD(SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)), "S-1-16-4096"),
+            ("S:(FL;;0x81;;;WD;(Member_of {SID(BA)}))", .systemAccessFilter, [.readData, .readAttributes], "S-1-1-0"),
+            ("S:(TL;;0x20003;;;S-1-19-512-8192)", .systemProcessTrustLabel, [.readData, .writeData, .readControl], "S-1-19-512-8192"),
+            ("S:(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))", .systemResourceAttribute, [], "S-1-1-0"),
+            ("S:(SP;;;;;S-1-17-1)", .systemScopedPolicyId, [], "S-1-17-1")
+        ] as [(String, WindowsACEType, WindowsAccessMask, String)]
+    )
+    func `Type and permission support audit, label and other SACL-only ACEs`(
+        _ sddl: String,
+        _ type: WindowsACEType,
+        _ mask: WindowsAccessMask,
+        _ sidString: String
+    ) throws {
+
+        let descriptor = try makeDescriptor(fromSddl: sddl)
+
+        #expect(descriptor.view.sacl?.aceCount == 1)
+
+        if let sacl = descriptor.view.sacl {
+            let ace = sacl[0]
+
+            #expect(ace.type == type)
+            #expect(ace.permission.mask == mask)
+            #expect(ace.permission.sid.string == sidString)
+        }
 
     }
 

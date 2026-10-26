@@ -33,11 +33,11 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclTraversalTests {
         let acl = Self.makeSampleAcl()
 
         #expect(acl.aceCount == 3)
-        #expect(acl[0].type == .deny)
+        #expect(acl[0].type == .accessDenied)
         #expect(acl[0].permission.sid.string == "S-1-5-18")
-        #expect(acl[1].type == .allow)
+        #expect(acl[1].type == .accessAllowed)
         #expect(acl[1].permission.sid.string == "S-1-1-0")
-        #expect(acl[2].type == .allow)
+        #expect(acl[2].type == .accessAllowed)
         #expect(acl[2].permission.sid.string == "S-1-5-32-544")
 
     }
@@ -54,7 +54,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclTraversalTests {
         }
 
         #expect(visitedSidStrings == ["S-1-5-18", "S-1-1-0", "S-1-5-32-544"])
-        #expect(acl.map { $0.type } == [.deny, .allow, .allow])
+        #expect(acl.map { $0.type } == [.accessDenied, .accessAllowed, .accessAllowed])
 
     }
 
@@ -65,7 +65,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclTraversalTests {
         let acl = Self.makeSampleAcl()
 
         let allowedSidStrings = acl.compactMap { ace in
-            ace.type == .allow ? ace.permission.sid.string : nil
+            ace.type == .accessAllowed ? ace.permission.sid.string : nil
         }
 
         #expect(allowedSidStrings == ["S-1-1-0", "S-1-5-32-544"])
@@ -105,7 +105,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclTraversalTests {
         let matchedAce = acl.first(where: { $0.permission.sid.string == "S-1-5-32-544" })
 
         #expect(matchedAce?.permission.mask == .delete)
-        #expect((acl.first(where: { $0.type == .audit }) == nil) == true)
+        #expect((acl.first(where: { $0.type == .systemAudit }) == nil) == true)
 
     }
 

@@ -252,49 +252,64 @@ public struct WindowsACEFlags: OptionSet, Sendable, Equatable, Hashable, CustomS
 
 
 /// The type of a Windows ACE
-public enum WindowsACEType: BYTE, Sendable, Equatable, Hashable, CustomStringConvertible {
+public struct WindowsACEType: Sendable, RawRepresentable, Hashable {
 
-    /// Access allowed ACE (grant access)
-    case allow
-    /// Access denied ACE (deny access)
-    case deny
-    /// System audit ACE
-    case audit
-    /// System alarm ACE
-    case alarm
+    /// The native ACE type value
+    public let rawValue: BYTE
 
     /// Creates from the native ACE type value
     @inlinable
     public init(rawValue: BYTE) {
-        switch rawValue {
-            case .init(ACCESS_ALLOWED_ACE_TYPE):  self = .allow
-            case .init(ACCESS_DENIED_ACE_TYPE):   self = .deny
-            case .init(SYSTEM_AUDIT_ACE_TYPE):    self = .audit
-            case .init(SYSTEM_ALARM_ACE_TYPE):    self = .alarm
-            default:                              fatalError("Unsupported ACE type \(rawValue) for files")
-        }
+        self.rawValue = rawValue
     }
 
-    /// The native ACE type value
-    @inlinable
-    public var rawValue: BYTE {
-        switch self {
-            case .allow:   return .init(ACCESS_ALLOWED_ACE_TYPE)
-            case .deny:    return .init(ACCESS_DENIED_ACE_TYPE)
-            case .audit:   return .init(SYSTEM_AUDIT_ACE_TYPE)
-            case .alarm:   return .init(SYSTEM_ALARM_ACE_TYPE)
-        }
-    }
+    /// Access-allowed ACE (`ACCESS_ALLOWED_ACE_TYPE`)
+    public static var accessAllowed: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_ACE_TYPE)) }
+    /// Access-allowed callback ACE (`ACCESS_ALLOWED_CALLBACK_ACE_TYPE`)
+    public static var accessAllowedCallBack: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_CALLBACK_ACE_TYPE)) }
+    /// Object-specific access-allowed callback ACE (`ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var accessAllowedCallBackObject: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Access-allowed compound ACE (`ACCESS_ALLOWED_COMPOUND_ACE_TYPE`)
+    public static var accessAllowedCompound: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_COMPOUND_ACE_TYPE)) }
+    /// Object-specific access-allowed ACE (`ACCESS_ALLOWED_OBJECT_ACE_TYPE`)
+    public static var accessAllowedObject: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_OBJECT_ACE_TYPE)) }
 
-    @inlinable
-    public var description: String {
-        switch self {
-            case .allow:   "allow"
-            case .deny:    "deny"
-            case .audit:   "audit"
-            case .alarm:   "alarm"
-        }
-    }
+    /// Access-denied ACE (`ACCESS_DENIED_ACE_TYPE`)
+    public static var accessDenied: Self { .init(rawValue: BYTE(ACCESS_DENIED_ACE_TYPE)) }
+    /// Access-denied callback ACE (`ACCESS_DENIED_CALLBACK_ACE_TYPE`)
+    public static var accessDeniedCallBack: Self { .init(rawValue: BYTE(ACCESS_DENIED_CALLBACK_ACE_TYPE)) }
+    /// Object-specific access-denied callback ACE (`ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var accessDeniedCallBackObject: Self { .init(rawValue: BYTE(ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Object-specific access-denied ACE (`ACCESS_DENIED_OBJECT_ACE_TYPE`)
+    public static var accessDeniedObject: Self { .init(rawValue: BYTE(ACCESS_DENIED_OBJECT_ACE_TYPE)) }
+
+    /// System-alarm ACE (`SYSTEM_ALARM_ACE_TYPE`)
+    public static var systemAlarm: Self { .init(rawValue: BYTE(SYSTEM_ALARM_ACE_TYPE)) }
+    /// System-alarm callback ACE (`SYSTEM_ALARM_CALLBACK_ACE_TYPE`)
+    public static var systemAlarmCallBack: Self { .init(rawValue: BYTE(SYSTEM_ALARM_CALLBACK_ACE_TYPE)) }
+    /// Object-specific system-alarm callback ACE (`SYSTEM_ALARM_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var systemAlarmCallBackObject: Self { .init(rawValue: BYTE(SYSTEM_ALARM_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Object-specific system-alarm ACE (`SYSTEM_ALARM_OBJECT_ACE_TYPE`)
+    public static var systemAlarmObject: Self { .init(rawValue: BYTE(SYSTEM_ALARM_OBJECT_ACE_TYPE)) }
+    /// System-audit ACE (`SYSTEM_AUDIT_ACE_TYPE`)
+    public static var systemAudit: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_ACE_TYPE)) }
+    /// System-audit callback ACE (`SYSTEM_AUDIT_CALLBACK_ACE_TYPE`)
+    public static var systemAuditCallBack: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_CALLBACK_ACE_TYPE)) }
+    /// Object-specific system-audit callback ACE (`SYSTEM_AUDIT_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var systemAuditCallBackObject: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Object-specific system-audit ACE (`SYSTEM_AUDIT_OBJECT_ACE_TYPE`)
+    public static var systemAuditObject: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_OBJECT_ACE_TYPE)) }
+
+    /// Access filter ACE (`SYSTEM_ACCESS_FILTER_ACE_TYPE`)
+    public static var systemAccessFilter: Self { .init(rawValue: BYTE(SYSTEM_ACCESS_FILTER_ACE_TYPE)) }
+    /// Mandatory label ACE (`SYSTEM_MANDATORY_LABEL_ACE_TYPE`)
+    public static var systemMandatoryLabel: Self { .init(rawValue: BYTE(SYSTEM_MANDATORY_LABEL_ACE_TYPE)) }
+    /// Process trust label ACE (`SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE`)
+    public static var systemProcessTrustLabel: Self { .init(rawValue: BYTE(SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE)) }
+    /// Resource attribute ACE (`SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE`)
+    public static var systemResourceAttribute: Self { .init(rawValue: BYTE(SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE)) }
+    /// Central policy ID ACE (`SYSTEM_SCOPED_POLICY_ID_ACE_TYPE`)
+    public static var systemScopedPolicyId: Self { .init(rawValue: BYTE(SYSTEM_SCOPED_POLICY_ID_ACE_TYPE)) }
 
 }
 

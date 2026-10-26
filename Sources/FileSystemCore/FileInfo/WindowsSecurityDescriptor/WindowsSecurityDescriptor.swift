@@ -136,7 +136,7 @@ extension WindowsSecurityDescriptor.WindowsACL {
             .init(
                 type: aceView.type, 
                 flags: aceView.flags, 
-                size: aceView.size, 
+                size: WORD(truncatingIfNeeded: aceView.size), 
                 mask: aceView.permission.mask, 
                 sid: aceView.permission.sid.string
             )

@@ -199,8 +199,8 @@ extension CopyItemHandler {
         aces?.forEach { ace in
             guard !ace.flags.contains(.inherited) else { return }
             let accessMode = switch ace.type {
-                case .allow: .grantAccess
-                case .deny: .denyAccess
+                case .accessAllowed: .grantAccess
+                case .accessDenied: .denyAccess
                 default: nil
             } as WindowsExplicitAccess.AccessMode?
             guard let accessMode else { return }

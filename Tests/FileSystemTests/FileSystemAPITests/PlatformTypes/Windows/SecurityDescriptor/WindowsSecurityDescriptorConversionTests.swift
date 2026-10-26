@@ -103,7 +103,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorCo
         #expect(parsed.dacl?.revision == BYTE(ACL_REVISION))
         #expect(parsed.dacl?.isDefaulted == false)
         #expect(parsed.dacl?.aceList.count == 1)
-        #expect(parsed.dacl?.aceList.first?.type == .allow)
+        #expect(parsed.dacl?.aceList.first?.type == .accessAllowed)
         #expect(parsed.dacl?.aceList.first?.mask == .readData)
         #expect(parsed.dacl?.aceList.first?.sid == "S-1-1-0")
 

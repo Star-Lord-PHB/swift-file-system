@@ -72,10 +72,28 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
 
     @Test(
         arguments: [
-            (.allow, BYTE(ACCESS_ALLOWED_ACE_TYPE)),
-            (.deny, BYTE(ACCESS_DENIED_ACE_TYPE)),
-            (.audit, BYTE(SYSTEM_AUDIT_ACE_TYPE)),
-            (.alarm, BYTE(SYSTEM_ALARM_ACE_TYPE))
+            (.accessAllowed, BYTE(ACCESS_ALLOWED_ACE_TYPE)),
+            (.accessAllowedCallBack, BYTE(ACCESS_ALLOWED_CALLBACK_ACE_TYPE)),
+            (.accessAllowedCallBackObject, BYTE(ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE)),
+            (.accessAllowedCompound, BYTE(ACCESS_ALLOWED_COMPOUND_ACE_TYPE)),
+            (.accessAllowedObject, BYTE(ACCESS_ALLOWED_OBJECT_ACE_TYPE)),
+            (.accessDenied, BYTE(ACCESS_DENIED_ACE_TYPE)),
+            (.accessDeniedCallBack, BYTE(ACCESS_DENIED_CALLBACK_ACE_TYPE)),
+            (.accessDeniedCallBackObject, BYTE(ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE)),
+            (.accessDeniedObject, BYTE(ACCESS_DENIED_OBJECT_ACE_TYPE)),
+            (.systemAlarm, BYTE(SYSTEM_ALARM_ACE_TYPE)),
+            (.systemAlarmCallBack, BYTE(SYSTEM_ALARM_CALLBACK_ACE_TYPE)),
+            (.systemAlarmCallBackObject, BYTE(SYSTEM_ALARM_CALLBACK_OBJECT_ACE_TYPE)),
+            (.systemAlarmObject, BYTE(SYSTEM_ALARM_OBJECT_ACE_TYPE)),
+            (.systemAudit, BYTE(SYSTEM_AUDIT_ACE_TYPE)),
+            (.systemAuditCallBack, BYTE(SYSTEM_AUDIT_CALLBACK_ACE_TYPE)),
+            (.systemAuditCallBackObject, BYTE(SYSTEM_AUDIT_CALLBACK_OBJECT_ACE_TYPE)),
+            (.systemAuditObject, BYTE(SYSTEM_AUDIT_OBJECT_ACE_TYPE)),
+            (.systemAccessFilter, BYTE(SYSTEM_ACCESS_FILTER_ACE_TYPE)),
+            (.systemMandatoryLabel, BYTE(SYSTEM_MANDATORY_LABEL_ACE_TYPE)),
+            (.systemProcessTrustLabel, BYTE(SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE)),
+            (.systemResourceAttribute, BYTE(SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE)),
+            (.systemScopedPolicyId, BYTE(SYSTEM_SCOPED_POLICY_ID_ACE_TYPE))
         ] as [(WindowsACEType, BYTE)]
     )
     func `ACE types round trip through the native type`(_ type: WindowsACEType, _ rawValue: BYTE) {
