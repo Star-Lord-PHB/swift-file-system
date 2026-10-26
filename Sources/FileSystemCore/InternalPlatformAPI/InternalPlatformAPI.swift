@@ -319,7 +319,7 @@ package enum InternalPlatformAPI {
 
     package static func effectiveAccessMask(
         for identity: PlatformIdentity, 
-        whenAccessing securityDescriptor: borrowing WindowsSelfRelativeSecurityDescriptor
+        whenAccessing securityDescriptor: WindowsSecurityDescriptorView
     ) throws(LowLevelError) -> WindowsAccessMask {
 
         let authResourceManager = try sharedAuthzResourceManager()
@@ -339,7 +339,7 @@ package enum InternalPlatformAPI {
 
 
     package static func effectiveAccessMaskForCurrentProcess(
-        whenAccessing securityDescriptor: borrowing WindowsSelfRelativeSecurityDescriptor
+        whenAccessing securityDescriptor: WindowsSecurityDescriptorView
     ) throws(LowLevelError) -> WindowsAccessMask {
 
         let authResourceManager = try sharedAuthzResourceManager()
@@ -365,7 +365,7 @@ package enum InternalPlatformAPI {
     // at access-check time.
     private static func effectiveAccessMask(
         inContext authClientContext: AUTHZ_CLIENT_CONTEXT_HANDLE, 
-        whenAccessing securityDescriptor: borrowing WindowsSelfRelativeSecurityDescriptor
+        whenAccessing securityDescriptor: WindowsSecurityDescriptorView
     ) throws(LowLevelError) -> WindowsAccessMask {
 
         var request = AUTHZ_ACCESS_REQUEST(

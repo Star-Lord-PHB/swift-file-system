@@ -246,6 +246,55 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
     }
 
 
+    @Test
+    func `Every descriptor form evaluates alike`() throws {
+
+        // The view overload is fed both storage formats; the owned overloads forward to it.
+        let identity = evaluatedIdentity
+        let permission = [.readData, .writeAttributes, .synchronize] as WindowsAccessMask
+        let acl = WindowsRawAcl(entries: [
+            .init(permission: permission, trustee: evaluatedTrustee)
+        ])
+        let absoluteSD = WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
+        let selfRelativeSD = absoluteSD.makeSelfRelative()
+        let checker = WindowsAccessChecker()
+
+        let byAbsoluteView = try checker.effectiveAccessMask(for: identity, whenAccessing: absoluteSD.view)
+        let bySelfRelativeView = try checker.effectiveAccessMask(for: identity, whenAccessing: selfRelativeSD.view)
+        let byAbsolute = try checker.effectiveAccessMask(for: identity, whenAccessing: absoluteSD)
+        let bySelfRelative = try checker.effectiveAccessMask(for: identity, whenAccessing: selfRelativeSD)
+
+        #expect(byAbsoluteView == permission)
+        #expect(bySelfRelativeView == permission)
+        #expect(byAbsolute == permission)
+        #expect(bySelfRelative == permission)
+
+    }
+
+
+    @Test
+    func `ForCurrentProcess evaluates every descriptor form alike`() throws {
+
+        let acl = WindowsRawAcl(entries: [
+            .init(permission: fileGenericRead, trustee: .everyone)
+        ])
+        let absoluteSD = WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
+        let selfRelativeSD = absoluteSD.makeSelfRelative()
+        let checker = WindowsAccessChecker()
+
+        let byAbsoluteView = try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: absoluteSD.view)
+        let bySelfRelativeView = try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: selfRelativeSD.view)
+        let byAbsolute = try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: absoluteSD)
+        let bySelfRelative = try checker.effectiveAccessMaskForCurrentProcess(whenAccessing: selfRelativeSD)
+
+        #expect(byAbsoluteView == fileGenericRead)
+        #expect(bySelfRelativeView == fileGenericRead)
+        #expect(byAbsolute == fileGenericRead)
+        #expect(bySelfRelative == fileGenericRead)
+
+    }
+
+
     // The thread impersonates a copy of the process token in which Everyone is deny-only, so
     // the DACL's only entry stops applying exactly while the impersonation lasts.
     @Test
