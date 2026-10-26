@@ -222,10 +222,14 @@ package enum InternalFS {
 
         var sa = SECURITY_ATTRIBUTES()
         sa.nLength = DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size)
-        if let permissions {
-            let sd = try WindowsAbsoluteSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: permissions, forDir: true)
-            sa.lpSecurityDescriptor = LPVOID(sd.psd.unsafelyCastedMutableRawPtr)
-
+        let sd = if let permissions {
+            try WindowsAbsoluteSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: permissions, forDir: true)
+        } else {
+            nil as WindowsAbsoluteSecurityDescriptor?
+        }
+        switch sd {
+            case .some(let sd): sa.lpSecurityDescriptor = .init(sd.psd.unsafelyCastedMutableRawPtr)
+            case .none: break
         }
 
         try execThrowingCFunction {
@@ -233,6 +237,8 @@ package enum InternalFS {
                 CreateDirectoryW(pathPtr, &sa)
             }
         }
+
+        extendLifetime(sd)
 
         #else 
 

@@ -71,9 +71,14 @@ extension UnsafeSystemHandle {
         var securityAttributes = openOptions.securityAttributes
 
         // Set up security descriptor only when file creation may occur. 
-        if openOptions.willCreate, let creationPermissions {
-            let sd = try WindowsAbsoluteSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: creationPermissions)
-            securityAttributes.lpSecurityDescriptor = .init(sd.psd.unsafelyCastedMutableRawPtr)
+        let sd = if openOptions.willCreate, let creationPermissions {
+            try WindowsAbsoluteSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: creationPermissions)
+        } else {
+            nil as WindowsAbsoluteSecurityDescriptor?
+        }
+        switch sd {
+            case .some(let sd): securityAttributes.lpSecurityDescriptor = .init(sd.psd.unsafelyCastedMutableRawPtr)
+            case .none: break
         }
 
         let handle = path.withPlatformString { cStr in
@@ -90,6 +95,8 @@ extension UnsafeSystemHandle {
         guard let handle, handle != INVALID_HANDLE_VALUE else {
             try LowLevelError.assertError()
         }
+
+        extendLifetime(sd)
 
         return .init(owningRawHandle: handle)
 
