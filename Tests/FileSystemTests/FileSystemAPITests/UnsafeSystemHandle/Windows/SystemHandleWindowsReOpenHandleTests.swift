@@ -10,7 +10,8 @@ import SwiftFileSystem
 
 extension UnsafeSystemHandleAPITests.WindowsTests {
 
-    /// `ReOpenHandle` (CFileSystem) behind `reOpen(withAccess:openOptions:)` and `reOpenForDir()`:
+    /// `ReOpenHandle` (CFileSystem) behind
+    /// `reOpen(at:withAccess:openOptions:creation:truncate:shareMode:)` and `reOpenForDir()`:
     /// reopening an open file or directory handle as a new file object with exactly the requested
     /// access rights. Directories reopen the way `openat(fd, ".")` does on POSIX, which the
     /// handle-based directory listing builds on; files reopen for the metadata setters that need
@@ -233,7 +234,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.ReOpenHandleTests {
         let source = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
         let error = #expect(throws: LowLevelError.self) {
-            _ = try source.reOpen(withAccess: [.readAttributes], openOptions: ULONG(FILE_DIRECTORY_FILE))
+            _ = try source.reOpen(withAccess: [.readAttributes], openOptions: .directoryFile)
         }
         #expect(error?.systemCode == .invalidDirectoryName)
         #expect(error?.kind == .notADirectory)
@@ -246,7 +247,10 @@ extension UnsafeSystemHandleAPITests.WindowsTests.ReOpenHandleTests {
     @Test
     func `Reopen of a non-file handle reports an invalid handle`() throws {
 
-        let raw: HANDLE? = ReOpenHandle(GetCurrentProcess(), DWORD(FILE_READ_ATTRIBUTES), 0)
+        let raw: HANDLE? = ReOpenHandle(
+            GetCurrentProcess(), nil, DWORD(FILE_READ_ATTRIBUTES),
+            DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), ULONG(FILE_OPEN), 0
+        )
         let error = GetLastError()
 
         #expect(raw == INVALID_HANDLE_VALUE)

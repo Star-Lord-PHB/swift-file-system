@@ -30,15 +30,10 @@ extension FileSystemAPITests.CopyTests {
 
 extension FileSystemAPITests.CopyTests.FileContentCopyTests {
 
-    /// Sizes on both sides of the block size and well beyond it. Windows copies a file whole
-    /// and has no block size, so its table keeps only the sizes that do not derive from one.
+    /// Sizes on both sides of the block size and well beyond it.
     static var contentSizes: [Int] {
-        #if canImport(WinSDK)
-        return [0, 1, (8 << 20) + 4097, 20 << 20]
-        #else
         let chunk = CopyTests.contentCopyChunkSize
         return [0, 1, chunk - 1, chunk, chunk + 1, (8 << 20) + 4097, 20 << 20]
-        #endif
     }
 
 

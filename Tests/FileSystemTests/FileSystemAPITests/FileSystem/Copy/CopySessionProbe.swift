@@ -15,7 +15,7 @@ extension FileSystemAPITests.CopyTests {
     /// The shape of a handler's state between two steps, without the contexts themselves.
     enum SessionState: Equatable {
         case ready
-        case copying(hasDirectory: Bool, hasFile: Bool)
+        case copying(hasDirectory: Bool, hasItem: Bool)
         case ended(cancelled: Bool)
     }
 
@@ -23,16 +23,12 @@ extension FileSystemAPITests.CopyTests {
     static func sessionState<S: CopyErrorStrategy>(
         of handler: borrowing CopyItemHandler<S>
     ) -> SessionState? {
-        // A `~Copyable` enum cannot be matched with a case label of several patterns, so every
-        // combination gets its own case.
         switch handler.state {
             case .none: nil
             case .ready: .ready
-            case .copying(.none, .none): .copying(hasDirectory: false, hasFile: false)
-            case .copying(.none, .some): .copying(hasDirectory: false, hasFile: true)
-            case .copying(.some, .none): .copying(hasDirectory: true, hasFile: false)
-            case .copying(.some, .some): .copying(hasDirectory: true, hasFile: true)
             case .ended(let cancelled): .ended(cancelled: cancelled)
+            case .copying(let context):
+                .copying(hasDirectory: context.dirContext != nil, hasItem: context.itemContext != nil)
         }
     }
 
@@ -41,10 +37,14 @@ extension FileSystemAPITests.CopyTests {
     /// The mechanism the file copy in progress is using, or nil while no file is in progress.
     static func contentMechanism<S: CopyErrorStrategy>(
         of handler: borrowing CopyItemHandler<S>
-    ) -> CopyItemHandler<S>.CopyFileContentContext.ContentCopyMechanism? {
+    ) -> CopyItemHandler<S>.CopyItemContentContext.ContentCopyMechanism? {
         switch handler.state {
-            case .copying(_, .some(let context)): context.mechanism
-            default: nil
+            case .copying(let context):
+                switch context.itemContext {
+                    case .some(let itemContext): return itemContext.contentContext.mechanism
+                    case .none: return nil
+                }
+            default: return nil
         }
     }
     #endif

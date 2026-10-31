@@ -25,7 +25,7 @@ extension FileSystemAPITests.CopyTests {
         typealias CopyTests = FileSystemAPITests.CopyTests
         typealias ContentCopyMechanism = CopyItemHandler<
             FileOperationOptions.RecursiveCopyCollectAndReturnStrategy
-        >.CopyFileContentContext.ContentCopyMechanism
+        >.CopyItemContentContext.ContentCopyMechanism
 
         let workspace: Support.Workspace
 
@@ -44,7 +44,7 @@ extension FileSystemAPITests.CopyTests.LinuxFileContentCopyTests {
 
     /// The mechanism the copy's first content step settles on for `src`, found by making the same
     /// calls in the same order from `src` into a fresh workspace file, handing over on the same
-    /// results as `copyFileContentStep`. Reading `src` may push its access time, so probe before
+    /// results as `copyItemContentStep`. Reading `src` may push its access time, so probe before
     /// capturing its snapshot.
     private func probeContentMechanism(
         for src: FilePath,

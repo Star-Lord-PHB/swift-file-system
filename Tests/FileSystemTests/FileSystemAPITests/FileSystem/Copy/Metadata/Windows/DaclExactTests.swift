@@ -189,11 +189,8 @@ extension FileSystemAPITests.CopyTests.DaclExactTests {
 
         try fileSystem.copyItem(at: src, to: dst, options: exactDaclOptions)
 
-        // The temporary file is pre-created with a protected owner-only SD and its
-        // content written through `CopyFileW(overwrite)`, which does not reset the SD.
-        // This copy succeeding is also the sentinel for the default share mode
-        // ([.read, .write, .delete]): the pre-created handle stays open across the
-        // content write and the rename.
+        // The temporary file is created with a protected owner-only SD, and its content,
+        // final DACL and rename all go through the handle it was created with.
         #expect(try Support.windowsSddlString(ofItemAt: dst) == srcSddl)
 
     }

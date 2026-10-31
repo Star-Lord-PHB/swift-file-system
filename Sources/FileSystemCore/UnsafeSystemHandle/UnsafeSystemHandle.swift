@@ -107,6 +107,21 @@ public struct UnsafeSystemHandle: ~Copyable {
         return try operation(unsafeRawHandle)
     }
 
+    package static func withTempHandle<R: ~Copyable, E: Error>(
+        borrowing unsafeRawHandle: SystemHandleType, 
+        operation: (borrowing UnsafeSystemHandle) throws(E) -> R
+    ) throws(E) -> R {
+        let unsafeTmpHandle = UnsafeSystemHandle(owningRawHandle: unsafeRawHandle)
+        do {
+            let result = try operation(unsafeTmpHandle)
+            _ = unsafeTmpHandle.take()      // This consumes the tmp handle without closing it
+            return result
+        } catch {
+            _ = unsafeTmpHandle.take()      // This consumes the tmp handle without closing it
+            throw error
+        }
+    }
+
 }
 
 

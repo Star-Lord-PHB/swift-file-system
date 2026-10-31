@@ -61,14 +61,10 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
         )
 
         #expect(handler.copyStep() == .paused)
-        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasFile: false))
+        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasItem: false))
         // A file takes one step to register and then its content steps: one per block plus the
-        // one that reads the end of the file on POSIX, or one for the whole file on Windows.
-        #if canImport(WinSDK)
-        let stepsPerSmallFile = 2
-        #else
+        // one that reads the end of the file.
         let stepsPerSmallFile = 3
-        #endif
         // After the root's own step above, every entry takes one step, a subdirectory another
         // when it is left, and the root one more when its enumeration ends.
         #expect(try CopyTests.stepToCompletion(&handler) == 2 * stepsPerSmallFile + 1 + 2 * 2 + 1)
@@ -104,7 +100,7 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
         )
 
         #expect(handler.copyStep() == .paused)
-        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasFile: true))
+        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasItem: true))
         // The target is created directly and empty; nothing is staged beside it.
         #expect(try Support.ItemMetadata.capture(at: dst).size == 0)
         #expect(try entryCount(of: container) == 1)
@@ -137,7 +133,7 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
         )
 
         #expect(handler.copyStep() == .paused)
-        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasFile: true))
+        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasItem: true))
         // The staged file appears with the registration, before any content step, and stays
         // the only extra entry: cleanup after an abort or a cancellation relies on that.
         #expect(try entryCount(of: container) == 2)
@@ -161,16 +157,18 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
 extension FileSystemAPITests.CopyTests.CopySessionStepTests {
 
     @Test(arguments: [false, true], [false, true])
-    func `A root file is copied whole in the step after its registration`(
+    func `A root file is staged beside the target and filled one block per step`(
         exactDacl: Bool, targetExists: Bool
     ) throws {
 
-        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 3 << 20)
+        let chunk = CopyTests.contentCopyChunkSize
+        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 2 * chunk + 1)
         let container = try workspace.makeDirectory(at: "container")
         let dst = container.appending("dst.bin")
         if targetExists {
             try workspace.makeFile(at: dst, contents: "existing contents")
         }
+        let dstSnapshot = targetExists ? try Support.ItemSnapshot.capture(at: dst) : nil
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         var handler = CopyItemHandler(
             srcRootPath: src,
@@ -181,11 +179,20 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
         )
 
         #expect(handler.copyStep() == .paused)
-        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasFile: true))
-        // Registration only records the task; nothing is staged before the content step.
-        #expect(try entryCount(of: container) == (targetExists ? 1 : 0))
-        // There is no partial state: the content step copies the whole file and finishes.
-        #expect(handler.copyStep() == .completed)
+        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasItem: true))
+        // The staged file appears with the registration, before any content step, and stays
+        // the only extra entry.
+        #expect(try entryCount(of: container) == (targetExists ? 2 : 1))
+        #expect(handler.copyStep() == .paused)
+        #expect(try entryCount(of: container) == (targetExists ? 2 : 1))
+        // The target is untouched while the blocks go to the staged file.
+        if let dstSnapshot {
+            try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
+        } else {
+            try Support.expectItemNotExistNoFollow(at: dst)
+        }
+        // Two more blocks, then the step that reads the end of the file and finishes.
+        #expect(try CopyTests.stepToCompletion(&handler) == 3)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
         #expect(try entryCount(of: container) == 1)
         try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)

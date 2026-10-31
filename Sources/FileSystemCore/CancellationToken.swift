@@ -18,13 +18,6 @@ package final class CancellationToken: @unchecked Sendable {
     // the one true storage location
     private let flag: UnsafeMutablePointer<CFSAtomicFlag>
 
-    package var unsafeFlagPtr: UnsafeUnownedMutablePointer<CFSAtomicFlag> {
-        @_lifetime(borrow self)
-        get {
-            .init(unownedPointer: flag)
-        }
-    }
-
 
     package init() {
         flag = .allocate(capacity: 1)

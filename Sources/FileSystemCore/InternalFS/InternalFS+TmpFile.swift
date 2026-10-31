@@ -13,7 +13,7 @@ extension InternalFS {
         let pid = getpid()
         #endif
         // ASCII only: every character is a single code unit in both UTF-8 and UTF-16
-        let suffix = ".tmp-\(pid)-\(String(UInt64.random(in: 0 ... .max), radix: 16))"
+        let suffix = ".tmp-\(pid)-\(String(UInt32.random(in: 0 ... .max), radix: 16))"
 
         #if canImport(WinSDK)
         let path = dirPath.appending(prefix)
@@ -43,59 +43,94 @@ extension InternalFS {
     package struct TmpFileResult: ~Copyable {
         package let path: FilePath
         package let handle: UnsafeSystemHandle
+        package init(path: FilePath, handle: consuming UnsafeSystemHandle) {
+            self.path = path
+            self.handle = handle
+        }
         package consuming func takeHandle() -> UnsafeSystemHandle {
             return handle
         }
     }
 
 
-    package static func makeTmpFile(in dirPath: FilePath, prefix: FilePath.Component) throws(LowLevelError) -> TmpFileResult {
-
-        #if canImport(WinSDK)
-
+    package static func makeTmpFileWithRandomName(
+        in dirPath: FilePath, 
+        prefix: FilePath.Component, 
+        openOptions: UnsafeSystemHandle.OpenOptions, 
+        permissions: FilePermissions?
+    ) throws(LowLevelError) -> TmpFileResult {
         for _ in 0 ..< 24 {
-            
             let tmpPath = makeRandomTmpName(in: dirPath, prefix: prefix)
-
             do {
                 let handle = try UnsafeSystemHandle.open(
                     at: tmpPath, 
-                    openOptions: .init(access: .readWrite, creation: .assertMissing)
+                    openOptions: openOptions,
+                    creationPermissions: permissions
                 )
                 return .init(path: tmpPath, handle: handle)
             } catch let error where error.kind == .alreadyExists {
                 // try again
                 continue
             }
-
         }
-
         throw .init(kind: .alreadyExists)
-
-        #else
-
-        let (fd, tmpPath) = withCString(dirPath.appending(prefix), appending: ".tmp-XXXXXX") { template in
-            let fd = mkstemp(template)
-            return (fd, fd >= 0 ? FilePath(platformString: template) : nil)
-        }
-
-        guard fd >= 0, let tmpPath else {
-            try LowLevelError.assertError()
-        }
-
-        return .init(path: tmpPath, handle: .init(owningRawHandle: fd))
-
-        #endif 
-
     }
 
 
-    package static func makeTmpFile(baseOn path: FilePath) throws(LowLevelError) -> TmpFileResult {
-
+    package static func makeTmpFileWithRandomName(
+        baseOn path: FilePath, 
+        openOptions: UnsafeSystemHandle.OpenOptions, 
+        permissions: FilePermissions?
+    ) throws(LowLevelError) -> TmpFileResult {
         assert(path.lastComponent != nil, "base path for temp file must not be empty")
-        return try makeTmpFile(in: path.removingLastComponent(), prefix: path.lastComponent!)
-
+        return try makeTmpFileWithRandomName(
+            in: path.removingLastComponent(), 
+            prefix: path.lastComponent!, 
+            openOptions: openOptions, 
+            permissions: permissions
+        )
     }
+
+
+    #if canImport(WinSDK)
+    package static func makeTmpFileWithRandomName(
+        in dirPath: FilePath, 
+        prefix: FilePath.Component, 
+        openOptions: UnsafeSystemHandle.OpenOptions, 
+        permissions: WindowsSecurityDescriptorView
+    ) throws(LowLevelError) -> TmpFileResult {
+        for _ in 0 ..< 24 {
+            let tmpPath = makeRandomTmpName(in: dirPath, prefix: prefix)
+            do {
+                let handle = try UnsafeSystemHandle.open(
+                    at: tmpPath, 
+                    openOptions: openOptions,
+                    creationPermissions: permissions
+                )
+                return .init(path: tmpPath, handle: handle)
+            } catch let error where error.kind == .alreadyExists {
+                // try again
+                continue
+            }
+        }
+        throw .init(kind: .alreadyExists)
+    }
+
+
+    package static func makeTmpFileWithRandomName(
+        baseOn path: FilePath, 
+        openOptions: UnsafeSystemHandle.OpenOptions, 
+        permissions: WindowsSecurityDescriptorView
+    ) throws(LowLevelError) -> TmpFileResult {
+        assert(path.lastComponent != nil, "base path for temp file must not be empty")
+        return try makeTmpFileWithRandomName(
+            in: path.removingLastComponent(), 
+            prefix: path.lastComponent!, 
+            openOptions: openOptions, 
+            permissions: permissions
+        )
+    }
+    #endif
 
 
     #if !canImport(WinSDK)

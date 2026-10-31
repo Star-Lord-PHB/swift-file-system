@@ -79,27 +79,6 @@ extension InternalFS {
 
     #if canImport(WinSDK)
 
-    package static func copyRegularFileOrSymlink(
-        from srcPath: FilePath, 
-        to dstPath: FilePath, 
-        overwrite: Bool, 
-        callbackArg: UnsafeUnownedMutableRawPointer?,
-        callback: LPPROGRESS_ROUTINE?
-    ) throws(LowLevelError) {
-
-        let flags = DWORD(COPY_FILE_COPY_SYMLINK) | (overwrite ? 0 : DWORD(COPY_FILE_FAIL_IF_EXISTS))
-
-        try execThrowingCFunction {
-            srcPath.withPlatformString { srcPtr in 
-                dstPath.withPlatformString { dstPtr in 
-                    CopyFileExW(srcPtr, dstPtr, callback, callbackArg?.unsafeRawPtr, nil, flags)
-                }
-            }
-        }
-
-    }
-
-
     /// > Warning: 
     /// > May fail on older Windows system, check ERROR_INVALID_PARAMETER and ERROR_NOT_SUPPORTED for that
     /// > and fallback to manual copy if needed

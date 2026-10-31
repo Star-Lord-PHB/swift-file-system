@@ -379,6 +379,8 @@ public enum WindowsMemoryAllocatorType {
     case swift
     /// Allocate with Posix `malloc`
     case malloc
+    /// Allocate with some special allocator, and deallocate with the given deallocator closure
+    case custom(_ deallocator: @convention(c) (UnsafeMutableRawPointer) -> Void)
 
     /// Deallocate the given pointer based on the allocator type
     /// - Parameter pointer: The pointer to deallocate
@@ -392,6 +394,7 @@ public enum WindowsMemoryAllocatorType {
             case .localAlloc:   .localAlloc
             case .swift:        .swift
             case .malloc:       .malloc
+            case .custom(let deallocator): .custom(deallocator)
         }
     }
 

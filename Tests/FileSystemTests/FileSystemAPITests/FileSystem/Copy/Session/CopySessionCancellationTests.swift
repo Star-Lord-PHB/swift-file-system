@@ -97,10 +97,10 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The root directory, then the file registration: on POSIX the staged copy now exists
-        // beside the target, on Windows only the copy task is recorded.
+        // The root directory, then the file registration: the staged copy now exists beside
+        // the target.
         try CopyTests.step(&handler) {
-            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasFile: true)
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
         token.cancel()
         #expect(handler.copyStep() == .completed)
@@ -144,7 +144,7 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
 
         // Enumerating the root pushes its access time before the file is registered.
         try CopyTests.step(&handler) {
-            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasFile: true)
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
         token.cancel()
         #expect(handler.copyStep() == .completed)
@@ -178,7 +178,7 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
 
         // Step until the first file, whichever the enumeration yields first, is complete.
         try CopyTests.step(&handler) { handler in
-            try CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasFile: false)
+            try CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasItem: false)
                 && entryCount(of: dst) == 1
         }
         token.cancel()
@@ -262,7 +262,7 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
         // Registering the nested file means the subdirectory has been entered and enumerated, so
         // its access time has been pushed while it is still on the stack.
         try CopyTests.step(&handler) {
-            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasFile: true)
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
         token.cancel()
         #expect(handler.copyStep() == .completed)

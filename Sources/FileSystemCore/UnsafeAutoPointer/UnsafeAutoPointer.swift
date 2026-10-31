@@ -7,6 +7,7 @@ package enum MemoryAllocatorType {
     case globalAlloc, localAlloc
     #endif
     case swift, malloc
+    case custom(_ deallocator: @convention(c) (UnsafeMutableRawPointer) -> Void)
 
     package func dealloc(pointer: UnsafeRawPointer) {
         switch self {
@@ -16,6 +17,7 @@ package enum MemoryAllocatorType {
             #endif
             case .swift:        UnsafeMutableRawPointer(mutating: pointer).deallocate()
             case .malloc:       free(UnsafeMutableRawPointer(mutating: pointer))
+            case .custom(let deallocator): deallocator(UnsafeMutableRawPointer(mutating: pointer))
         }
     }
 

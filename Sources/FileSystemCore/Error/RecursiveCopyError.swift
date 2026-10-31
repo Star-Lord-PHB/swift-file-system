@@ -84,6 +84,7 @@ extension RecursiveCopyResult {
             case copyFlags
             case copyExtendedAttributes
             case copyDarwinACL
+            case copyAlternateDataStreams
             case releaseResources
         }
 
@@ -111,6 +112,8 @@ extension RecursiveCopyResult {
         public static var copyExtendedAttributes: Self { .init(.copyExtendedAttributes) }
         /// Operation to copy the Darwin ACL of the item (Darwin specific).
         public static var copyDarwinACL: Self { .init(.copyDarwinACL) }
+        /// Operation to copy an alternate data stream of the item (Windows specific).
+        public static var copyAlternateDataStreams: Self { .init(.copyAlternateDataStreams) }
 
         /// Operation to release any resources associated with the item after the copy operation.
         public static var releaseResources: Self { .init(.releaseResources) }
@@ -210,6 +213,7 @@ extension RecursiveCopyResult.ItemOperation: CustomStringConvertible {
             case .copyFlags:                "copyFlags"
             case .copyExtendedAttributes:   "copyExtendedAttributes"
             case .copyDarwinACL:            "copyDarwinACL"
+            case .copyAlternateDataStreams: "copyAlternateDataStreams"
             case .releaseResources:         "releaseResources"
         }
     }

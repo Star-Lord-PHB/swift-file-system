@@ -373,6 +373,43 @@ extension UnsafeSystemHandle {
 
     }
 
+
+    package func kernelObjectSecurity(
+        _ members: FileOperationOptions.WindowsSecurityInfoMembers
+    ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+
+        var lengthNeeded = 0 as DWORD
+
+        guard !GetKernelObjectSecurity(unsafeRawHandle, members.rawValue, nil, 0, &lengthNeeded) else {
+            preconditionFailure("GetKernelObjectSecurity should have failed in the first call")
+        }
+        guard GetLastError() == ERROR_INSUFFICIENT_BUFFER else { try LowLevelError.assertError() }
+
+        let buffer = UnsafeOwnedMutableRawAutoPointer.swiftAllocate(
+            byteCount: Int(lengthNeeded),
+            alignment: MemoryLayout<SECURITY_DESCRIPTOR>.alignment
+        )
+
+        try execThrowingCFunction {
+            GetKernelObjectSecurity(unsafeRawHandle, members.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
+        }
+
+        return WindowsSelfRelativeSecurityDescriptor(
+            psd: buffer.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self).immutableCast()
+        )
+
+    }
+
+
+    package func setKernelObjectSecurity(
+        _ members: FileOperationOptions.WindowsSecurityInfoMembers,
+        descriptor: WindowsSecurityDescriptorView
+    ) throws(LowLevelError) {
+        try execThrowingCFunction {
+            SetKernelObjectSecurity(unsafeRawHandle, members.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
+        }
+    }
+
     #else
     
     package func posixPermissions() throws(LowLevelError) -> FilePermissions {

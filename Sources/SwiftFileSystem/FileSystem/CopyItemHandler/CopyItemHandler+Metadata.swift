@@ -8,79 +8,152 @@ extension CopyItemHandler {
 
     struct CachedCopySrcItemAttrs: ~Copyable {
 
-        // this type is used instead of `InternalFS.InternalFileTimes` since we don't need ctime
-        struct CachedFileTimes {
-            let accessTime: FileTimeSpec
-            let modificationTime: FileTimeSpec
-            let creationTime: FileTimeSpec?
+        let basicInfo: FileInfo
+        let membersToWrite: FileOperationOptions.MetadataCopyOptions
+
+        var type: FileKind { basicInfo.type }
+
+        var accessTime: FileTimeSpec? {
+            membersToWrite.contains(.timestamps) ? basicInfo.times.lastAccess : nil
         }
-
-        let info: FileInfo
-
-        var type: FileKind { info.type }
-
-        var fileTimes: CachedFileTimes {
-            .init(
-                accessTime: info.times.lastAccess, 
-                modificationTime: info.times.lastModification, 
-                creationTime: info.times.creation
-            )
+        var modificationTime: FileTimeSpec? {
+            membersToWrite.contains(.timestamps) ? basicInfo.times.lastModification : nil
         }
-
-        var accessTime: FileTimeSpec { info.times.lastAccess }
-        var modificationTime: FileTimeSpec { info.times.lastModification }
-        var statusChangeTime: FileTimeSpec { info.times.lastChange }
-        var creationTime: FileTimeSpec? { info.times.creation }
+        var creationTime: FileTimeSpec? {
+            membersToWrite.contains(.timestamps) ? basicInfo.times.creation : nil
+        }
 
         #if os(Linux) || os(Android)
         // on Linux, inode flags are not available for symlinks
         let attributes: LinuxInodeFlags?
         #else
         // on other platforms, file flags should always be available
-        var attributes: PlatformFileAttributes { info.attributes }
+        var attributes: PlatformFileAttributes? {
+            membersToWrite.contains(.attributes) ? basicInfo.attributes : nil
+        }
         #endif 
 
         #if canImport(WinSDK)
         let securityDescriptor: WindowsSelfRelativeSecurityDescriptor?
-        var sdControl: WindowsSecurityDescriptorControl? { 
+        var sdView: WindowsSecurityDescriptorView? {
             switch securityDescriptor {
-                case .some(let sd): return sd.control
+                case .some(let sd): return sd.view
                 case .none: return nil
             }
         }
-        var daclView: WindowsRawAcl.View? { 
-            switch securityDescriptor {
-                case .some(let sd): return sd.dacl.value
-                case .none: return nil
-            }
-        }
-        var psd: UnsafeMutablePointer<SECURITY_DESCRIPTOR>? {
-            switch securityDescriptor {
-                case .some(let sd): return sd.psd.unsafelyCastedMutableRawPtr
-                case .none: return nil
-            }
-        }
+        /// The extended attributes of the item. Only read when they are to be copied, and `nil` as well when the
+        /// item has none.
+        let extendedAttributes: OpaqueExtendedAttributeList?
         #else
-        let permission: FilePermissions
+        let permission: FilePermissions?
         #endif
 
 
         #if os(Linux) || os(Android)
-        init(stat: PlatformInteropTypes.Stat, attributes: LinuxInodeFlags?) {
-            self.info = .init(stat: stat)
-            self.attributes = attributes
-            self.permission = .init(rawValue: stat.st_mode & 0o7777)
+        init(
+            stat: PlatformInteropTypes.Stat, 
+            attributes: LinuxInodeFlags?, 
+            membersToWrite: FileOperationOptions.MetadataCopyOptions
+        ) {
+            self.basicInfo = .init(stat: stat)
+            self.attributes = membersToWrite.contains(.attributes) ? attributes : nil
+            self.permission = membersToWrite.contains(.permissions) ? .init(rawValue: stat.st_mode & 0o7777) : nil
+            self.membersToWrite = membersToWrite
         }
         #elseif canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
-        init(stat: PlatformInteropTypes.Stat) {
-            self.info = .init(stat: stat)
-            self.permission = .init(rawValue: stat.st_mode & 0o7777)
+        init(
+            stat: PlatformInteropTypes.Stat, 
+            membersToWrite: FileOperationOptions.MetadataCopyOptions
+        ) {
+            self.basicInfo = .init(stat: stat)
+            self.permission = membersToWrite.contains(.permissions) ? .init(rawValue: stat.st_mode & 0o7777) : nil
+            self.membersToWrite = membersToWrite
+        }
+        #elseif canImport(WinSDK)
+        init(
+            info: FileInfo,
+            securityDescriptor: consuming WindowsSelfRelativeSecurityDescriptor?,
+            extendedAttributes: consuming OpaqueExtendedAttributeList?,
+            membersToWrite: FileOperationOptions.MetadataCopyOptions
+        ) {
+            self.basicInfo = info
+            self.securityDescriptor = membersToWrite.contains(.permissions) ? securityDescriptor : nil
+            self.extendedAttributes = membersToWrite.contains(.extendedAttributes) ? extendedAttributes : nil
+            self.membersToWrite = membersToWrite
         }
         #endif
 
         // MARK: TODO: add platform specific extended attributes if necessary
     }
 
+
+    #if canImport(WinSDK)
+    typealias PlatformPermissions = WindowsAbsoluteSecurityDescriptor
+    #else
+    typealias PlatformPermissions = FilePermissions
+    #endif
+
+
+    enum ItemFinalPermissions: ~Copyable {
+        case finalized(PlatformPermissions?)
+        case inheritanceFinalized(PlatformPermissions?)
+        case none
+        case some(PlatformPermissions)
+        case recovery(PlatformPermissions)
+        case recoveryWithInheritanceFinalized(PlatformPermissions)
+        var isInheritanceFinalized: Bool {
+            switch self {
+                case .finalized: return true
+                case .inheritanceFinalized: return true
+                case .recoveryWithInheritanceFinalized: return true
+                default: return false
+            }
+        }
+        var hasPermissionsToWrite: Bool {
+            switch self {
+                case .some: return true
+                case .recovery: return true
+                case .inheritanceFinalized(.some): return true
+                case .recoveryWithInheritanceFinalized: return true
+                default: return false
+            }
+        }
+        #if canImport(WinSDK)
+        var finalPermissions: WindowsSecurityDescriptorView? {
+            @_lifetime(borrow self)
+            get {
+                switch self {
+                    case .finalized(.some(let permissions)): return _overrideLifetime(permissions.view, borrowing: self)
+                    case .finalized(.none): return nil
+                    case .inheritanceFinalized(.some(let permissions)): return _overrideLifetime(permissions.view, borrowing: self)
+                    case .inheritanceFinalized(.none): return nil
+                    case .recovery(let permissions): return _overrideLifetime(permissions.view, borrowing: self)
+                    case .recoveryWithInheritanceFinalized(let permissions): return _overrideLifetime(permissions.view, borrowing: self)
+                    case .some(let permissions): return _overrideLifetime(permissions.view, borrowing: self)
+                    case .none: return nil
+                }
+            }
+        }
+        #endif
+        init(_ permissions: consuming PlatformPermissions?, isFinalized: Bool = false, isInheritanceFinalized: Bool = false, isRecovery: Bool = false) {
+            switch consume permissions {
+                case .some(let permissions) where isFinalized: self = .finalized(permissions)
+                case .some(let permissions) where isRecovery && isInheritanceFinalized: self = .recoveryWithInheritanceFinalized(permissions)
+                case .some(let permissions) where isRecovery: self = .recovery(permissions)
+                case .some(let permissions) where isInheritanceFinalized: self = .inheritanceFinalized(permissions)
+                case .some(let permissions): self = .some(permissions)
+                case .none where isFinalized: self = .finalized(nil)
+                case .none where isInheritanceFinalized: self = .inheritanceFinalized(nil)
+                case .none: self = .none
+            }
+        }
+    }
+
+}
+
+
+
+extension CopyItemHandler {
 
     mutating func cacheItemAttrsForCopy(
         forHandle handle: borrowing UnsafeSystemHandle
@@ -92,11 +165,48 @@ extension CopyItemHandler {
             try handle.info()
         }
         guard let info else { return nil }
-        let sd = try errorCollector.execute(operation: .copyPermissions) {
-            try handle.securityInfo(.dacl)
+
+        var sdMembers = [] as FileOperationOptions.WindowsSecurityInfoMembers
+        if options.metadataCopyOptions.contains(.permissions) {
+            sdMembers.insert(.dacl)
+        }
+        // if options.metadataCopyOptions.contains(.ownership) {
+        //     sdMembers.insert([.owner, .group])
+        // }
+        let sd = if !sdMembers.isEmpty {
+            try errorCollector.execute(operation: .copyPermissions) {
+                if options.windowsPreserveExactDacl {
+                    try handle.kernelObjectSecurity(sdMembers)
+                } else {
+                    try handle.securityInfo(sdMembers)
+                }
+            }
+        } else {
+            nil as WindowsSelfRelativeSecurityDescriptor?
         }
 
-        return .init(info: info, securityDescriptor: sd)
+        // A source on a file system without extended attributes has none; any other failure is reported and the
+        // copy goes on without them.
+        let extendedAttributes: OpaqueExtendedAttributeList?
+        if options.metadataCopyOptions.contains(.extendedAttributes) {
+            do {
+                extendedAttributes = try getWindowsExtendedAttributes(forHandle: handle)
+            } catch where error.kind == .unsupported {
+                extendedAttributes = nil
+            } catch {
+                try errorCollector.handleError(error, operation: .copyExtendedAttributes)
+                extendedAttributes = nil
+            }
+        } else {
+            extendedAttributes = nil
+        }
+
+        return .init(
+            info: info,
+            securityDescriptor: sd,
+            extendedAttributes: extendedAttributes,
+            membersToWrite: options.metadataCopyOptions
+        )
 
         #else 
 
@@ -108,18 +218,22 @@ extension CopyItemHandler {
         #if os(Linux) || os(Android)
 
         do {
-            let flags = try handle.inodeFlags()
-            return .init(stat: stat, attributes: flags)
+            if options.metadataCopyOptions.contains(.attributes) {
+                let flags = try handle.inodeFlags()
+                return .init(stat: stat, attributes: flags, membersToWrite: options.metadataCopyOptions)
+            } else {
+                return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
+            }
         } catch let error where error.kind == .unsupported {
-            return .init(stat: stat, attributes: nil)
+            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
         } catch {
             try errorCollector.handleError(error, operation: .copyFlags)
-            return .init(stat: stat, attributes: nil)
+            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
         }
 
         #else
 
-        return .init(stat: stat)
+        return .init(stat: stat, membersToWrite: options.metadataCopyOptions)
 
         #endif
 
@@ -138,11 +252,57 @@ extension CopyItemHandler {
             try InternalFS.getInfo(forItemAt: path, followSymlink: false)
         }
         guard let info else { return nil }
-        let sd = try errorCollector.execute(operation: .copyPermissions) {
-            try InternalFS.getSecurityInfo(forItemAt: path, members: .dacl, followSymlink: false)
+
+        var sdMembers = [] as FileOperationOptions.WindowsSecurityInfoMembers
+        if options.metadataCopyOptions.contains(.permissions) {
+            sdMembers.insert(.dacl)
+        }
+        // if options.metadataCopyOptions.contains(.ownership) {
+        //     sdMembers.insert([.owner, .group])
+        // }
+        let sd = if !sdMembers.isEmpty {
+            try errorCollector.execute(operation: .copyPermissions) {
+                if options.windowsPreserveExactDacl {
+                    try InternalFS.getFileSecurity(forItemAt: path, members: sdMembers, followSymlink: false)
+                } else {
+                    try InternalFS.getSecurityInfo(forItemAt: path, members: sdMembers, followSymlink: false)
+                }
+            }
+        } else {
+            nil as WindowsSelfRelativeSecurityDescriptor?
         }
 
-        return .init(info: info, securityDescriptor: sd)
+        // Reading the extended attributes requires opening the item. A source on a file system without them has
+        // none; any other failure is reported and the copy goes on without them.
+        let extendedAttributes: OpaqueExtendedAttributeList?
+        if options.metadataCopyOptions.contains(.extendedAttributes) {
+            do {
+                let handle = try UnsafeSystemHandle.open(
+                    at: path,
+                    openOptions: .init(
+                        access: .none,
+                        followSymlink: false,
+                        platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                        windowsExtraAccess: .readExtentedAttrs
+                    )
+                )
+                extendedAttributes = try getWindowsExtendedAttributes(forHandle: handle)
+            } catch where error.kind == .unsupported {
+                extendedAttributes = nil
+            } catch {
+                try errorCollector.handleError(error, operation: .copyExtendedAttributes)
+                extendedAttributes = nil
+            }
+        } else {
+            extendedAttributes = nil
+        }
+
+        return .init(
+            info: info,
+            securityDescriptor: sd,
+            extendedAttributes: extendedAttributes,
+            membersToWrite: options.metadataCopyOptions
+        )
 
         #else 
 
@@ -158,431 +318,352 @@ extension CopyItemHandler {
             // qualify: symlinks have no flags, and special files (a fifo would block the open)
             // are reported as unsupported before their flags could matter.
             let kind = FileKind(mode: stat.st_mode)
-            let flags = if kind == .regular || kind == .directory {
+            let flags = if options.metadataCopyOptions.contains(.attributes), kind == .regular || kind == .directory {
                 try InternalFS.readInodeFlags(forItemAt: path, followSymlink: false)
             } else {
                 nil as LinuxInodeFlags?
             }
-            return .init(stat: stat, attributes: flags)
+            return .init(stat: stat, attributes: flags, membersToWrite: options.metadataCopyOptions)
         } catch let error where error.kind == .unsupported {
-            return .init(stat: stat, attributes: nil)
+            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
         } catch {
             try errorCollector.handleError(error, operation: .copyFlags)
-            return .init(stat: stat, attributes: nil)
+            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
         }
 
         #else
 
-        return .init(stat: stat)
+        return .init(stat: stat, membersToWrite: options.metadataCopyOptions)
 
-        #endif 
+        #endif
 
-        #endif 
+        #endif
 
     }
 
+}
 
-    struct CachedCopySrcItemAttrMembers: OptionSet, Sendable {
-        let rawValue: Int
-        static var fileTimes: Self { CachedCopySrcItemAttrMembers(rawValue: 1 << 0) }
-        static var permissions: Self { CachedCopySrcItemAttrMembers(rawValue: 1 << 1) }
-        static var flags: Self { CachedCopySrcItemAttrMembers(rawValue: 1 << 2) }
-        static var all: Self { [.fileTimes, .permissions, .flags] }
+
+
+extension CopyItemHandler {
+
+    mutating func writeCachedFileTimes(
+        forHandle handle: borrowing UnsafeSystemHandle, 
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
+    ) throws(RecursiveCopyAbortError) {
+        do {
+            try handle.setTimes(
+                access: cachedAttrs.accessTime, 
+                modification: cachedAttrs.modificationTime, 
+                creation: cachedAttrs.creationTime
+            )
+        } catch where ignorePredicate(error) {
+            // ignored
+        } catch {
+            try errorCollector.handleError(error, operation: .copyTimes)
+        }
     }
 
 
     #if canImport(WinSDK)
-    fileprivate func mapNonInheritAcesToExplicitAccess(_ aces: WindowsRawAcl.View?) -> WindowsExplicitAccessArray {
-
-        var explicitAccess = WindowsExplicitAccessArray()
-
-        aces?.forEach { ace in
-            guard !ace.flags.contains(.inherited) else { return }
-            let accessMode = switch ace.type {
-                case .accessAllowed: .grantAccess
-                case .accessDenied: .denyAccess
-                default: nil
-            } as WindowsExplicitAccess.AccessMode?
-            guard let accessMode else { return }
-            var inheritance = [] as WindowsExplicitAccess.Inheritance
-            if ace.flags.contains(.objectInherit) { inheritance.insert(.subFiles) }
-            if ace.flags.contains(.containerInherit) { inheritance.insert(.subContainers) }
-            if ace.flags.contains(.noPropagateInherit) { inheritance.insert(.noPropagate) }
-            if ace.flags.contains(.inheritOnly) { inheritance.insert(.inheritOnly) }
-            if inheritance.isEmpty { inheritance.insert(.noInheritance) }
-            explicitAccess.append(.init(
-                permission: ace.permission.mask, 
-                accessMode: accessMode, 
-                inheritance: inheritance, 
-                trustee: .init(sid: ace.permission.sid.detach(), type: .unknown)
-            ))
+    /// Writes the cached extended attributes, skipped silently when the destination file system has none.
+    mutating func writeCachedExtendedAttributes(
+        forHandle handle: borrowing UnsafeSystemHandle,
+        cachedAttrs: borrowing CachedCopySrcItemAttrs
+    ) throws(RecursiveCopyAbortError) {
+        switch cachedAttrs.extendedAttributes {
+            case .some(let extendedAttributes):
+                do {
+                    try setWindowsExtendedAttributes(forHandle: handle, with: extendedAttributes)
+                } catch where error.kind == .unsupported {
+                    // ignored
+                } catch {
+                    try errorCollector.handleError(error, operation: .copyExtendedAttributes)
+                }
+            case .none:
+                break
         }
-
-        return explicitAccess
-
     }
-    
-
-    /// Stamps `SE_DACL_AUTO_INHERIT_REQ` into the cached source security descriptor right
-    /// before it is written verbatim, when the source is auto-inherited: the
-    /// non-propagating write APIs only set the destination's `SE_DACL_AUTO_INHERITED`
-    /// bookkeeping bit when this request bit accompanies the write. Deliberately applied
-    /// only at the write sites so the cached control stays pristine for every decision
-    /// made earlier in the copy.
-    fileprivate func requestDaclAutoInheritedForVerbatimWrite(
-        _ cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) {
-        guard 
-            cachedAttrs.sdControl?.contains(.daclAutoInherited) == true,
-            let psd = cachedAttrs.psd
-        else { return }
-        let requestBit = SECURITY_DESCRIPTOR_CONTROL(SE_DACL_AUTO_INHERIT_REQ)
-        SetSecurityDescriptorControl(psd, requestBit, requestBit)
-    }
+    #endif
 
 
-    fileprivate func writeWindowsDacl(
+    #if !canImport(WinSDK)
+    mutating func writeCachedPermissions(
         forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-
-        guard cachedAttrs.securityDescriptor != nil else { return }
-
-        if cachedAttrs.sdControl?.contains(.daclProtected) == true {
-
-            requestDaclAutoInheritedForVerbatimWrite(cachedAttrs)
-            try execThrowingCFunction {
-                SetKernelObjectSecurity(
-                    handle.unsafeRawHandle, 
-                    DWORD(DACL_SECURITY_INFORMATION) | DWORD(PROTECTED_DACL_SECURITY_INFORMATION), 
-                    cachedAttrs.psd
-                )
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
+    ) throws(RecursiveCopyAbortError) {
+        do {
+            if let permissions = cachedAttrs.permission {
+                try handle.setPosixPermissions(permissions)
             }
-
-        } else {
-
-            // Regardless of SE_DACL_AUTO_INHERITED: the kernel marks every ACE that came
-            // from creation-time inheritance with INHERITED_ACE, so an unmarked ACE is an
-            // entry somebody deliberately set on the item (a legacy-mode DACL written
-            // wholesale is a self-contained policy consisting entirely of such entries).
-            // Merge them into the DACL the destination inherited naturally; the marked
-            // entries are the source parent's context and stay behind.
-            let explicitAccess = mapNonInheritAcesToExplicitAccess(cachedAttrs.daclView)
-
-            if !explicitAccess.isEmpty {
-
-                var sd = try handle.securityInfo(.dacl).makeAbsolute()
-                sd.dacl.addEntries(explicitAccess)
-
-                // Stamp the result as auto-inherited (the write honors the bookkeeping
-                // bit only together with the request bit): the merged DACL is in
-                // canonical auto-inherited form, same as an ACL editor would leave it.
-                sd.control.insert([.daclAutoInheritReq, .daclAutoInherited])
-
-                try execThrowingCFunction {
-                    SetKernelObjectSecurity(
-                        handle.unsafeRawHandle, DWORD(DACL_SECURITY_INFORMATION), sd.psd.unsafelyCastedMutableRawPtr
-                    )
-                }   
-
-            }
-
+        } catch where ignorePredicate(error) {
+            // ignored
+        } catch {
+            try errorCollector.handleError(error, operation: .copyPermissions)
         }
-
     }
 
 
-    fileprivate func writeWindowsDacl(
-        forItemAt path: FilePath, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
+    mutating func writeCachedPermissions(
+        forItemAt path: FilePath,
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
+    ) throws(RecursiveCopyAbortError) {
+        do {
+            if let permissions = cachedAttrs.permission {
+                try InternalFS.setPosixPermissions(forItemAt: path, permissions: permissions, followSymlink: false)
+            }
+        } catch where ignorePredicate(error) {
+            // ignored
+        } catch {
+            try errorCollector.handleError(error, operation: .copyPermissions)
+        }
+    }
+    #endif
 
-        guard cachedAttrs.securityDescriptor != nil else { return }
 
-        if cachedAttrs.sdControl?.contains(.daclProtected) == true {
+    #if !os(Linux) && !os(Android)
+    fileprivate var writableFlags: PlatformFileAttributes {
+        #if canImport(WinSDK)
+        return [.windows.isReadOnly, .windows.isHidden, .windows.isSystem, .windows.isTemporary, .windows.isNotContentIndexed]
+        #elseif canImport(Darwin)
+        return [
+            .darwin.noDump, .darwin.isUserImmutable, .darwin.isUserAppendOnly, .darwin.isOpaque, .darwin.isHidden, 
+            .darwin.isArchived, .darwin.isSystemImmutable, .darwin.isSystemAppendOnly, .darwin.systemNoUnlink
+        ]
+        #elseif os(FreeBSD)
+        return [
+            .freebsd.noDump, .freebsd.isUserImmutable, .freebsd.isUserAppendOnly, .freebsd.userNoUnlink, 
+            .freebsd.isHidden, .freebsd.isReadOnly, .freebsd.isSystem, .freebsd.isArchived, .freebsd.isSystemImmutable,
+            .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink
+        ]
+        #elseif os(OpenBSD)
+        return [
+            .openbsd.noDump, .openbsd.isUserImmutable, .openbsd.isUserAppendOnly, .openbsd.isArchived, 
+            .openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly
+        ]
+        #else
+        return []
+        #endif
+    }
+    fileprivate var privilegeRequiredWritableFlags: PlatformFileAttributes {
+        #if canImport(WinSDK)
+        return []
+        #elseif canImport(Darwin)
+        return [.darwin.isArchived, .darwin.isSystemImmutable, .darwin.isSystemAppendOnly, .darwin.systemNoUnlink]
+        #elseif os(FreeBSD)
+        return [.freebsd.isArchived, .freebsd.isSystemImmutable, .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink]
+        #elseif os(OpenBSD)
+        return [.openbsd.isArchived, .openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly]
+        #else
+        return []
+        #endif
+    }
+    fileprivate var nonPrivilegedWritableFlags: PlatformFileAttributes {
+        return writableFlags.subtracting(privilegeRequiredWritableFlags)
+    }
+    #else
+    fileprivate var writableFlags: LinuxInodeFlags {
+        return [.noDump, .noAtime, .synchronousUpdates, .dirSync, .topDirectory, .noTail, .immutable, .appendOnly]
+    }
+    fileprivate var privilegeRequiredWritableFlags: LinuxInodeFlags {
+        return [.immutable, .appendOnly]
+    }
+    fileprivate var nonPrivilegedWritableFlags: LinuxInodeFlags {
+        return writableFlags.subtracting(privilegeRequiredWritableFlags)
+    }
+    #endif
 
-            requestDaclAutoInheritedForVerbatimWrite(cachedAttrs)
-            try execThrowingCFunction {
-                path.withPlatformString { pathPtr in
-                    SetFileSecurityW(
-                        pathPtr, 
-                        DWORD(DACL_SECURITY_INFORMATION) | DWORD(PROTECTED_DACL_SECURITY_INFORMATION), 
-                        cachedAttrs.psd
-                    )
+
+    mutating func writeCachedItemFlags(
+        forHandle handle: borrowing UnsafeSystemHandle, 
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
+    ) throws(RecursiveCopyAbortError) {
+        do throws(LowLevelError) {
+            #if os(Linux) || os(Android)
+            if let flags = cachedAttrs.attributes {
+                let originalFlags = try handle.inodeFlags()
+                do {
+                    let flagsToWrite = [flags.intersection(writableFlags), originalFlags.subtracting(writableFlags)] as LinuxInodeFlags
+                    if flagsToWrite == originalFlags { return }
+                    try handle.setInodeFlags(flagsToWrite)
+                    return
+                } catch where error.kind == .unsupported || error.systemCode == .operationNotPermitted {
+                    let flagsToWrite = [flags.intersection(nonPrivilegedWritableFlags), originalFlags.subtracting(nonPrivilegedWritableFlags)] as LinuxInodeFlags
+                    if flagsToWrite == originalFlags { throw error }
+                    try handle.setInodeFlags(flagsToWrite)
+                    throw error
                 }
             }
-
-        } else {
-
-            // See the handle-based variant above: unmarked ACEs are deliberately set
-            // entries regardless of SE_DACL_AUTO_INHERITED, and travel with the item.
-            let explicitAccess = mapNonInheritAcesToExplicitAccess(cachedAttrs.daclView)
-
-            if !explicitAccess.isEmpty {
-
-                var sd = try InternalFS.getSecurityInfo(forItemAt: path, members: .dacl, followSymlink: false).makeAbsolute()
-                sd.dacl.addEntries(explicitAccess)
-
-                sd.control.insert([.daclAutoInheritReq, .daclAutoInherited])
-
-                try execThrowingCFunction {
-                    path.withPlatformString { pathPtr in
-                        SetFileSecurityW(pathPtr, DWORD(DACL_SECURITY_INFORMATION), sd.psd.unsafelyCastedMutableRawPtr)
+            #else
+            if let attributes = cachedAttrs.attributes {
+                let originalAttributes = try handle.attributes()
+                if originalAttributes == attributes { return }
+                do {
+                    let flagsToWrite = [attributes.intersection(writableFlags), originalAttributes.subtracting(writableFlags)] as PlatformFileAttributes
+                    if flagsToWrite == originalAttributes { return }
+                    try handle.setAttributes([attributes.intersection(writableFlags), originalAttributes.subtracting(writableFlags)])
+                    return
+                } catch {
+                    #if !canImport(WinSDK)
+                    if error.kind != .unsupported && error.systemCode != .operationNotPermitted {
+                        throw error
                     }
+                    #endif
+                    let flagsToWrite = [
+                        attributes.intersection(nonPrivilegedWritableFlags), originalAttributes.subtracting(nonPrivilegedWritableFlags)
+                    ] as PlatformFileAttributes
+                    if flagsToWrite == originalAttributes { throw error }
+                    try handle.setAttributes([
+                        attributes.intersection(nonPrivilegedWritableFlags), 
+                        originalAttributes.subtracting(nonPrivilegedWritableFlags)
+                    ])
+                    throw error
                 }
-
             }
-
+            #endif
+        } catch where error.kind == .unsupported || ignorePredicate(error) {
+            // ignored
+        } catch {
+            try errorCollector.handleError(error, operation: .copyFlags)
         }
-
-    }
-
-
-    fileprivate func writeWindowsDaclExact(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        guard cachedAttrs.securityDescriptor != nil else { return }
-        let securityInformation = cachedAttrs.sdControl?.contains(.daclProtected) == true
-            ? DWORD(DACL_SECURITY_INFORMATION) | DWORD(PROTECTED_DACL_SECURITY_INFORMATION) 
-            : DWORD(DACL_SECURITY_INFORMATION)
-        requestDaclAutoInheritedForVerbatimWrite(cachedAttrs)
-        try execThrowingCFunction {
-            SetKernelObjectSecurity(handle.unsafeRawHandle, securityInformation, cachedAttrs.psd)
-        }
-    }
-
-
-    fileprivate func writeWindowsDaclExact(
-        forItemAt path: FilePath, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        guard cachedAttrs.securityDescriptor != nil else { return }
-        let securityInformation = cachedAttrs.sdControl?.contains(.daclProtected) == true
-            ? DWORD(DACL_SECURITY_INFORMATION) | DWORD(PROTECTED_DACL_SECURITY_INFORMATION) 
-            : DWORD(DACL_SECURITY_INFORMATION)
-        requestDaclAutoInheritedForVerbatimWrite(cachedAttrs)
-        try execThrowingCFunction {
-            path.withPlatformString { pathPtr in
-                SetFileSecurityW(pathPtr, securityInformation, cachedAttrs.psd)
-            }
-        }
-    }
-    #endif
-
-
-    func writeCachedFileTimes(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        try handle.setTimes(
-            access: cachedAttrs.accessTime, 
-            modification: cachedAttrs.modificationTime, 
-            creation: cachedAttrs.creationTime
-        )
-    }
-
-
-    func writeCachedFileTimes(
-        forItemAt path: FilePath, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        try InternalFS.setTimes(
-            forItemAt: path, 
-            access: cachedAttrs.accessTime, 
-            modification: cachedAttrs.modificationTime, 
-            creation: cachedAttrs.creationTime, 
-            followSymlink: false
-        )
-    }
-
-
-    func writeCachedPermissions(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        #if canImport(WinSDK)
-        if options.windowsPreserveExactDacl {
-            try writeWindowsDaclExact(forHandle: handle, cachedAttrs: cachedAttrs)
-        } else {
-            try writeWindowsDacl(forHandle: handle, cachedAttrs: cachedAttrs)
-        }
-        #else
-        try handle.setPosixPermissions(cachedAttrs.permission)
-        #endif
-    }
-
-
-    func writeCachedPermissions(
-        forItemAt path: FilePath, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        #if canImport(WinSDK)
-        if options.windowsPreserveExactDacl {
-            try writeWindowsDaclExact(forItemAt: path, cachedAttrs: cachedAttrs)
-        } else {
-            try writeWindowsDacl(forItemAt: path, cachedAttrs: cachedAttrs)
-        }
-        #else
-        try InternalFS.setPosixPermissions(forItemAt: path, permissions: cachedAttrs.permission, followSymlink: false)
-        #endif
-    }
-
-
-    mutating func writeCachedItemAttrs(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        members: CachedCopySrcItemAttrMembers,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(RecursiveCopyAbortError) {
-        if members.contains(.fileTimes) {
-            do {
-                try writeCachedFileTimes(forHandle: handle, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyTimes) }
-        }
-        #if canImport(WinSDK)
-        if members.contains(.flags) {
-            do {
-                try writeCachedItemFlags(forHandle: handle, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyFlags) }
-        }
-        if members.contains(.permissions) {
-            do {
-                try writeCachedPermissions(forHandle: handle, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyPermissions) }
-        }
-        #else
-        if members.contains(.permissions) {
-            do {
-                try writeCachedPermissions(forHandle: handle, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyPermissions) }
-        }
-        if members.contains(.flags) {
-            do {
-                try writeCachedItemFlags(forHandle: handle, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyFlags) }
-        }
-        #endif
-    }
-
-
-    mutating func writeCachedItemAttrs(
-        forItemAt path: FilePath, 
-        members: CachedCopySrcItemAttrMembers,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(RecursiveCopyAbortError) {
-        if members.contains(.fileTimes) {
-            do {
-                try writeCachedFileTimes(forItemAt: path, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyTimes) }
-        }
-        #if canImport(WinSDK)
-        if members.contains(.flags) {
-            do {
-                try writeCachedItemFlags(forItemAt: path, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyFlags) }
-        }
-        if members.contains(.permissions) {
-            do {
-                try writeCachedPermissions(forItemAt: path, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyPermissions) }
-        }
-        #else 
-        if members.contains(.permissions) {
-            do {
-                try writeCachedPermissions(forItemAt: path, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyPermissions) }
-        }
-        if members.contains(.flags) {
-            do {
-                try writeCachedItemFlags(forItemAt: path, cachedAttrs: cachedAttrs)
-            } catch { try errorCollector.handleError(error, operation: .copyFlags) }
-        }
-        #endif
-    }
-
-
-    #if canImport(Darwin)
-    static func copyDarwinExtendedAttrs(
-        fromHandle srcHandle: borrowing UnsafeSystemHandle,
-        toHandle dstHandle: borrowing UnsafeSystemHandle
-    ) throws(LowLevelError) {
-        try execThrowingCFunction {
-            fcopyfile(srcHandle.unsafeRawHandle, dstHandle.unsafeRawHandle, nil, UInt32(COPYFILE_XATTR))
-        }
-    }
-
-    static func copyDarwinACL(
-        fromHandle srcHandle: borrowing UnsafeSystemHandle,
-        toHandle dstHandle: borrowing UnsafeSystemHandle
-    ) throws(LowLevelError) {
-        try execThrowingCFunction {
-            fcopyfile(srcHandle.unsafeRawHandle, dstHandle.unsafeRawHandle, nil, UInt32(COPYFILE_ACL))
-        }
-    }
-    #endif
-
-
-    func writeCachedItemFlags(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        #if os(Linux) || os(Android)
-        do throws(LowLevelError) {
-            if let flags = cachedAttrs.attributes {
-                try handle.setInodeFlags(flags)
-            }
-        } catch let error where error.kind == .unsupported {
-            // ignore unsupported error on setting inode flags
-        }
-        #else
-        do throws(LowLevelError) {
-            try handle.setAttributes(cachedAttrs.attributes)
-        } catch let error where error.kind == .unsupported {
-            // ignore unsupported error on setting file attributes
-        }
-        #endif
-    }
-
-
-    func writeCachedItemFlags(
-        forItemAt path: FilePath, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
-    ) throws(LowLevelError) {
-        #if os(Linux) || os(Android)
-        do throws(LowLevelError) {
-            if let flags = cachedAttrs.attributes {
-                try InternalFS.setInodeFlags(forItemAt: path, flags: flags, followSymlink: false)
-            }
-        } catch let error where error.kind == .unsupported {
-            // ignore unsupported error on setting inode flags
-        }
-        #else
-        do throws(LowLevelError) {
-            try InternalFS.setAttributes(forItemAt: path, attributes: cachedAttrs.attributes, followSymlink: false)
-        } catch let error where error.kind == .unsupported {
-            // ignore unsupported error on setting file attributes
-        }
-        #endif
-    }
-
-
-    func openMetadataHandle(forItemAt path: FilePath) throws(LowLevelError) -> UnsafeSystemHandle {
-        #if canImport(WinSDK)
-        return try UnsafeSystemHandle.open(
-            at: path,
-            openOptions: .init(
-                access: .none,
-                followSymlink: false, 
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                windowsExtraAccess: [.readControl, .readAttributes, .writeDAC, .writeAttributes]
-            )
-        )
-        #else
-        return try UnsafeSystemHandle.open(
-            at: path,
-            openOptions: .init(access: .readOnly, followSymlink: false)
-        )
-        #endif
     }
 
 }
+
+
+
+
+#if canImport(Darwin)
+extension CopyItemHandler {
+
+    mutating func copyDarwinExtendedAttrs(
+        fromHandle srcHandle: borrowing UnsafeSystemHandle,
+        toHandle dstHandle: borrowing UnsafeSystemHandle
+    ) throws(RecursiveCopyAbortError) {
+        guard options.metadataCopyOptions.contains(.extendedAttributes) else { return }
+        do throws(LowLevelError) {
+            try execThrowingCFunction {
+                fcopyfile(srcHandle.unsafeRawHandle, dstHandle.unsafeRawHandle, nil, UInt32(COPYFILE_XATTR))
+            }
+        } catch {
+            try errorCollector.handleError(error, operation: .copyExtendedAttributes)
+        }
+    }
+
+    mutating func copyDarwinACL(
+        fromHandle srcHandle: borrowing UnsafeSystemHandle,
+        toHandle dstHandle: borrowing UnsafeSystemHandle
+    ) throws(RecursiveCopyAbortError) {
+        guard options.metadataCopyOptions.contains([.darwinACL, .permissions]) else { return }
+        do throws(LowLevelError) {
+            try execThrowingCFunction {
+                fcopyfile(srcHandle.unsafeRawHandle, dstHandle.unsafeRawHandle, nil, UInt32(COPYFILE_ACL))
+            }
+        } catch {
+            try errorCollector.handleError(error, operation: .copyDarwinACL)
+        }
+    }
+
+}
+#endif
+
+
+
+#if !canImport(WinSDK) && !canImport(Darwin)
+// Posix platforms beside Darwin does not have standard support for opening handles for symlinks, these
+// path-based helpers are used for such situations.
+extension CopyItemHandler {
+
+    mutating func writeCachedFileTimes(
+        forItemAt path: FilePath, 
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
+    ) throws(RecursiveCopyAbortError) {
+        do {
+            try InternalFS.setTimes(
+                forItemAt: path, 
+                access: cachedAttrs.accessTime, 
+                modification: cachedAttrs.modificationTime, 
+                creation: cachedAttrs.creationTime, 
+                followSymlink: false
+            )
+        } catch where ignorePredicate(error) {
+            // ignored
+        } catch {
+            try errorCollector.handleError(error, operation: .copyTimes)
+        }
+    }
+
+
+    mutating func writeCachedItemFlags(
+        forItemAt path: FilePath, 
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
+    ) throws(RecursiveCopyAbortError) {
+        do throws(LowLevelError) {
+            #if os(FreeBSD) || os(OpenBSD)
+            if let attributes = cachedAttrs.attributes {
+                let originalAttributes = try InternalFS.getAttributes(forItemAt: path, followSymlink: false)
+                if originalAttributes == attributes { return }
+                do {
+                    let flagsToWrite = [attributes.intersection(writableFlags), originalAttributes.subtracting(writableFlags)] as PlatformFileAttributes
+                    if flagsToWrite == originalAttributes { return }
+                    try InternalFS.setAttributes(
+                        forItemAt: path, 
+                        attributes: flagsToWrite, 
+                        followSymlink: false
+                    )
+                    return
+                } catch where error.kind == .unsupported || error.systemCode == .operationNotPermitted {
+                    let flagsToWrite = [
+                        attributes.intersection(nonPrivilegedWritableFlags), originalAttributes.subtracting(nonPrivilegedWritableFlags)
+                    ] as PlatformFileAttributes
+                    if flagsToWrite == originalAttributes { throw error }
+                    try InternalFS.setAttributes(
+                        forItemAt: path, 
+                        attributes: flagsToWrite,
+                        followSymlink: false
+                    )
+                    throw error
+                }
+            }
+            #else
+            if let flags = cachedAttrs.attributes {
+                let originalFlags = try InternalFS.readInodeFlags(forItemAt: path, followSymlink: false)
+                if originalFlags == flags { return }
+                do {
+                    let flagsToWrite = [flags.intersection(writableFlags), originalFlags.subtracting(writableFlags)] as LinuxInodeFlags
+                    if flagsToWrite == originalFlags { return }
+                    try InternalFS.setInodeFlags(
+                        forItemAt: path, 
+                        flags: flagsToWrite,
+                        followSymlink: false
+                    )
+                    return
+                } catch where error.kind == .unsupported || error.systemCode == .operationNotPermitted {
+                    let flagsToWrite = [
+                        flags.intersection(nonPrivilegedWritableFlags), originalFlags.subtracting(nonPrivilegedWritableFlags)
+                    ] as LinuxInodeFlags
+                    if flagsToWrite == originalFlags { throw error }
+                    try InternalFS.setInodeFlags(
+                        forItemAt: path, 
+                        flags: flagsToWrite,
+                        followSymlink: false
+                    )
+                    throw error
+                }
+            }
+            #endif
+        } catch let error where error.kind == .unsupported || ignorePredicate(error) {
+            // ignored
+        } catch {
+            try errorCollector.handleError(error, operation: .copyFlags)
+        }
+    }
+
+}
+#endif

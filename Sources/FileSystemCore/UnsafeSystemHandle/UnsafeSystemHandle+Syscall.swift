@@ -835,6 +835,28 @@ extension UnsafeSystemHandle {
     }
 
 
+    package func posixSemanticUnlink() throws(LowLevelError) {
+
+        var info = FILE_DISPOSITION_INFO_EX()
+        info.Flags = DWORD(FILE_DISPOSITION_FLAG_DELETE) 
+                     | DWORD(FILE_DISPOSITION_FLAG_POSIX_SEMANTICS) 
+                     | DWORD(FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE)
+
+        try execThrowingCFunction {
+            SetFileInformationByHandle(unsafeRawHandle, FileDispositionInfoEx, &info, DWORD(MemoryLayout<FILE_DISPOSITION_INFO_EX>.size))
+        } onError: { () throws(LowLevelError) in
+            let error = LowLevelError.fromLastError() ?? .unknown
+            switch error.systemCode {
+                case .accessDenied:
+                    throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)
+                default:
+                    throw error
+            }
+        }
+
+    }
+
+
     private func _rename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
 
         // The NT layer does not resolve working-directory-relative names.
@@ -894,7 +916,7 @@ extension UnsafeSystemHandle {
         }
 
         func unlinkAndClose(_ dstHandle: consuming UnsafeSystemHandle) throws(LowLevelError) {
-            let deleteHandle = try dstHandle.reOpen(withAccess: .delete, openOptions: ULONG(FILE_OPEN_REPARSE_POINT))
+            let deleteHandle = try dstHandle.reOpen(withAccess: .delete, openOptions: .openReparsePoint)
             try deleteHandle.unlink()
             try deleteHandle.close()
             try dstHandle.close()

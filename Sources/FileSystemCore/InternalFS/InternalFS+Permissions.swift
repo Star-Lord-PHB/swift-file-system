@@ -193,6 +193,96 @@ extension InternalFS {
 
     }
 
+
+    package static func getFileSecurity(
+        forItemAt path: FilePath,
+        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        followSymlink: Bool
+    ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+        
+        if followSymlink {
+            // Reading a security descriptor needs READ_CONTROL only (plus ACCESS_SYSTEM_SECURITY for the SACL)
+            var accessFlags = [.readControl] as WindowsAccessMask
+            if members.contains(.sacl) { accessFlags.insert(.accessSystemSecurity) }
+            let handle = try UnsafeSystemHandle.open(
+                at: path,
+                openOptions: .init(
+                    access: .none,
+                    followSymlink: followSymlink,
+                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                    windowsExtraAccess: accessFlags
+                )
+            )
+            let sd = try handle.kernelObjectSecurity(members)
+            try handle.close()
+            return sd
+        }
+
+        var lengthNeeded = 0 as DWORD
+
+        path.withPlatformString { pathPtr in 
+            guard !GetFileSecurityW(pathPtr, members.rawValue, nil, 0, &lengthNeeded) else {
+                preconditionFailure("GetFileSecurityW should fail on the first call")
+            }
+        }
+        guard GetLastError() == ERROR_INSUFFICIENT_BUFFER else {
+            try LowLevelError.assertError()
+        }
+
+        let buffer = UnsafeOwnedMutableRawAutoPointer.swiftAllocate(
+            byteCount: Int(lengthNeeded), 
+            alignment: MemoryLayout<SECURITY_DESCRIPTOR>.alignment
+        )
+
+        try execThrowingCFunction {
+            path.withPlatformString { pathPtr in 
+                GetFileSecurityW(pathPtr, members.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
+            }
+        }
+
+        return WindowsSelfRelativeSecurityDescriptor(
+            psd: buffer.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self).immutableCast()
+        )
+
+    }
+
+
+    package static func setFileSecurity(
+        forItemAt path: FilePath, 
+        setting members: FileOperationOptions.WindowsSecurityInfoMembers,
+        descriptor: WindowsSecurityDescriptorView,
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+
+        if followSymlink {
+            // Request exactly the rights `SetFileSecurity` checks for the members being set (READ_CONTROL is
+            // still required next to WRITE_DAC).
+            var accessFlags = [.readControl] as WindowsAccessMask
+            if members.contains(.dacl) { accessFlags.insert(.writeDAC) }
+            if !members.isDisjoint(with: [.owner, .group]) { accessFlags.insert(.writeOwner) }
+            if members.contains(.sacl) { accessFlags.insert(.accessSystemSecurity) }
+            let handle = try UnsafeSystemHandle.open(
+                at: path,
+                openOptions: .init(
+                    access: .none,
+                    followSymlink: followSymlink,
+                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                    windowsExtraAccess: accessFlags
+                )
+            )
+            try handle.setKernelObjectSecurity(members, descriptor: descriptor)
+            try handle.close()
+            return
+        }
+
+        try execThrowingCFunction { 
+            path.withPlatformString { pathPtr in 
+                SetFileSecurityW(pathPtr, members.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
+            }
+        }
+
+    }
+
     #else
     
     package static func getPosixPermissions(

@@ -47,8 +47,8 @@ extension FileSystemAPITests.CopyTests.AccessTimeTests {
     @Test
     func `Copy does not restore the source access time by default`() throws {
 
-        // NOTE: This is POSIX-only; on Windows `CopyFileEx` leaves the source access
-        // time unchanged (see the Windows counterpart of this test).
+        // NOTE: This is POSIX-only; on Windows the copy leaves the source access time
+        // unchanged (see the Windows counterpart of this test).
         #if canImport(Darwin)
         try Support.requireAccessTimeUpdatesOnRead(in: workspace)
         #endif
@@ -80,10 +80,10 @@ extension FileSystemAPITests.CopyTests.AccessTimeTests {
     @Test
     func `Copy keeps the source access time by default`() throws {
 
-        // NOTE: `CopyFileEx` restores the source access time on its own, even though
-        // plain reads on the same volume push it (the probe above proves the volume
-        // maintains access times). On POSIX, whether the copy pushes it is up to the
-        // kernel — see the POSIX counterpart of this test.
+        // NOTE: The copy reads the source through an asynchronous handle, which leaves the
+        // access time alone even though plain reads on the same volume push it (the probe
+        // above proves the volume maintains access times). On POSIX, whether the copy
+        // pushes it is up to the kernel — see the POSIX counterpart of this test.
         try Support.requireAccessTimeUpdatesOnRead(in: workspace)
 
         let src = try workspace.makeFile(at: "src.txt", contents: "contents")

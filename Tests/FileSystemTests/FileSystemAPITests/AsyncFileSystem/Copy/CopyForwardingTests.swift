@@ -60,8 +60,7 @@ extension AsyncFileSystemAPITests.CopyTests.CopyForwardingTests {
 
         // Far more content than one time slice transfers on any platform measured, so the
         // content steps of this file are resumed across several executor jobs; the slice
-        // boundaries must be invisible in the result. Windows copies a file in one step and
-        // only proves the passthrough here.
+        // boundaries must be invisible in the result.
         let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 128 << 20)
         let dst = workspace.path("dst.bin")
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)

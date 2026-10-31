@@ -171,6 +171,59 @@ public enum FileOperationOptions {
     }
 
 
+    /// Options for copying metadata of a file or directory
+    ///
+    /// Selects which metadata a copy takes over from each source item. The selected metadata is written to the
+    /// copy as far as the platform supports it.
+    public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
+        /// The raw bit mask of the options
+        public let rawValue: Int32
+        /// Creates options from a raw bit mask
+        public init(rawValue: Int32) {
+            self.rawValue = rawValue
+        }
+        /// Whether to copy the permissions (Posix permissions or Windows DACL) of the source file
+        public static let permissions: MetadataCopyOptions = .init(rawValue: 1 << 0)
+        /// Whether to copy the access time of the source file
+        private static let accessTime: MetadataCopyOptions = .init(rawValue: 1 << 1)
+        /// Whether to copy the modification time of the source file
+        private static let modificationTime: MetadataCopyOptions = .init(rawValue: 1 << 2)
+        /// Whether to copy the creation time of the source file
+        private static let creationTime: MetadataCopyOptions = .init(rawValue: 1 << 3)
+        /// Whether to copy the file attributes of the source file
+        ///
+        /// These are the file flags on Apple platforms and the BSDs, the inode flags on Linux and Android, and the
+        /// file attributes (such as read-only and hidden) on Windows.
+        public static let attributes: MetadataCopyOptions = .init(rawValue: 1 << 4)
+        /// Whether to copy the extended attributes of the source file
+        public static let extendedAttributes: MetadataCopyOptions = .init(rawValue: 1 << 5)
+        /// Whether to copy the ownership (user and group) of the source file
+        ///
+        /// - Note: Ownership is not copied yet, so this option currently has no effect.
+        public static let ownership: MetadataCopyOptions = .init(rawValue: 1 << 6)
+
+        /// Whether to copy the Darwin ACL of the source file (only applicable on Apple platforms)
+        ///
+        /// - Attention: The ACL is copied only when ``permissions`` is selected as well.
+        public static let darwinACL: MetadataCopyOptions = .init(rawValue: 1 << 7)
+
+        /// Whether to copy the timestamps (creation, modification, access) of the source file
+        ///
+        /// - Attention: The creation time cannot be set on Linux and Android, so only the other two are copied
+        ///   there.
+        public static var timestamps: MetadataCopyOptions { [.accessTime, .modificationTime, .creationTime] }
+        /// Every option: ``default`` plus ``ownership``
+        public static var all: MetadataCopyOptions { 
+            [.permissions, .timestamps, .attributes, .extendedAttributes, .ownership, .darwinACL] 
+        }
+        /// The options used when none are given: ``permissions``, ``timestamps``, ``attributes``,
+        /// ``extendedAttributes`` and ``darwinACL``
+        public static var `default`: MetadataCopyOptions { 
+            [.permissions, .timestamps, .attributes, .extendedAttributes, .darwinACL] 
+        }
+    }
+
+
     /// Options for copying a file or directory
     public struct CopyItemOptions: Sendable, Equatable, Hashable {
 
@@ -182,6 +235,9 @@ public enum FileOperationOptions {
         ///   This option applies only to the root symbolic link in an recursive copy operation.
         ///   Links encountered when copying the children of a directory will not be affected
         public var symlinkOption: CopyItemSymlinkOption
+
+        /// The metadata to copy from each source item to its copy
+        public var metadataCopyOptions: MetadataCopyOptions
 
         /// Whether to preserve the access time of the source file when copying 
         /// 
@@ -198,19 +254,56 @@ public enum FileOperationOptions {
         /// If set to `false`, only the non-inherited ACEs of the source file will be copied to the destination, and 
         /// the destination file will also inherit ACEs from its own parent directory. 
         /// 
-        /// - Note: This option is only applicable on Windows
+        /// - Note: This option is only applicable on Windows, and only when ``metadataCopyOptions`` contains
+        ///   ``MetadataCopyOptions/permissions``
         public var windowsPreserveExactDacl: Bool
 
+        /// Whether to copy the alternate data streams (named data streams) of files, directories and symbolic links
+        /// on Windows, such as the `Zone.Identifier` stream that marks a file as downloaded
+        ///
+        /// A symbolic link gets the streams of the link itself, not those of its target. A directory copied into an
+        /// existing one replaces the streams of the same name and keeps the others. The streams of an encrypted
+        /// directory or symbolic link are not copied, which is reported once: nothing would encrypt them on the
+        /// destination.
+        ///
+        /// A stream that cannot be copied is reported with the operation
+        /// ``RecursiveCopyResult/ItemOperation/copyAlternateDataStreams`` and left out; the item itself is still
+        /// copied. Destinations whose file system has no named streams get none.
+        ///
+        /// - Note: This option is only applicable on Windows.
+        public var windowsCopyAlternateDataStreams: Bool
+
+        package var hasMetadataToCopy: Bool {
+            #if canImport(Darwin) || canImport(WinSDK)
+            return !metadataCopyOptions.subtracting(.darwinACL).isEmpty
+            #else
+            return !metadataCopyOptions.subtracting([.darwinACL, .extendedAttributes]).isEmpty
+            #endif
+        }
+
+        /// Creates options for copying a file or directory
+        /// - Parameters:
+        ///   - existingTarget: The behavior when the target already exists
+        ///   - symlinkOption: The behavior for handling the root symbolic link
+        ///   - metadataCopyOptions: The metadata to copy from each source item to its copy
+        ///   - preserveSrcAccessTime: Whether to preserve the access time of the source file when copying
+        ///   - windowsPreserveExactDacl: Whether to preserve the exact DACL of the source file when copying on Windows
+        ///   - windowsCopyAlternateDataStreams: Whether to copy the alternate data streams of files, directories and
+        ///     symbolic links on Windows
         public init(
             existingTarget: CopyTargetExistOption = .overwrite, 
             symlinkOption: CopyItemSymlinkOption = .copyLink, 
+            metadataCopyOptions: MetadataCopyOptions = .default,
             preserveSrcAccessTime: Bool = false, 
-            windowsPreserveExactDacl: Bool = false
+            windowsPreserveExactDacl: Bool = false,
+            windowsCopyAlternateDataStreams: Bool = true
         ) {
             self.existingTarget = existingTarget
             self.symlinkOption = symlinkOption
+            self.metadataCopyOptions = metadataCopyOptions
             self.preserveSrcAccessTime = preserveSrcAccessTime
             self.windowsPreserveExactDacl = windowsPreserveExactDacl
+            self.windowsCopyAlternateDataStreams = windowsCopyAlternateDataStreams
         }
 
     }

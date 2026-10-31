@@ -76,7 +76,7 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
 
         // The root directory, then the file registration: the staged copy exists beside the target.
         try CopyTests.step(&handler) {
-            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasFile: true)
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
         let replaced = try replaceWithDirectory(at: dst.appending("file.txt"))
         // One content block, then the end-of-file step whose rename fails.
@@ -128,7 +128,7 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
 
         // Enumerating the root pushes its access time before the file is registered.
         try CopyTests.step(&handler) {
-            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasFile: true)
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
         _ = try replaceWithDirectory(at: dst.appending("file.txt"))
         try CopyTests.stepToCompletion(&handler)

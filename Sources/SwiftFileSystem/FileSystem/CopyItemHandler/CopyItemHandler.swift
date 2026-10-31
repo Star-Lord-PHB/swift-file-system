@@ -172,10 +172,8 @@ extension CopyItemHandler {
 
     fileprivate mutating func abortCleanup(_ abortError: RecursiveCopyAbortError) {
         switch self.state.take() {
-            case .copying(_, .some):
-                preconditionFailure("File copy context not cleaned up")
-            case .copying(.some, _):
-                preconditionFailure("Directory copy context not cleaned up")
+            case .copying(let context):
+                precondition(context.isEmpty, "Copy context not cleaned up")
             default:
                 break
         }
@@ -206,49 +204,59 @@ extension CopyItemHandler {
 
                 let type = srcAttrs.type
 
+                var context = CopyContext()
+
                 switch type {
                     case .regular: 
-                        try startCopyFile(itemRelativePath: .init(), srcAttrs: srcAttrs)
+                        try startCopyFile(itemRelativePath: .init(), srcAttrs: srcAttrs, context: &context)
                     case .directory: 
-                        try startCopyDirectoryRecursive(srcAttrs: srcAttrs)
+                        try startCopyDirectoryRecursive(srcAttrs: srcAttrs, context: &context)
                     case .symlink:
-                        try copySymlink(itemRelativePath: .init(), srcAttrs: srcAttrs)
+                        try copySymlink(itemRelativePath: .init(), srcAttrs: srcAttrs, context: &context)
                     default: 
                         try errorCollector.handleErrorAndAbort(.init(kind: .unsupported), operation: .copyContents)
                 }
 
-            case .copying(.some(let dirCopyContext), let fileCopyContext):
-                self.state = .copying(dirCopyContext: dirCopyContext, fileCopyContext: fileCopyContext)
-                try copyDirectoryRecursiveStep()
+                guard !context.isEmpty else {
+                    self.state = .ended()
+                    return .completed
+                }
 
-            case .copying(.none, .some(let fileCopyContext)):
-                self.state = .copying(dirCopyContext: nil, fileCopyContext: fileCopyContext)
-                try copyFileStep()
+                self.state = .copying(context)
 
-            case .copying(.none, .none):
-                self.state = .ended()
+                return .paused
+
+            case .copying(var context):
+                self.state = .copying()
+                try _copyContextStep(&context)
+                if context.isEmpty {
+                    self.state = .ended()
+                    return .completed
+                } else {
+                    self.state = .copying(context)
+                    return .paused
+                }
 
             case .ended(let cancelled):
                 self.state = .ended(cancelled: cancelled)
-
+                return .completed
             
             case .none: 
                 preconditionFailure("Unreachable")
 
         }
 
-        switch self.state.take() {
-            case .ended(let cancelled):
-                self.state = .ended(cancelled: cancelled)
-                return .completed
-            case .copying(.none, .none):
-                self.state = .ended()
-                return .completed
-            case let state: 
-                self.state = state
-                return .paused
-        }
+    }
 
+
+    fileprivate mutating func _copyContextStep(_ context: inout CopyContext) throws(RecursiveCopyAbortError) {
+        if context.dirContext != nil {
+            try copyDirectoryRecursiveStep(context: &context)
+        } else if context.itemContext != nil {
+            try copyItemStep(context: &context)
+        } else {
+            preconditionFailure("Copy context is empty")
+        }
     }
 
 }
@@ -262,9 +270,30 @@ extension CopyItemHandler {
     }
 
 
+    struct CopyContext: ~Copyable {
+        var dirContext: CopyDirContext?
+        var itemContext: CopyItemContext?
+        var isEmpty: Bool { dirContext == nil && itemContext == nil }
+        var dirStackTopHasPermissionsInheritanceFinalized: Bool {
+            switch dirContext {
+                case .some(let dirContext): dirContext.stackTopHasPermissionsInheritanceFinalized
+                case .none: true
+            }
+        }
+        #if canImport(WinSDK)
+        var dirStackTopFinalPermissions: WindowsSecurityDescriptorView? {
+            switch dirContext {
+                case .some(let dirContext): dirContext.stackTopFinalPermissions
+                case .none: nil
+            }
+        }
+        #endif
+    }
+
+
     enum State: ~Copyable {
         case ready
-        case copying(dirCopyContext: CopyDirContext? = nil, fileCopyContext: CopyFileContentContext? = nil)
+        case copying(CopyContext = .init())
         case ended(cancelled: Bool = false)
 
         var `case`: Case {

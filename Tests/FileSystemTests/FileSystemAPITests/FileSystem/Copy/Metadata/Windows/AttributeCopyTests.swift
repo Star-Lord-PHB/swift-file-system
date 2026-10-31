@@ -28,7 +28,7 @@ extension FileSystemAPITests.CopyTests {
 
 
 
-// NOTE: The sparse flag and the allocated size are not preserved by `CopyFileEx` and are
+// NOTE: The sparse flag and the allocated size are not preserved by the copy and are
 // deliberately not asserted. ADS preservation is untested for the same reason as Darwin
 // xattr: the library exposes no API for it, so it is not a public guarantee.
 extension FileSystemAPITests.CopyTests.AttributeCopyTests {
@@ -121,9 +121,9 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
 
         try fileSystem.copyItem(at: src, to: dst)
 
-        // Ordering sentinel: `CopyFileW` stamps READONLY onto the temporary file right
-        // away and READONLY blocks `SetFileTime`, so the copy must write the times
-        // before the attributes — a reordering makes this copy fail outright.
+        // Ordering sentinel: READONLY refuses every later write open of the temporary
+        // file, so the copy writes it last, through the handle the file was created
+        // with — a reordering that needs a fresh open makes this copy fail outright.
         try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
 
     }
