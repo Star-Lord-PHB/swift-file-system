@@ -10,7 +10,8 @@ import FileSystemCore
 extension FileSystemAPITests.CopyTests {
 
     /// White-box tests of the copy session: one `copyStep()` advances one directory entry or one
-    /// content block, and the state between steps is observable.
+    /// content block (on Windows, also of a named stream), and the state between steps is
+    /// observable.
     @Suite("Session steps")
     struct CopySessionStepTests {
 
@@ -77,85 +78,9 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
 
     }
 
-}
 
-
-
-#if !canImport(WinSDK)
-extension FileSystemAPITests.CopyTests.CopySessionStepTests {
-
-    @Test
-    func `A root file to a missing target is created empty and filled one block per step`() throws {
-
-        let chunk = CopyTests.contentCopyChunkSize
-        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 2 * chunk + 1)
-        let container = try workspace.makeDirectory(at: "container")
-        let dst = container.appending("dst.bin")
-        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
-        var handler = CopyItemHandler(
-            srcRootPath: src,
-            dstRootPath: dst,
-            cancellationToken: .init(),
-            errorStrategy: .collectAndReturn
-        )
-
-        #expect(handler.copyStep() == .paused)
-        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasItem: true))
-        // The target is created directly and empty; nothing is staged beside it.
-        #expect(try Support.ItemMetadata.capture(at: dst).size == 0)
-        #expect(try entryCount(of: container) == 1)
-        #expect(handler.copyStep() == .paused)
-        #expect(try Support.ItemMetadata.capture(at: dst).size == UInt64(chunk))
-        // Two more blocks, then the step that reads the end of the file and finishes.
-        #expect(try CopyTests.stepToCompletion(&handler) == 3)
-        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
-        #expect(try entryCount(of: container) == 1)
-        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
-
-    }
-
-
-    @Test
-    func `A root file over an existing target is staged beside it until completion`() throws {
-
-        let chunk = CopyTests.contentCopyChunkSize
-        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 2 * chunk + 1)
-        let dst = try workspace.makeFile(at: "container/dst.bin", contents: "existing contents")
-        let container = dst.removingLastComponent()
-        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
-        let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)
-        var handler = CopyItemHandler(
-            srcRootPath: src,
-            dstRootPath: dst,
-            options: .init(existingTarget: .overwrite),
-            cancellationToken: .init(),
-            errorStrategy: .collectAndReturn
-        )
-
-        #expect(handler.copyStep() == .paused)
-        #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasItem: true))
-        // The staged file appears with the registration, before any content step, and stays
-        // the only extra entry: cleanup after an abort or a cancellation relies on that.
-        #expect(try entryCount(of: container) == 2)
-        #expect(handler.copyStep() == .paused)
-        #expect(try entryCount(of: container) == 2)
-        // The target is untouched while the blocks go to the staged file.
-        try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
-        #expect(try CopyTests.stepToCompletion(&handler) == 3)
-        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
-        #expect(try entryCount(of: container) == 1)
-        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
-
-    }
-
-}
-#endif
-
-
-
-#if canImport(WinSDK)
-extension FileSystemAPITests.CopyTests.CopySessionStepTests {
-
+    // `windowsPreserveExactDacl` changes how Windows creates the staged file and does nothing
+    // elsewhere; the staging is the same either way.
     @Test(arguments: [false, true], [false, true])
     func `A root file is staged beside the target and filled one block per step`(
         exactDacl: Bool, targetExists: Bool
@@ -200,4 +125,3 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
     }
 
 }
-#endif

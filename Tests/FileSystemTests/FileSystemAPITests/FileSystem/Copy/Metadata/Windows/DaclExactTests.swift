@@ -197,7 +197,7 @@ extension FileSystemAPITests.CopyTests.DaclExactTests {
 
 
     @Test
-    func `Overwrite merges into a restricted existing directory`() throws {
+    func `Overwrite merges into a restricted existing directory and restores its DACL`() throws {
 
         let (srcParent, dstParent) = try makeParents()
         let src = try workspace.makeFixture(
@@ -216,7 +216,7 @@ extension FileSystemAPITests.CopyTests.DaclExactTests {
             at: src,
             followSymlink: false
         )
-        let srcSddl = try Support.windowsSddlString(ofItemAt: src)
+        let srcFileSddl = try Support.windowsSddlString(ofItemAt: src.appending("file.txt"))
         // Only a read grant for the current user: without the temporary self-full-access
         // entry the copy could not create anything inside.
         let restrictiveDacl = WindowsRawAcl(entries: [
@@ -226,6 +226,7 @@ extension FileSystemAPITests.CopyTests.DaclExactTests {
             )
         ])
         try Support.setProtectedNativeWindowsDacl(restrictiveDacl, at: dst, followSymlink: false)
+        let dstSddlBefore = try Support.windowsSddlString(ofItemAt: dst)
 
         try fileSystem.copyItem(
             at: src,
@@ -236,10 +237,11 @@ extension FileSystemAPITests.CopyTests.DaclExactTests {
             )
         )
 
-        // The temporary full-access entry made the content writable; the final commit
-        // replaces it with the source's exact DACL.
-        #expect(try Support.windowsSddlString(ofItemAt: dst) == srcSddl)
-        try Support.expectItemExistNoFollow(at: dst.appending("file.txt"))
+        // The temporary full-access entry made the content writable; the final commit writes
+        // the directory's own DACL back instead of the source's.
+        #expect(try Support.windowsSddlString(ofItemAt: dst) == dstSddlBefore)
+        // The new child still gets the source child's exact DACL.
+        #expect(try Support.windowsSddlString(ofItemAt: dst.appending("file.txt")) == srcFileSddl)
 
     }
 

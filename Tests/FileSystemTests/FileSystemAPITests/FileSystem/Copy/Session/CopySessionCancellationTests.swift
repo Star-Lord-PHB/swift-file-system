@@ -273,40 +273,45 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
 
     }
 
-}
 
-
-
-#if !canImport(WinSDK)
-extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
-
-    @Test
-    func `Cancelling with a directly created target removes the partial file`() throws {
+    @Test(arguments: [false, true])
+    func `Cancelling mid-content removes the staged file and keeps the target as it was`(
+        targetExists: Bool
+    ) throws {
 
         let chunk = CopyTests.contentCopyChunkSize
         let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 2 * chunk + 1)
         let container = try workspace.makeDirectory(at: "container")
         let dst = container.appending("dst.bin")
+        if targetExists {
+            try workspace.makeFile(at: dst, contents: "existing contents")
+        }
+        let dstSnapshot = targetExists ? try Support.ItemSnapshot.capture(at: dst) : nil
         let token = CancellationToken()
         var handler = CopyItemHandler(
             srcRootPath: src,
             dstRootPath: dst,
+            options: .init(existingTarget: .overwrite),
             cancellationToken: token,
             errorStrategy: .collectAndReturn
         )
 
-        // Registration creates the target directly; the first content step fills one block.
+        // The registration stages the copy beside the target; the next step fills one block.
         #expect(handler.copyStep() == .paused)
         #expect(handler.copyStep() == .paused)
-        #expect(try Support.ItemMetadata.capture(at: dst).size == UInt64(chunk))
+        #expect(try entryCount(of: container) == (targetExists ? 2 : 1))
         token.cancel()
         #expect(handler.copyStep() == .completed)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: true))
         #expect(handler.errorCollector.errors.value == nil)
-        try Support.expectItemNotExistNoFollow(at: dst)
-        #expect(try entryCount(of: container) == 0)
+        // The staged file is gone and the target keeps its own state.
+        if let dstSnapshot {
+            try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
+        } else {
+            try Support.expectItemNotExistNoFollow(at: dst)
+        }
+        #expect(try entryCount(of: container) == (targetExists ? 1 : 0))
 
     }
 
 }
-#endif

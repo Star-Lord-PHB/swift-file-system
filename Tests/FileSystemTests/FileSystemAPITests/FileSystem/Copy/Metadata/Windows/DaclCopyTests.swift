@@ -416,7 +416,7 @@ extension FileSystemAPITests.CopyTests.DaclCopyTests {
 
 
     @Test
-    func `Overwrite merge does not touch existing children's DACLs`() throws {
+    func `Overwrite merge leaves the existing directory's and its children's DACLs unchanged`() throws {
 
         let (srcParent, dstParent) = try makeParents()
         let src = try workspace.makeDirectory(at: srcParent.appending("dir"))
@@ -430,16 +430,14 @@ extension FileSystemAPITests.CopyTests.DaclCopyTests {
         try #require(!srcExplicitAces.isEmpty)
         let dst = try workspace.makeDirectory(at: dstParent.appending("dir"))
         let keep = try workspace.makeFile(at: dst.appending("keep.txt"), contents: "keep")
+        let dstSecurityBefore = try captureSecurity(at: dst)
         let keepSecurityBefore = try captureSecurity(at: keep)
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .overwrite))
 
-        // The merged directory itself received the source's explicit entries...
-        let dstExplicitAces = try captureSecurity(at: dst).permissions.dacl.aces
-            .filter { !isInherited($0) }
-        #expect(dstExplicitAces == srcExplicitAces)
-        // ...but the write is non-propagating: the pre-existing child keeps its old
-        // security untouched.
+        // A directory that already exists keeps its own DACL: the source's explicit entries are
+        // not written onto it, and the pre-existing child keeps its security untouched.
+        Support.expectWindowsSecurity(try captureSecurity(at: dst), matches: dstSecurityBefore)
         Support.expectWindowsSecurity(try captureSecurity(at: keep), matches: keepSecurityBefore)
 
     }
@@ -451,7 +449,7 @@ extension FileSystemAPITests.CopyTests.DaclCopyTests {
         try Support.requireAccessTimeUpdatesOnRead(in: workspace)
 
         // A protected source guarantees the destination commit writes a DACL, and the
-        // DACL is written last — after the times. A propagating ACL API would push the
+        // DACL is written after the times. A propagating ACL API would push the
         // access time here; the non-propagating writes the copy uses do not.
         let src = try workspace.makeFixture(
             at: "src",

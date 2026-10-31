@@ -29,10 +29,9 @@ extension FileSystemAPITests.CopyTests {
 
 
 
-// NOTE: Darwin xattr and ACL preservation (`fcopyfile` with `COPYFILE_XATTR | COPYFILE_ACL`)
-// is deliberately untested: the library exposes no xattr/ACL metadata API, so preserving
-// them is an implementation convenience rather than a public guarantee. Add tests once
-// such an API exists.
+// NOTE: Darwin extended attributes and ACLs (`.extendedAttributes` and `.darwinACL` in
+// `MetadataCopyOptions`) are outside this suite: extended attributes are not covered yet,
+// and the ACL is deliberately left without a test of its own.
 extension FileSystemAPITests.CopyTests.FlagCopyTests {
 
     private func setNativeFlags(

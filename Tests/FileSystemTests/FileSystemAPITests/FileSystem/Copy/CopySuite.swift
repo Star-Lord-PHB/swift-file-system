@@ -29,10 +29,13 @@ extension FileSystemAPITests.CopyTests {
     ///
     /// On Darwin and FreeBSD the copy writes the creation time by lowering the destination's
     /// birth time, which cannot raise an older value; the direction semantics get their own
-    /// tests in Metadata/BSD.
+    /// tests in Metadata/BSD. On Windows the directory keeps its own DACL; Metadata/Windows
+    /// checks that it is left unchanged.
     static var overwrittenExistingDirPolicy: FileSystemTestSupport.ItemComparisonPolicy {
         #if canImport(Darwin) || os(FreeBSD)
         .copiedItem.excluding(.creationTime)
+        #elseif canImport(WinSDK)
+        .copiedItem.excluding(.permissions)
         #else
         .copiedItem
         #endif

@@ -82,12 +82,16 @@ extension FileSystemAPITests.CopyTests.RegularFileCopyTests {
     ) throws {
 
         let src = try workspace.makeFile(at: "src.txt", contents: "copied contents")
-        let dst = workspace.path("dst.txt")
+        let container = try workspace.makeDirectory(at: "container")
+        let dst = container.appending("dst.txt")
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: option))
 
         try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
+        // The staged copy is renamed onto the target, without replacing for `.skip` and `.error`;
+        // nothing is left beside it.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: container.string) == ["dst.txt"])
 
     }
 
