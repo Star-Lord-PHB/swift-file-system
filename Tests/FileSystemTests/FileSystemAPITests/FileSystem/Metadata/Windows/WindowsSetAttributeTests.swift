@@ -29,18 +29,6 @@ extension FileSystemAPITests.MetadataTests {
 
 extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
 
-    private func setNativeAttributes(
-        _ attributes: PlatformFileAttributes,
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let success = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, attributes.rawValue)
-        }
-        try #require(success, sourceLocation: sourceLocation)
-    }
-
-
     private var sampleAttributes: PlatformFileAttributes {
         [.windows.isHidden, .windows.isNotContentIndexed]
     }
@@ -106,7 +94,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
             byAdding: [.windows.isHidden],
             to: try Support.ItemMetadata.captureAttributes(at: path).values
         )
-        try setNativeAttributes(preparedAttributes, at: path)
+        try Support.setNativeWindowsAttributes(preparedAttributes, at: path)
 
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(
             at: path
@@ -130,7 +118,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
     func `Empty attributes clear file attributes`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try setNativeAttributes(sampleAttributes, at: path)
+        try Support.setNativeWindowsAttributes(sampleAttributes, at: path)
 
         let preparedAttributes = try Support.ItemMetadata.captureAttributes(
             at: path
@@ -219,7 +207,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
         let targetAttributesBeforeSet = try Support.ItemMetadata.captureAttributes(
             at: target
         ).values
-        try setNativeAttributes(sampleAttributes, at: link)
+        try Support.setNativeWindowsAttributes(sampleAttributes, at: link)
 
         let preparedLinkAttributes = try Support.ItemMetadata.captureAttributes(
             at: link

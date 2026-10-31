@@ -4,6 +4,10 @@ import Testing
 
 @testable import FileSystemCore
 
+#if canImport(WinSDK)
+import PlatformCLib
+#endif
+
 @Suite("File-system test support", .executionGroup(.default), .catchTestCancellation)
 struct FileSystemTestSupportTests {
 
@@ -242,6 +246,165 @@ struct FileSystemTestSupportTests {
         let after = try Support.ItemMetadata.Times.capture(at: path)
         Support.expectTimestampEquals(after.creation, target)
         Support.expectTimestampEquals(after.modification, before.modification)
+
+    }
+    #endif
+
+    #if canImport(WinSDK)
+    @Test(arguments: [false, true])
+    func `Stream helpers find no named streams on a fresh item`(isDirectory: Bool) throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let path = try isDirectory ? workspace.makeDirectory(at: "item") : workspace.makeFile(at: "item")
+
+        #expect(try Support.captureWindowsAlternateDataStreamSizes(at: path).isEmpty)
+        #expect(try Support.captureWindowsAlternateDataStreams(at: path).isEmpty)
+
+    }
+
+    @Test(arguments: [false, true])
+    func `Stream helpers round-trip named streams`(isDirectory: Bool) throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let path = try isDirectory
+            ? workspace.makeDirectory(at: "item")
+            : workspace.makeFile(at: "item", contents: "unnamed contents")
+        let blockSize = Support.Workspace.largeFileBlockSize
+        let streams = [
+            "empty": Data(),
+            "small": Data("small".utf8),
+            "multi-block": Support.Workspace.largeFileBlock(index: 0, length: blockSize)
+                + Support.Workspace.largeFileBlock(index: 1, length: blockSize)
+                + Support.Workspace.largeFileBlock(index: 2, length: 1),
+            "流名": Data([1, 2, 3]),
+        ]
+        for (name, contents) in streams {
+            try Support.writeWindowsAlternateDataStream(name, contents: contents, at: path)
+        }
+
+        #expect(try Support.captureWindowsAlternateDataStreams(at: path) == streams)
+        #expect(
+            try Support.captureWindowsAlternateDataStreamSizes(at: path)
+                == streams.mapValues { Int64($0.count) }
+        )
+
+    }
+
+    // A relative target: resolved through a directory link, a stream name would land in the
+    // target directory.
+    @Test(arguments: [false, true])
+    func `Stream helpers reach a link's own streams, never its target's`(directoryLink: Bool) throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let target = try directoryLink
+            ? workspace.makeDirectory(at: "target")
+            : workspace.makeFile(at: "target", contents: "target contents")
+        try Support.writeWindowsAlternateDataStream("shared", contents: Data("target".utf8), at: target)
+        let link = try workspace.makeSymlink(at: "link", pointingTo: "target")
+
+        try Support.writeWindowsAlternateDataStream("shared", contents: Data("link".utf8), at: link)
+        try Support.writeWindowsAlternateDataStream("own", contents: Data("own".utf8), at: link)
+
+        #expect(
+            try Support.captureWindowsAlternateDataStreams(at: link)
+                == ["shared": Data("link".utf8), "own": Data("own".utf8)]
+        )
+        #expect(
+            try Support.captureWindowsAlternateDataStreams(at: target) == ["shared": Data("target".utf8)]
+        )
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: workspace.root.string).sorted()
+                == ["link", "target"]
+        )
+        if directoryLink {
+            #expect(try FileManager.default.contentsOfDirectory(atPath: target.string).isEmpty)
+        }
+
+    }
+
+    @Test(arguments: [nil, "stream"] as [String?])
+    func `lockWindowsByteRange blocks reads of the range until released`(stream: String?) throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let path = try workspace.makeFile(at: "item", contents: Data(count: 8192))
+        if let stream {
+            try Support.writeWindowsAlternateDataStream(stream, contents: Data(count: 8192), at: path)
+        }
+        // The error of a one-byte read at `offset` through a handle of its own, 0 on success.
+        func readError(at offset: DWORD) -> DWORD {
+            let streamPath = stream.map { "\(path.string):\($0):$DATA" } ?? path.string
+            let handle = streamPath.withCString(encodedAs: UTF16.self) { pathPointer in
+                CreateFileW(
+                    pathPointer,
+                    DWORD(GENERIC_READ),
+                    DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                    nil,
+                    DWORD(OPEN_EXISTING),
+                    0,
+                    nil
+                )
+            }
+            guard let handle, handle != INVALID_HANDLE_VALUE else { return GetLastError() }
+            defer { CloseHandle(handle) }
+            var overlapped = OVERLAPPED()
+            overlapped.Offset = offset
+            var byte = UInt8(0)
+            var bytesRead = DWORD(0)
+            return ReadFile(handle, &byte, 1, &bytesRead, &overlapped) ? 0 : GetLastError()
+        }
+
+        let lock = try Support.lockWindowsByteRange(
+            ofStream: stream,
+            at: path,
+            offset: 4096,
+            length: 4096
+        )
+
+        #expect(readError(at: 0) == 0)
+        #expect(readError(at: 4096) == DWORD(ERROR_LOCK_VIOLATION))
+        lock.release()
+        #expect(readError(at: 4096) == 0)
+
+    }
+
+    @Test(arguments: [false, true])
+    func `Extended attribute helpers replace same-name entries and keep the others`(
+        isDirectory: Bool
+    ) throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let path = try isDirectory ? workspace.makeDirectory(at: "item") : workspace.makeFile(at: "item")
+        #expect(try Support.captureWindowsExtendedAttributes(at: path).isEmpty)
+
+        // NTFS stores names upper-cased, and an entry with an empty value is not stored.
+        try Support.writeWindowsExtendedAttributes(
+            ["Alpha": Data([1, 2, 3, 4]), "beta.x": Data([0, 255]), "GAMMA": Data([7]), "EMPTY": Data()],
+            at: path
+        )
+        #expect(
+            try Support.captureWindowsExtendedAttributes(at: path)
+                == ["ALPHA": Data([1, 2, 3, 4]), "BETA.X": Data([0, 255]), "GAMMA": Data([7])]
+        )
+        // An empty value deletes an existing entry.
+        try Support.writeWindowsExtendedAttributes(["ALPHA": Data([9]), "beta.x": Data()], at: path)
+        #expect(
+            try Support.captureWindowsExtendedAttributes(at: path)
+                == ["ALPHA": Data([9]), "GAMMA": Data([7])]
+        )
+
+    }
+
+    @Test
+    func `Extended attribute helpers act on a link itself`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let target = try workspace.makeFile(at: "target", contents: "target contents")
+        let link = try workspace.makeSymlink(at: "link", pointingTo: target)
+
+        try Support.writeWindowsExtendedAttributes(["LINK": Data([1])], at: link)
+
+        #expect(try Support.captureWindowsExtendedAttributes(at: link) == ["LINK": Data([1])])
+        #expect(try Support.captureWindowsExtendedAttributes(at: target).isEmpty)
 
     }
     #endif

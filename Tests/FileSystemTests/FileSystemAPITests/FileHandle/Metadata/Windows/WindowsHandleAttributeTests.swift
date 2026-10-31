@@ -28,18 +28,6 @@ extension FileHandleAPITests.MetadataTests {
 
 extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
 
-    private func setNativeAttributes(
-        _ attributes: PlatformFileAttributes,
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let success = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, attributes.rawValue)
-        }
-        try #require(success, sourceLocation: sourceLocation)
-    }
-
-
     private var sampleAttributes: PlatformFileAttributes {
         [.windows.isHidden, .windows.isNotContentIndexed]
     }
@@ -79,7 +67,7 @@ extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
     func `Attribute query matches Win32`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try setNativeAttributes(sampleAttributes, at: path)
+        try Support.setNativeWindowsAttributes(sampleAttributes, at: path)
         let handle = try ReadFileHandle(forFileAt: path)
 
         let actual = try handle.attributes()
@@ -122,7 +110,7 @@ extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
             byAdding: [.windows.isHidden, .windows.isNotContentIndexed],
             to: try Support.ItemMetadata.captureAttributes(at: path).values
         )
-        try setNativeAttributes(preparedAttributes, at: path)
+        try Support.setNativeWindowsAttributes(preparedAttributes, at: path)
 
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(at: path).values
         try #require(requestedAttributes.remove(.windows.isHidden) != nil)
@@ -142,7 +130,7 @@ extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
     func `Empty attributes clear file attributes`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try setNativeAttributes(sampleAttributes, at: path)
+        try Support.setNativeWindowsAttributes(sampleAttributes, at: path)
         let preparedAttributes = try Support.ItemMetadata.captureAttributes(at: path).values
         try #require(preparedAttributes == sampleAttributes)
         let handle = try ReadFileHandle(forFileAt: path)

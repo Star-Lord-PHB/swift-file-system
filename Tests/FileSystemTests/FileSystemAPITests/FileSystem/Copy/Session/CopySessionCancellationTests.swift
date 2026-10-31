@@ -34,11 +34,6 @@ extension FileSystemAPITests.CopyTests {
 
 extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
 
-    private func entryCount(of directory: FilePath) throws -> Int {
-        try FileManager.default.contentsOfDirectory(atPath: directory.string).count
-    }
-
-
     @Test
     func `Cancelling before the first step ends the copy without creating the target`() throws {
 
@@ -179,13 +174,13 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
         // Step until the first file, whichever the enumeration yields first, is complete.
         try CopyTests.step(&handler) { handler in
             try CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasItem: false)
-                && entryCount(of: dst) == 1
+                && CopyTests.entryCount(of: dst) == 1
         }
         token.cancel()
         #expect(handler.copyStep() == .completed)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: true))
         #expect(handler.errorCollector.errors.value == nil)
-        #expect(try entryCount(of: dst) == 1)
+        #expect(try CopyTests.entryCount(of: dst) == 1)
         try Support.expectTree(
             at: dst, matches: srcSnapshot, using: .logicalContents, allowingMissingItems: true
         )
@@ -299,7 +294,7 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
         // The registration stages the copy beside the target; the next step fills one block.
         #expect(handler.copyStep() == .paused)
         #expect(handler.copyStep() == .paused)
-        #expect(try entryCount(of: container) == (targetExists ? 2 : 1))
+        #expect(try CopyTests.entryCount(of: container) == (targetExists ? 2 : 1))
         token.cancel()
         #expect(handler.copyStep() == .completed)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: true))
@@ -310,7 +305,7 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
         } else {
             try Support.expectItemNotExistNoFollow(at: dst)
         }
-        #expect(try entryCount(of: container) == (targetExists ? 1 : 0))
+        #expect(try CopyTests.entryCount(of: container) == (targetExists ? 1 : 0))
 
     }
 

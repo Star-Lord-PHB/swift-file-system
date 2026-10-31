@@ -33,14 +33,10 @@ extension FileSystemAPITests.CopyTests {
 
 extension FileSystemAPITests.CopyTests.CopySessionStepTests {
 
-    private func entryCount(of directory: FilePath) throws -> Int {
-        try FileManager.default.contentsOfDirectory(atPath: directory.string).count
-    }
-
-
     @Test
     func `A small tree completes in one step per entry plus the file content steps`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try workspace.makeFixture(
             at: "src",
             [
@@ -107,9 +103,9 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
         #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: false, hasItem: true))
         // The staged file appears with the registration, before any content step, and stays
         // the only extra entry.
-        #expect(try entryCount(of: container) == (targetExists ? 2 : 1))
+        #expect(try CopyTests.entryCount(of: container) == (targetExists ? 2 : 1))
         #expect(handler.copyStep() == .paused)
-        #expect(try entryCount(of: container) == (targetExists ? 2 : 1))
+        #expect(try CopyTests.entryCount(of: container) == (targetExists ? 2 : 1))
         // The target is untouched while the blocks go to the staged file.
         if let dstSnapshot {
             try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
@@ -119,7 +115,7 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
         // Two more blocks, then the step that reads the end of the file and finishes.
         #expect(try CopyTests.stepToCompletion(&handler) == 3)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
-        #expect(try entryCount(of: container) == 1)
+        #expect(try CopyTests.entryCount(of: container) == 1)
         try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
 
     }

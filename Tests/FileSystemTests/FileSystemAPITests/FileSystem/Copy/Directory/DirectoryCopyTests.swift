@@ -31,6 +31,7 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyTests {
     @Test
     func `Copies a tree with contents and metadata`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try workspace.makeFixture(
             at: "src",
             [

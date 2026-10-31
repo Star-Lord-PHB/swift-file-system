@@ -31,6 +31,7 @@ extension AsyncFileSystemAPITests.CopyTests.CopyForwardingTests {
     @Test
     func `Copies a tree with contents and metadata`() async throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try workspace.makeFixture(
             at: "src",
             [

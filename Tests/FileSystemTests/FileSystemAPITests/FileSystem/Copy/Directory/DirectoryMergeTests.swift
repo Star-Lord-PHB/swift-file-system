@@ -82,6 +82,7 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
     @Test
     func `Overwrite merges into an existing directory`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try workspace.makeFixture(
             at: "src",
             [

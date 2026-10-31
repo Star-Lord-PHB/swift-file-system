@@ -53,6 +53,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
     @Test
     func `Copies the target tree and keeps nested links as links`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let srcTargetDir = try workspace.makeFixture(
             at: "target-dir",
             [

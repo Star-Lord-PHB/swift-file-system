@@ -33,50 +33,14 @@ extension FileSystemAPITests.CopyTests {
 // and are not asserted here either.
 extension FileSystemAPITests.CopyTests.AttributeCopyTests {
 
-    private func setNativeAttributes(
-        _ attributes: PlatformFileAttributes,
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let success = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, attributes.rawValue)
-        }
-        try #require(success, sourceLocation: sourceLocation)
-    }
-
-
-    /// Adds the attributes to the item's current ones, the usual read-modify-write shape.
-    private func addNativeAttributes(
-        _ additions: PlatformFileAttributes,
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let current = try Support.ItemMetadata.captureAttributes(
-            at: path,
-            sourceLocation: sourceLocation
-        ).values
-        try setNativeAttributes(
-            current.subtracting(.windows.isNormal).union(additions),
-            at: path,
-            sourceLocation: sourceLocation
-        )
-    }
-
-
-    /// READONLY blocks deletion and would break the workspace cleanup; call from a
-    /// `defer` for both sides of a READONLY copy.
-    private func clearNativeAttributes(at path: FilePath) {
-        _ = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, PlatformFileAttributes.windows.isNormal.rawValue)
-        }
-    }
-
-
     @Test
     func `Copies file attributes`() throws {
 
         let src = try workspace.makeFile(at: "src.txt", contents: "contents")
-        try addNativeAttributes([.windows.isHidden, .windows.isNotContentIndexed], at: src)
+        try Support.addNativeWindowsAttributes(
+            [.windows.isHidden, .windows.isNotContentIndexed],
+            at: src
+        )
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst.txt")
 
@@ -96,7 +60,10 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
                 "file.txt": .file(contents: "contents")
             ]
         )
-        try addNativeAttributes([.windows.isHidden, .windows.isNotContentIndexed], at: src)
+        try Support.addNativeWindowsAttributes(
+            [.windows.isHidden, .windows.isNotContentIndexed],
+            at: src
+        )
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dst = workspace.path("dst")
 
@@ -113,10 +80,10 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
         let src = try workspace.makeFile(at: "src.txt", contents: "contents")
         let dst = workspace.path("dst.txt")
         defer {
-            clearNativeAttributes(at: src)
-            clearNativeAttributes(at: dst)
+            Support.clearNativeWindowsAttributes(at: src)
+            Support.clearNativeWindowsAttributes(at: dst)
         }
-        try addNativeAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst)
@@ -132,13 +99,14 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
     @Test
     func `Copies a READONLY symlink to a new destination`() throws {
         
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try workspace.makeSymlink(at: "lnk", pointingTo: "missing")
         let dst = workspace.path("dst")
         defer {
-            clearNativeAttributes(at: src)
-            clearNativeAttributes(at: dst)
+            Support.clearNativeWindowsAttributes(at: src)
+            Support.clearNativeWindowsAttributes(at: dst)
         }
-        try addNativeAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         
         try fileSystem.copyItem(at: src, to: dst)
@@ -154,10 +122,10 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
         let src = try workspace.makeFile(at: "src.txt", contents: "contents")
         let dst = try workspace.makeFile(at: "dst.txt", contents: "old contents")
         defer {
-            clearNativeAttributes(at: src)
-            clearNativeAttributes(at: dst)
+            Support.clearNativeWindowsAttributes(at: src)
+            Support.clearNativeWindowsAttributes(at: dst)
         }
-        try addNativeAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .overwrite))

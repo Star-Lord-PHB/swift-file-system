@@ -31,26 +31,6 @@ extension FileSystemAPITests.MoveTests {
 
 extension FileSystemAPITests.MoveTests.MoveWindowsTests {
 
-    private func setNativeAttributes(
-        _ attributes: PlatformFileAttributes,
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let success = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, attributes.rawValue)
-        }
-        try #require(success, sourceLocation: sourceLocation)
-    }
-
-
-    /// READONLY blocks deletion and would break the workspace cleanup; call from a `defer`.
-    private func clearNativeAttributes(at path: FilePath) {
-        _ = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, PlatformFileAttributes.windows.isNormal.rawValue)
-        }
-    }
-
-
     // NOTE: POSIX replaces a read-only destination file, permissions there only live on
     // the directory (see the POSIX platform suite).
     @Test
@@ -58,8 +38,8 @@ extension FileSystemAPITests.MoveTests.MoveWindowsTests {
 
         let src = try workspace.makeFile(at: "src.txt", contents: "new contents")
         let dst = try workspace.makeFile(at: "dst.txt", contents: "existing contents")
-        try setNativeAttributes(.windows.isReadOnly, at: dst)
-        defer { clearNativeAttributes(at: dst) }
+        try Support.setNativeWindowsAttributes(.windows.isReadOnly, at: dst)
+        defer { Support.clearNativeWindowsAttributes(at: dst) }
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)
 

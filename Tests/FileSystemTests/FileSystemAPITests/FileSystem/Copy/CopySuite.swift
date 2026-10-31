@@ -1,3 +1,4 @@
+import Foundation
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -39,6 +40,12 @@ extension FileSystemAPITests.CopyTests {
         #else
         .copiedItem
         #endif
+    }
+
+
+    /// The number of entries in the directory at `directory`, temporary items included.
+    static func entryCount(of directory: FilePath) throws -> Int {
+        try FileManager.default.contentsOfDirectory(atPath: directory.string).count
     }
 
 

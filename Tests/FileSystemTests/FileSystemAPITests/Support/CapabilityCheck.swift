@@ -103,6 +103,88 @@ extension FileSystemTestSupport {
     }
 
 
+    /// Cancels the test when the process cannot create a symbolic link the way a copy recreates
+    /// one: on Windows by writing its reparse data onto an empty item.
+    ///
+    /// Writing a symbolic link's reparse data needs SeCreateSymbolicLinkPrivilege enabled in the
+    /// token. `CreateSymbolicLinkW`, which the fixtures use, enables a held privilege for the call;
+    /// the copy does not, so where the token holds it disabled (an administrator token, such as
+    /// the container account of the Windows CI image) every copy of a link fails. The check writes
+    /// the reparse data onto a probe file at a fixed path in the workspace and removes it again, so
+    /// call this at most once per workspace, before the fixtures. Elsewhere creating a link needs
+    /// nothing the fixtures did not already, and the check does nothing.
+    static func requireSymlinkCopyAvailable(
+        in workspace: Workspace,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(WinSDK)
+        let probe = workspace.path("symlink-copy-probe")
+        let handle = probe.withPlatformString {
+            CreateFileW(
+                $0,
+                DWORD(FILE_WRITE_ATTRIBUTES),
+                0,
+                nil,
+                DWORD(CREATE_NEW),
+                DWORD(FILE_FLAG_OPEN_REPARSE_POINT),
+                nil
+            )
+        }
+        try #require(
+            handle != INVALID_HANDLE_VALUE,
+            "Creating the probe file failed with error \(GetLastError())",
+            sourceLocation: sourceLocation
+        )
+        // A relative link to `target`: the tag, the data length, then the substitute and print
+        // names, both `target`, after the flags.
+        let name = Array("target".utf16)
+        var reparseData = [UInt8]()
+        func append<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { reparseData.append(contentsOf: $0) }
+        }
+        append(UInt32(IO_REPARSE_TAG_SYMLINK))
+        append(UInt16(12 + 4 * name.count))
+        append(UInt16(0))
+        append(UInt16(0))
+        append(UInt16(2 * name.count))
+        append(UInt16(2 * name.count))
+        append(UInt16(2 * name.count))
+        append(UInt32(1))                                          // SYMLINK_FLAG_RELATIVE
+        for unit in name + name { append(unit) }
+        var bytesReturned = DWORD(0)
+        let created = reparseData.withUnsafeMutableBytes {
+            DeviceIoControl(
+                handle,
+                DWORD(FSCTL_SET_REPARSE_POINT),
+                $0.baseAddress,
+                DWORD($0.count),
+                nil,
+                0,
+                &bytesReturned,
+                nil
+            )
+        }
+        let error = GetLastError()
+        CloseHandle(handle)
+        try #require(
+            probe.withPlatformString { DeleteFileW($0) },
+            "Removing the probe file failed with error \(GetLastError())",
+            sourceLocation: sourceLocation
+        )
+        if created { return }
+        try #require(
+            error == DWORD(ERROR_PRIVILEGE_NOT_HELD),
+            "FSCTL_SET_REPARSE_POINT failed with error \(error)",
+            sourceLocation: sourceLocation
+        )
+        try Test.cancel(
+            "The token does not hold SeCreateSymbolicLinkPrivilege enabled",
+            sourceLocation: sourceLocation
+        )
+        #endif
+    }
+
+
     /// Cancels the test when the file system at `directory` rejects names that are not valid
     /// Unicode (see ``nonUnicodeName(_:)``).
     ///
@@ -251,6 +333,44 @@ extension FileSystemTestSupport {
                 sourceLocation: sourceLocation
             )
         }
+    }
+
+
+    /// Cancels the test when the current token can still open the item at `path` for `access`
+    /// despite the deny ACE installed on it, as a token with enabled backup or restore privileges
+    /// can. The probe opens with backup semantics, as the copy opens sources and destination
+    /// directories; a denial with any other error fails the test.
+    static func requireAccessDenied(
+        _ access: WindowsAccessMask,
+        at path: FilePath,
+        followSymlink: Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let noFollowFlag = followSymlink ? DWORD(0) : DWORD(FILE_FLAG_OPEN_REPARSE_POINT)
+        let handle = path.withPlatformString { pathPointer in
+            CreateFileW(
+                pathPointer,
+                access.rawValue,
+                DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                nil,
+                DWORD(OPEN_EXISTING),
+                DWORD(FILE_FLAG_BACKUP_SEMANTICS) | noFollowFlag,
+                nil
+            )
+        }
+        let error = GetLastError()
+        if let handle, handle != INVALID_HANDLE_VALUE {
+            CloseHandle(handle)
+            try Test.cancel(
+                "The current token is not subject to the installed deny ACE",
+                sourceLocation: sourceLocation
+            )
+        }
+        try #require(
+            error == DWORD(ERROR_ACCESS_DENIED),
+            "CreateFileW failed with error \(error)",
+            sourceLocation: sourceLocation
+        )
     }
 
 

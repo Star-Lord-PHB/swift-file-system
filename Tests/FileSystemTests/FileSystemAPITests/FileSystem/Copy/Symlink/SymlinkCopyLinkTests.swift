@@ -82,6 +82,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Copies a file link as a link`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let srcTarget = try workspace.makeFile(at: "target.txt", contents: "target contents")
         let src = try workspace.makeSymlink(at: "src-link", pointingTo: srcTarget)
         let dst = workspace.path("dst-link")
@@ -99,6 +100,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Copies a relative link verbatim`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         try workspace.makeFile(at: "a/target.txt", contents: "target contents")
         let src = try workspace.makeSymlink(at: "a/link", pointingTo: "target.txt")
         try workspace.makeDirectory(at: "b")
@@ -116,6 +118,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Copies a directory link as a link`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try makeSrcLink(.directoryLink)
         let dst = workspace.path("dst-link")
         let linkSnapshot = try Support.ItemSnapshot.capture(at: src)
@@ -130,6 +133,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Copies a dangling link`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let missing = workspace.path("missing")
         let src = try workspace.makeSymlink(at: "src-link", pointingTo: missing)
         let dst = workspace.path("dst-link")
@@ -152,6 +156,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
         srcKind: SrcLinkKind
     ) throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try makeSrcLink(srcKind)
         let dst = workspace.path("dst-link")
         let linkSnapshot = try Support.ItemSnapshot.capture(at: src)
@@ -166,6 +171,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Overwrite replaces an existing file with the link`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let srcTarget = try workspace.makeFile(at: "target.txt", contents: "target contents")
         let src = try workspace.makeSymlink(at: "src-link", pointingTo: srcTarget)
         let dst = try workspace.makeFile(at: "container/dst", contents: "existing contents")
@@ -186,6 +192,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Overwrite replaces an existing file with a directory link`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try makeSrcLink(.directoryLink)
         let dst = try workspace.makeFile(at: "container/dst", contents: "existing contents")
         let linkSnapshot = try Support.ItemSnapshot.capture(at: src)
@@ -205,6 +212,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Overwrite replaces an existing link and preserves target`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let srcTarget = try workspace.makeFile(at: "target.txt", contents: "target contents")
         let src = try workspace.makeSymlink(at: "src-link", pointingTo: srcTarget)
         let dstTarget = try workspace.makeFile(at: "old-target.txt", contents: "old target contents")
@@ -223,6 +231,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     @Test
     func `Overwrite replaces an existing link with a directory link`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try makeSrcLink(.directoryLink)
         let dstTarget = try workspace.makeFile(at: "old-target.txt", contents: "old target contents")
         let dst = try workspace.makeSymlink(at: "container/dst", pointingTo: dstTarget)

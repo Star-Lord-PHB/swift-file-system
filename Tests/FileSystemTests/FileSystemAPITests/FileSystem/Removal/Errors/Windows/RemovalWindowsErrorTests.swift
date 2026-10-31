@@ -33,26 +33,6 @@ extension FileSystemAPITests.RemovalTests {
 
 extension FileSystemAPITests.RemovalTests.RemovalWindowsErrorTests {
 
-    private func setNativeAttributes(
-        _ attributes: PlatformFileAttributes,
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let success = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, attributes.rawValue)
-        }
-        try #require(success, sourceLocation: sourceLocation)
-    }
-
-
-    /// READONLY blocks deletion and would break the workspace cleanup; call from a `defer`.
-    private func clearNativeAttributes(at path: FilePath) {
-        _ = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, PlatformFileAttributes.windows.isNormal.rawValue)
-        }
-    }
-
-
     /// Opens `path` for reading without FILE_SHARE_DELETE, which makes every open for DELETE
     /// access fail with a sharing violation while reads and listings still work; close the handle
     /// from a `defer`. The handle must hold a data right: one with attribute rights alone takes no
@@ -84,8 +64,8 @@ extension FileSystemAPITests.RemovalTests.RemovalWindowsErrorTests {
     func `READONLY file removal reports the DeleteFileW error`() throws {
 
         let path = try workspace.makeFile(at: "file", contents: "contents")
-        try setNativeAttributes(.windows.isReadOnly, at: path)
-        defer { clearNativeAttributes(at: path) }
+        try Support.setNativeWindowsAttributes(.windows.isReadOnly, at: path)
+        defer { Support.clearNativeWindowsAttributes(at: path) }
         let snapshot = try Support.ItemSnapshot.capture(at: path)
 
         let error = #expect(throws: PlatformError.self) {
@@ -120,8 +100,8 @@ extension FileSystemAPITests.RemovalTests.RemovalWindowsErrorTests {
             ]
         )
         let readOnlyPath = root.appending("sub/read-only")
-        try setNativeAttributes(.windows.isReadOnly, at: readOnlyPath)
-        defer { clearNativeAttributes(at: readOnlyPath) }
+        try Support.setNativeWindowsAttributes(.windows.isReadOnly, at: readOnlyPath)
+        defer { Support.clearNativeWindowsAttributes(at: readOnlyPath) }
         let rootSnapshot = try Support.TreeSnapshot.capture(at: root)
 
         let error = #expect(throws: PlatformError.self) {

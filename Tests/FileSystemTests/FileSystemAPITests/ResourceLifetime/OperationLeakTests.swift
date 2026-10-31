@@ -84,6 +84,7 @@ extension ResourceLifetimeTests.OperationLeakTests {
     @Test
     func `Copy does not leak resources`() throws {
 
+        try Support.requireSymlinkCopyAvailable(in: workspace)
         let src = try workspace.makeFixture(at: "src", sampleTreeFixture)
         let dst = workspace.path("dst")
 
