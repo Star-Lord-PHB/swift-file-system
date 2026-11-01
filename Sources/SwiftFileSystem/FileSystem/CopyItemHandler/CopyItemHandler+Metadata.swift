@@ -427,6 +427,7 @@ extension CopyItemHandler {
     #if !os(Linux) && !os(Android)
     fileprivate var writableFlags: PlatformFileAttributes {
         #if canImport(WinSDK)
+        // ARCHIVE is left out on purpose: the system manages it on the copy.
         return [.windows.isReadOnly, .windows.isHidden, .windows.isSystem, .windows.isTemporary, .windows.isNotContentIndexed]
         #elseif canImport(Darwin)
         return [
