@@ -171,6 +171,28 @@ extension FileSystemTestSupport {
         try writeTimes(
             creation: target,
             access: nil,
+            modification: nil,
+            at: path,
+            sourceLocation: sourceLocation
+        )
+    }
+
+
+    /// Moves the modification time of the item at `path` into the past while keeping its other
+    /// times, so that a later write that sets it to the current time cannot go unnoticed.
+    static func ageModificationTime(
+        at path: FilePath,
+        by seconds: Int64 = 86_400,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let times = try ItemMetadata.Times.capture(
+            at: path,
+            sourceLocation: sourceLocation
+        )
+        try writeTimes(
+            creation: nil,
+            access: nil,
+            modification: times.modification.adding(seconds: -seconds),
             at: path,
             sourceLocation: sourceLocation
         )
@@ -185,6 +207,7 @@ extension FileSystemTestSupport {
         try writeTimes(
             creation: nil,
             access: access,
+            modification: nil,
             at: path,
             sourceLocation: sourceLocation
         )
@@ -194,6 +217,7 @@ extension FileSystemTestSupport {
     private static func writeTimes(
         creation: ItemMetadata.Timestamp?,
         access: ItemMetadata.Timestamp?,
+        modification: ItemMetadata.Timestamp?,
         at path: FilePath,
         sourceLocation: SourceLocation
     ) throws {
@@ -222,12 +246,14 @@ extension FileSystemTestSupport {
         }
         let succeeded = withUnsafePointer(to: fileTime(creation)) { creationPointer in
             withUnsafePointer(to: fileTime(access)) { accessPointer in
-                SetFileTime(
-                    handle,
-                    creation == nil ? nil : creationPointer,
-                    access == nil ? nil : accessPointer,
-                    nil
-                )
+                withUnsafePointer(to: fileTime(modification)) { modificationPointer in
+                    SetFileTime(
+                        handle,
+                        creation == nil ? nil : creationPointer,
+                        access == nil ? nil : accessPointer,
+                        modification == nil ? nil : modificationPointer
+                    )
+                }
             }
         }
         try #require(succeeded, sourceLocation: sourceLocation)
