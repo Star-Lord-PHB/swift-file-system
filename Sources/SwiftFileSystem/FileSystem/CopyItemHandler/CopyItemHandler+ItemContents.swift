@@ -29,11 +29,11 @@ extension CopyItemHandler {
         var srcOffset: Int64 = 0
 
         /// The create options of every open of a named stream relative to a handle of the item, on either side.
-        /// Relative to a link, an open without FILE_OPEN_REPARSE_POINT resolves through the link: rooted at a file
-        /// link it fails, rooted at a directory link with a relative target it creates a file named after the target
-        /// inside the target directory. A directory takes it as well, in case it has been replaced by a link
-        /// meanwhile. An item with a main stream opens its streams relative to its data handle without it, so that a
-        /// filter owning a reparse point serves them.
+        /// Relative to a link, an open without FILE_OPEN_REPARSE_POINT resolves through the link: with an absolute
+        /// target it reaches the target's own stream; with a relative target it fails under a file link and, under a
+        /// directory link, creates a file named after the target inside the target directory. A directory takes it
+        /// as well, in case it has been replaced by a link meanwhile. An item with a main stream opens its streams
+        /// relative to its data handle without it, so that a filter owning a reparse point serves them.
         var streamOpenFlags: WindowsNtOpenFlags {
             hasMainStream ? .nonDirectoryFile : [.nonDirectoryFile, .openReparsePoint]
         }
