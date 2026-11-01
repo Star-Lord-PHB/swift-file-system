@@ -120,4 +120,54 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
 
     }
 
+
+    // The target is checked when the file is registered and again by the rename in its last step.
+    @Test(arguments: [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption])
+    func `A target that appears before the last step is handled by the existing-target option`(
+        option: FileOperationOptions.CopyTargetExistOption
+    ) throws {
+
+        let chunk = CopyTests.contentCopyChunkSize
+        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: chunk + 1)
+        let container = try workspace.makeDirectory(at: "container")
+        let dst = container.appending("dst.bin")
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: dst,
+            options: .init(existingTarget: option),
+            cancellationToken: .init(),
+            errorStrategy: .collectAndReturn
+        )
+
+        // The registration, then the first block.
+        #expect(handler.copyStep() == .paused)
+        #expect(handler.copyStep() == .paused)
+        try workspace.makeFile(at: dst, contents: "appeared contents")
+        let appearedSnapshot = try Support.ItemSnapshot.capture(at: dst)
+        // The second block, then the step that reads the end of the file and finishes.
+        #expect(try CopyTests.stepToCompletion(&handler) == 2)
+
+        let report = handler.reportResult().makeItemErrorReport()
+        switch option {
+            case .overwrite:
+                #expect(report == nil)
+                try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
+            case .skip:
+                #expect(report == nil)
+                try Support.expectItem(at: dst, matches: appearedSnapshot, using: .unchanged)
+            case .error:
+                try CopyTests.expectReport(
+                    report,
+                    srcRoot: src,
+                    dstRoot: dst,
+                    errors: [("", .copyContents, .alreadyExists)]
+                )
+                try Support.expectItem(at: dst, matches: appearedSnapshot, using: .unchanged)
+        }
+        // The staged file is gone either way.
+        #expect(try CopyTests.entryCount(of: container) == 1)
+
+    }
+
 }

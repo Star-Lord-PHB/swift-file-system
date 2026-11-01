@@ -1,4 +1,5 @@
 import Foundation
+import PlatformCLib
 import SystemPackage
 import Testing
 import FileSystemCore
@@ -33,6 +34,52 @@ extension FileSystemAPITests.CopyTests {
 
 
 extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
+
+    /// Takes the write access to the directory at `path` away, so that the copy has to extend its
+    /// permissions to add entries to it. POSIX leaves the owner read and search permission;
+    /// Windows installs a protected DACL that lets everyone only read and traverse it. The copy
+    /// goes by the mode or the DACL, whether or not the process is bound by them.
+    private func restrictToReading(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(WinSDK)
+        let dacl = WindowsRawAcl(entries: [
+            .init(
+                permission: .init(rawValue: FILE_GENERIC_READ | FILE_GENERIC_EXECUTE),
+                inheritance: .allSubItems,
+                trustee: .everyone
+            )
+        ])
+        try Support.setProtectedNativeWindowsDacl(
+            dacl,
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+        #else
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path.string)
+        #endif
+    }
+
+
+    /// Gives full access to the directory at `path` again, so that the workspace can be removed;
+    /// call from a `defer`.
+    private func restoreFullAccess(at path: FilePath) {
+        #if canImport(WinSDK)
+        let dacl = WindowsRawAcl(entries: [
+            .init(
+                permission: .init(rawValue: DWORD(FILE_ALL_ACCESS)),
+                inheritance: .allSubItems,
+                trustee: .everyone
+            )
+        ])
+        try? Support.setProtectedNativeWindowsDacl(dacl, at: path, followSymlink: false)
+        #else
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.string)
+        #endif
+    }
+
 
     @Test
     func `Cancelling before the first step ends the copy without creating the target`() throws {
@@ -265,6 +312,52 @@ extension FileSystemAPITests.CopyTests.CopySessionCancellationTests {
         #expect(try Times.capture(at: src).access == srcBefore.access)
         #expect(try Times.capture(at: srcSub).access == srcSubBefore.access)
         try Support.expectItemExistNoFollow(at: dst.appending("sub"))
+
+    }
+
+
+    // Permissions are not copied, so the directory is to end with its own on every platform:
+    // POSIX would give it the mode of the source otherwise.
+    @Test
+    func `Cancelling a merge into a restricted directory restores its permissions`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file.txt": .file(contents: "src contents")
+            ]
+        )
+        let dst = try workspace.makeDirectory(at: "dst")
+        try restrictToReading(at: dst)
+        defer { restoreFullAccess(at: dst) }
+        let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)
+        let token = CancellationToken()
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: dst,
+            options: .init(
+                existingTarget: .overwrite,
+                metadataCopyOptions: .default.subtracting(.permissions)
+            ),
+            cancellationToken: token,
+            errorStrategy: .collectAndReturn
+        )
+
+        // The directory is on the stack while the temp item of the file is in it, and the copy
+        // has extended its permissions to add the item.
+        try CopyTests.step(&handler) {
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
+        }
+        #expect(
+            try Support.ItemSnapshot.capture(at: dst).metadata.security.permissions
+                != dstSnapshot.metadata.security.permissions
+        )
+        token.cancel()
+        #expect(handler.copyStep() == .completed)
+        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: true))
+        #expect(handler.errorCollector.errors.value == nil)
+        #expect(try CopyTests.entryCount(of: dst) == 0)
+        try Support.expectItem(at: dst, matches: dstSnapshot, using: .init(fields: .permissions))
 
     }
 
