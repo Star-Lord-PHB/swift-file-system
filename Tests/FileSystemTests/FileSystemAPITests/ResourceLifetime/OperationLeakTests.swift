@@ -1,5 +1,4 @@
 import Foundation
-import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -101,8 +100,7 @@ extension ResourceLifetimeTests.OperationLeakTests {
     func `Copy collecting unsupported entries does not leak resources`() throws {
 
         let src = try workspace.makeFixture(at: "src", sampleTreeFixture)
-        try Support.requireFifoCreationAvailable(at: src.appending("fifo"))
-        try #require(mkfifo(src.appending("fifo").string, 0o644) == 0)
+        try workspace.makeFifo(at: src.appending("fifo"))
         let dst = workspace.path("dst")
 
         try LeakChecker.expectNoLeak {
@@ -121,7 +119,7 @@ extension ResourceLifetimeTests.OperationLeakTests {
 
         let junctionTarget = try workspace.makeDirectory(at: "junction-target")
         let src = try workspace.makeFixture(at: "src", sampleTreeFixture)
-        try Support.makeWindowsJunction(at: src.appending("junction"), pointingTo: junctionTarget)
+        try workspace.makeJunction(at: src.appending("junction"), pointingTo: junctionTarget)
         let dst = workspace.path("dst")
 
         try LeakChecker.expectNoLeak {

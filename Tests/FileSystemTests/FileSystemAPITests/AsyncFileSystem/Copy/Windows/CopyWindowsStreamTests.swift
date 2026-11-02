@@ -86,9 +86,9 @@ extension AsyncFileSystemAPITests.CopyTests.CopyWindowsStreamTests {
         for (name, contents) in Self.streams {
             try Support.writeWindowsAlternateDataStream(name, contents: contents, at: src)
         }
-        // Writing a stream sets the modification time to the current time. Moved a day back, it
-        // shows whether the copy writes the times after the streams.
-        try Support.ageModificationTime(at: src)
+        // Writing a stream sets the modification time to the current time. Put back on the
+        // workspace clock, it shows whether the copy writes the times after the streams.
+        try workspace.stampModificationTime(at: src)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dst = workspace.path("dst")
 

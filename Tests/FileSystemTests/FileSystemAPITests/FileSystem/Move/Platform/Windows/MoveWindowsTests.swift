@@ -66,8 +66,7 @@ extension FileSystemAPITests.MoveTests.MoveWindowsTests {
         let src = try workspace.makeFile(at: "src.txt", contents: "new contents")
         try workspace.makeFile(at: "junction-target/child", contents: "child contents")
         let dstTarget = workspace.path("junction-target")
-        let dst = workspace.path("dst-junction")
-        try Support.makeWindowsJunction(at: dst, pointingTo: dstTarget)
+        let dst = try workspace.makeJunction(at: "dst-junction", pointingTo: dstTarget)
         let dstTargetSnapshot = try Support.TreeSnapshot.capture(at: dstTarget)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 

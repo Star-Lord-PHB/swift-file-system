@@ -1,5 +1,4 @@
 import Foundation
-import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -81,12 +80,9 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
         #if canImport(WinSDK)
         // A junction: a name-surrogate reparse point that is not a symlink.
         let junctionTarget = try workspace.makeDirectory(at: "junction-target")
-        let src = workspace.path("src-junction")
-        try Support.makeWindowsJunction(at: src, pointingTo: junctionTarget)
+        let src = try workspace.makeJunction(at: "src-junction", pointingTo: junctionTarget)
         #else
-        let src = workspace.path("src-fifo")
-        try Support.requireFifoCreationAvailable(at: src)
-        try #require(mkfifo(src.string, 0o644) == 0)
+        let src = try workspace.makeFifo(at: "src-fifo")
         #endif
         let dstAbort = workspace.path("dst-abort")
         let dstThrow = workspace.path("dst-throw")

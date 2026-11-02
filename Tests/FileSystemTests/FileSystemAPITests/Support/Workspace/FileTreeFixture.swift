@@ -1,9 +1,7 @@
 import Foundation
+import PlatformCLib
 import SystemPackage
 import Testing
-#if canImport(WinSDK)
-import PlatformCLib
-#endif
 
 /// A declarative fixture used to create a file or an entire directory tree.
 extension FileSystemTestSupport {
@@ -147,6 +145,53 @@ extension FileSystemTestSupport.Workspace {
     ) throws -> FilePath {
         try makeSymlink(at: FilePath(itemPath), pointingTo: target, sourceLocation: sourceLocation)
     }
+
+    #if !canImport(WinSDK)
+    /// Makes a FIFO, or cancels the test where the environment does not allow one there: EACCES
+    /// and EPERM (Android's SELinux policy denies the adb shell domain creating FIFOs under
+    /// `/data/local/tmp`).
+    @discardableResult
+    func makeFifo(
+        at itemPath: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> FilePath {
+        let absolutePath = path(itemPath)
+        try createItem(at: absolutePath, sourceLocation: sourceLocation) {
+            guard absolutePath.withPlatformString({ mkfifo($0, 0o644) }) != 0 else { return }
+            let error = errno
+            try #require(
+                error == EACCES || error == EPERM,
+                "mkfifo failed with errno \(error)",
+                sourceLocation: sourceLocation
+            )
+            try Test.cancel(
+                "Creating a FIFO is not permitted here (errno \(error))",
+                sourceLocation: sourceLocation
+            )
+        }
+        return absolutePath
+    }
+    #endif
+
+    #if canImport(WinSDK)
+    /// Makes a junction to `target` with `FileSystemTestSupport.makeWindowsJunction`.
+    @discardableResult
+    func makeJunction(
+        at itemPath: FilePath,
+        pointingTo target: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> FilePath {
+        let absolutePath = path(itemPath)
+        try createItem(at: absolutePath, sourceLocation: sourceLocation) {
+            try FileSystemTestSupport.makeWindowsJunction(
+                at: absolutePath,
+                pointingTo: target,
+                sourceLocation: sourceLocation
+            )
+        }
+        return absolutePath
+    }
+    #endif
 
     /// Makes the fixture's files and directories in name order, then its symbolic links, so that a
     /// link on Windows is made after its target and takes the target's kind.

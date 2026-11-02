@@ -1,6 +1,5 @@
 #if !canImport(WinSDK)
 
-import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -41,8 +40,7 @@ extension FileSystemAPITests.RemovalTests.RemovalPOSIXTests {
                 "file": .file(contents: "contents")
             ]
         )
-        try Support.requireFifoCreationAvailable(at: root.appending("fifo"))
-        try #require(mkfifo(root.appending("fifo").string, 0o644) == 0)
+        try workspace.makeFifo(at: root.appending("fifo"))
 
         try fileSystem.removeItem(at: root)
 

@@ -41,10 +41,9 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsExtendedAttributeTests 
         let src = try workspace.makeDirectory(at: "src")
         try Support.writeWindowsExtendedAttributes(["ALPHA": Data("value".utf8)], at: src)
         // Writing the extended attributes marked the source for archiving, which nothing does for
-        // the copy, as it gets none. HIDDEN in its place and an aged modification time give the
-        // commit attributes and times to write.
+        // the copy, as it gets none. HIDDEN in its place gives the commit attributes to write, and
+        // the workspace clock times give it times to write.
         try Support.setNativeWindowsAttributes(.windows.isHidden, at: src)
-        try Support.ageModificationTime(at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(

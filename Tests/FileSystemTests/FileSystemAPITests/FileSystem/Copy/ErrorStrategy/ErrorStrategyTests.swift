@@ -1,5 +1,4 @@
 import Foundation
-import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -307,8 +306,7 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
                 "ok.txt": .file(contents: "src ok")
             ]
         )
-        try Support.requireFifoCreationAvailable(at: src.appending("fifo"))
-        try #require(mkfifo(src.appending("fifo").string, 0o644) == 0)
+        try workspace.makeFifo(at: src.appending("fifo"))
         let dst = workspace.path("dst")
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
@@ -349,7 +347,7 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
                 "ok.txt": .file(contents: "src ok")
             ]
         )
-        try Support.makeWindowsJunction(at: src.appending("junction"), pointingTo: junctionTarget)
+        try workspace.makeJunction(at: src.appending("junction"), pointingTo: junctionTarget)
         let dst = workspace.path("dst")
         // The tree capture follows the junction like a directory; drop it and its
         // followed contents from the expectation below.

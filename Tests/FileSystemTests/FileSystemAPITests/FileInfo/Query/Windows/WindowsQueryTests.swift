@@ -93,8 +93,7 @@ extension FileInfoAPITests.QueryTests.WindowsQueryTests {
     func `Junction is unknown without follow and its target kind with follow`() throws {
 
         let target = try workspace.makeDirectory(at: "target")
-        let junction = workspace.path("junction")
-        try Support.makeWindowsJunction(at: junction, pointingTo: target)
+        let junction = try workspace.makeJunction(at: "junction", pointingTo: target)
 
         // A name-surrogate reparse point that is not a symlink is deliberately not modeled.
         let directInfo = try FileInfo(forItemAt: junction, followSymlink: false)

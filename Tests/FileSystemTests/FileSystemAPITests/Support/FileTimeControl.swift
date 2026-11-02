@@ -214,27 +214,6 @@ extension FileSystemTestSupport {
     }
 
 
-    /// Moves the modification time of the item at `path` into the past while keeping its other
-    /// times, so that a later write that sets it to the current time cannot go unnoticed.
-    static func ageModificationTime(
-        at path: FilePath,
-        by seconds: Int64 = 86_400,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let times = try ItemMetadata.Times.capture(
-            at: path,
-            sourceLocation: sourceLocation
-        )
-        try writeTimes(
-            creation: nil,
-            access: nil,
-            modification: times.modification.adding(seconds: -seconds),
-            at: path,
-            sourceLocation: sourceLocation
-        )
-    }
-
-
     fileprivate static func writeAccessTime(
         _ access: ItemMetadata.Timestamp,
         at path: FilePath,

@@ -1,7 +1,6 @@
 #if !canImport(WinSDK)
 
 import Foundation
-import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -53,9 +52,7 @@ extension FileHandleAPITests.DirectoryTests.POSIXListingTests {
     func `Entries report the fifo entry kind`() throws {
 
         let path = try workspace.makeDirectory(at: "directory")
-        let fifoPath = path.appending("fifo")
-        try Support.requireFifoCreationAvailable(at: fifoPath)
-        try #require(mkfifo(fifoPath.string, 0o644) == 0)
+        try workspace.makeFifo(at: path.appending("fifo"))
         let handle = try DirectoryHandle(forDirAt: path)
 
         let entries = try handle.entries()

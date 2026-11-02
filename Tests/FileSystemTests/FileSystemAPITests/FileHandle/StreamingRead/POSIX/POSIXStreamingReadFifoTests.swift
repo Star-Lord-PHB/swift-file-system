@@ -31,9 +31,7 @@ extension FileHandleAPITests.StreamingReadTests.POSIXFifoTests {
     @Test
     func `Opening a FIFO with no writer does not wait`() throws {
 
-        let path = workspace.path("fifo")
-        try Support.requireFifoCreationAvailable(at: path)
-        try #require(mkfifo(path.string, 0o644) == 0)
+        let path = try workspace.makeFifo(at: "fifo")
 
         let handle = try StreamingReadHandle(forFileAt: path)
 
@@ -51,9 +49,7 @@ extension FileHandleAPITests.StreamingReadTests.POSIXFifoTests {
     @Test
     func `Open restores blocking mode`() throws {
 
-        let path = workspace.path("fifo")
-        try Support.requireFifoCreationAvailable(at: path)
-        try #require(mkfifo(path.string, 0o644) == 0)
+        let path = try workspace.makeFifo(at: "fifo")
 
         let handle = try StreamingReadHandle(forFileAt: path)
 
@@ -73,9 +69,7 @@ extension FileHandleAPITests.StreamingReadTests.POSIXFifoTests {
     @Test
     func `Reads drain a FIFO and see EOF after the writer closes`() throws {
 
-        let path = workspace.path("fifo")
-        try Support.requireFifoCreationAvailable(at: path)
-        try #require(mkfifo(path.string, 0o644) == 0)
+        let path = try workspace.makeFifo(at: "fifo")
 
         let handle = try StreamingReadHandle(forFileAt: path)
 

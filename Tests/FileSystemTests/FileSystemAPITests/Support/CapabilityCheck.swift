@@ -11,37 +11,6 @@ import SwiftFileSystem
 /// to it, or an API's presence. A failure that does not mean "absent" fails the test instead.
 extension FileSystemTestSupport {
 
-    #if !canImport(WinSDK)
-    /// Cancels the test when a FIFO cannot be created at `path`.
-    ///
-    /// The check creates the FIFO and removes it again, so `path` must not exist yet. EACCES and
-    /// EPERM mean the environment does not allow FIFOs there (Android's SELinux policy denies the
-    /// adb shell domain creating them under `/data/local/tmp`).
-    static func requireFifoCreationAvailable(
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        if path.withPlatformString({ mkfifo($0, 0o644) }) == 0 {
-            try #require(
-                path.withPlatformString { unlink($0) } == 0,
-                "Removing the probe FIFO failed with errno \(errno)",
-                sourceLocation: sourceLocation
-            )
-            return
-        }
-        try #require(
-            errno == EACCES || errno == EPERM,
-            "mkfifo failed with errno \(errno)",
-            sourceLocation: sourceLocation
-        )
-        try Test.cancel(
-            "Creating a FIFO is not permitted here (errno \(errno))",
-            sourceLocation: sourceLocation
-        )
-    }
-    #endif
-
-
     /// Cancels the test when a hard link to the item at `existingPath` cannot be created at `path`.
     ///
     /// The check links the item itself without following a symlink, as `createHardLink(at:for:)`

@@ -76,7 +76,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
             case .directorySymlink:
                 try workspace.makeSymlink(at: "container/dst", pointingTo: makeLinkTarget())
             case .junction:
-                try Support.makeWindowsJunction(at: dst, pointingTo: makeLinkTarget())
+                try workspace.makeJunction(at: dst, pointingTo: makeLinkTarget())
             case .emptyDirectory:
                 try workspace.makeDirectory(at: "container/dst")
             case .nonEmptyDirectory:

@@ -1,6 +1,5 @@
 #if !canImport(WinSDK)
 
-import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -33,9 +32,7 @@ extension RecursiveSequenceAPITests.POSIXEntryKindTests {
     func `Recursive sequence reports the fifo entry kind`() throws {
 
         let path = try workspace.makeDirectory(at: "directory")
-        let fifoPath = path.appending("fifo")
-        try Support.requireFifoCreationAvailable(at: fifoPath)
-        try #require(mkfifo(fifoPath.string, 0o644) == 0)
+        try workspace.makeFifo(at: path.appending("fifo"))
 
         let sequence = DirectoryEntryRecursiveSequence(dirAt: path)
         let elements = try sequence.map(\.self)

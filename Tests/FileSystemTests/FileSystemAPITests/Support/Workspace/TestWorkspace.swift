@@ -136,7 +136,8 @@ extension FileSystemTestSupport.Workspace {
     // default once per scheduler tick (4 ms at 250 Hz). A copy that never wrote a time would then
     // match its source anyway, so the creation APIs give every item they make its own creation
     // and modification time from a clock that starts at a fixed point in the past and advances one
-    // second per item, in creation order. The modification time is half a second after the
+    // second per item, in creation order; `stampModificationTime` takes the next tick as well, for
+    // an item changed after it was made. The modification time is half a second after the
     // creation time, so no two items and no two fields share a value. Linux cannot write a
     // creation time and keeps the real one. The fractional part is a multiple of 100 ns, which
     // APFS, ext4 and NTFS store exactly, but not of a microsecond, so a copy that rounds times is
@@ -157,10 +158,26 @@ extension FileSystemTestSupport.Workspace {
         )
     }
 
-    /// The times for the next item the workspace makes or rewrites.
+    /// The times for the next item the workspace makes, or for the next `stampModificationTime`.
     func nextItemTimes() -> (creation: Timestamp, modification: Timestamp) {
         defer { issuedItemTimes += 1 }
         return Self.itemTimes(tick: issuedItemTimes)
+    }
+
+    /// Gives the item at `itemPath` the next clock modification time, after something other than
+    /// the creation APIs changed it: writing its contents or one of its streams pushes its
+    /// modification time to the present.
+    func stampModificationTime(
+        at itemPath: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        try FileSystemTestSupport.writeTimes(
+            creation: nil,
+            access: nil,
+            modification: nextItemTimes().modification,
+            at: path(itemPath),
+            sourceLocation: sourceLocation
+        )
     }
 
 }

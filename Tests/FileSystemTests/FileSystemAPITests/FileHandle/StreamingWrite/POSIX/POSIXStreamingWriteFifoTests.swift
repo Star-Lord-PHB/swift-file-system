@@ -32,9 +32,7 @@ extension FileHandleAPITests.StreamingWriteTests.POSIXFifoTests {
     @Test
     func `Opening a FIFO with no reader reports peerUnavailable`() throws {
 
-        let path = workspace.path("fifo")
-        try Support.requireFifoCreationAvailable(at: path)
-        try #require(mkfifo(path.string, 0o644) == 0)
+        let path = try workspace.makeFifo(at: "fifo")
 
         let error = #expect(throws: PlatformError.self) {
             _ = try StreamingWriteHandle(forFileAt: path)
@@ -49,9 +47,7 @@ extension FileHandleAPITests.StreamingWriteTests.POSIXFifoTests {
     @Test
     func `Writes reach a FIFO reader`() throws {
 
-        let path = workspace.path("fifo")
-        try Support.requireFifoCreationAvailable(at: path)
-        try #require(mkfifo(path.string, 0o644) == 0)
+        let path = try workspace.makeFifo(at: "fifo")
 
         let readerDescriptor = PlatformCLib.open(path.string, O_RDONLY | O_NONBLOCK)
         try #require(readerDescriptor >= 0)
@@ -78,9 +74,7 @@ extension FileHandleAPITests.StreamingWriteTests.POSIXFifoTests {
     @Test
     func `Writing to a FIFO after the reader closes reports brokenPipe`() throws {
 
-        let path = workspace.path("fifo")
-        try Support.requireFifoCreationAvailable(at: path)
-        try #require(mkfifo(path.string, 0o644) == 0)
+        let path = try workspace.makeFifo(at: "fifo")
 
         let readerDescriptor = PlatformCLib.open(path.string, O_RDONLY | O_NONBLOCK)
         try #require(readerDescriptor >= 0)

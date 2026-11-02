@@ -210,6 +210,68 @@ struct FileSystemTestSupportTests {
 
     }
 
+    #if !canImport(WinSDK)
+    @Test
+    func `makeFifo gives the FIFO clock times and keeps its directory's access and modification time`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let directory = try workspace.makeDirectory(at: "dir")
+        let directoryBefore = try Support.ItemMetadata.Times.capture(at: directory)
+
+        let fifo = try workspace.makeFifo(at: "dir/fifo")
+
+        let expected = Support.Workspace.itemTimes(tick: 1)
+        let fifoTimes = try Support.ItemMetadata.Times.capture(at: fifo)
+        Support.expectTimestampEquals(fifoTimes.modification, expected.modification)
+        #if canImport(Darwin) || os(FreeBSD)
+        Support.expectTimestampEquals(fifoTimes.creation, expected.creation)
+        #endif
+        let directoryAfter = try Support.ItemMetadata.Times.capture(at: directory)
+        Support.expectTimestampEquals(directoryAfter.access, directoryBefore.access)
+        Support.expectTimestampEquals(directoryAfter.modification, directoryBefore.modification)
+
+    }
+    #endif
+
+    #if canImport(WinSDK)
+    @Test
+    func `makeJunction gives the junction clock times and keeps its directory's access and modification time`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let target = try workspace.makeDirectory(at: "target")
+        let directory = try workspace.makeDirectory(at: "dir")
+        let directoryBefore = try Support.ItemMetadata.Times.capture(at: directory)
+
+        let junction = try workspace.makeJunction(at: "dir/junction", pointingTo: target)
+
+        let expected = Support.Workspace.itemTimes(tick: 2)
+        let junctionTimes = try Support.ItemMetadata.Times.capture(at: junction)
+        Support.expectTimestampEquals(junctionTimes.modification, expected.modification)
+        Support.expectTimestampEquals(junctionTimes.creation, expected.creation)
+        let directoryAfter = try Support.ItemMetadata.Times.capture(at: directory)
+        Support.expectTimestampEquals(directoryAfter.access, directoryBefore.access)
+        Support.expectTimestampEquals(directoryAfter.modification, directoryBefore.modification)
+
+    }
+    #endif
+
+    @Test
+    func `stampModificationTime gives the next clock modification time and keeps the creation time`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let file = try workspace.makeFile(at: "file.txt", contents: "contents")
+        try Data("changed".utf8).write(to: URL(filePath: file.string))
+
+        try workspace.stampModificationTime(at: file)
+
+        let times = try Support.ItemMetadata.Times.capture(at: file)
+        Support.expectTimestampEquals(times.modification, Support.Workspace.itemTimes(tick: 1).modification)
+        #if canImport(WinSDK) || canImport(Darwin) || os(FreeBSD)
+        Support.expectTimestampEquals(times.creation, Support.Workspace.itemTimes(tick: 0).creation)
+        #endif
+
+    }
+
     @Test
     func `makeFixture makes symbolic links after the other entries`() throws {
 

@@ -94,9 +94,10 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
     }
 
 
-    /// Creates `src` of the given kind with `streams` and an aged modification time. A file holds
-    /// `mainContents`, a directory is empty, and a link points to `target` by its absolute path. A
-    /// link source first cancels the test where links cannot be copied.
+    /// Creates `src` of the given kind with `streams` and a modification time from the workspace
+    /// clock, stamped after the streams. A file holds `mainContents`, a directory is empty, and a
+    /// link points to `target` by its absolute path. A link source first cancels the test where
+    /// links cannot be copied.
     private func makeSource(
         _ kind: ItemKind,
         streams: [String: Data],
@@ -118,7 +119,7 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
                 src = try workspace.makeSymlink(at: "src", pointingTo: target)
         }
         try writeStreams(streams, at: src, sourceLocation: sourceLocation)
-        try Support.ageModificationTime(at: src, sourceLocation: sourceLocation)
+        try workspace.stampModificationTime(at: src, sourceLocation: sourceLocation)
         return src
     }
 
@@ -233,7 +234,7 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
         for name in ["a", "b"] {
             let sub = try workspace.makeDirectory(at: src.appending(name))
             try writeStreams(["data": Self.twoBlockContents], at: sub)
-            try Support.ageModificationTime(at: sub)
+            try workspace.stampModificationTime(at: sub)
         }
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dst = workspace.path("dst")
@@ -334,8 +335,8 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
                 ]
             ]
         )
-        // The times of the subdirectory show whether its commit writes its metadata.
-        try Support.ageModificationTime(at: src.appending("sub"))
+        // The workspace clock times of the subdirectory show whether its commit writes its
+        // metadata.
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(

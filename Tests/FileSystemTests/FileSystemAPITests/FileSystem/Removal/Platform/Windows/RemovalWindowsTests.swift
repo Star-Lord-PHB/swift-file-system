@@ -49,7 +49,7 @@ extension FileSystemAPITests.RemovalTests.RemovalWindowsTests {
                 "file": .file(contents: "contents")
             ]
         )
-        try Support.makeWindowsJunction(at: root.appending("junction"), pointingTo: target)
+        try workspace.makeJunction(at: root.appending("junction"), pointingTo: target)
         let targetSnapshot = try Support.TreeSnapshot.capture(at: target)
 
         try fileSystem.removeItem(at: root)

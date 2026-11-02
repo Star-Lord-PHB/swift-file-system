@@ -33,9 +33,10 @@ extension FileSystemAPITests.CopyTests {
 // NOTE: Named streams are not part of `ItemSnapshot`. The tests write the source's streams
 // natively before taking snapshots, spell the expected ones out, and read the copy's back after
 // comparing the copy with `expectItem` or `expectTree`. Writing a stream sets the modification
-// time of its item to the current time. Where a copy that gets streams is compared with its
-// source, the source's is moved a day back afterwards, so that the comparison also proves the
-// copy writes the times after the streams.
+// time of its item to the current time. Where a copy is compared with a source whose streams
+// were written, the source's is put back on the workspace clock afterwards
+// (`stampModificationTime`), so that the comparison proves the copy writes the times, and writes
+// them after the streams.
 extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
 
     /// The kinds of items that carry streams of their own.
@@ -95,9 +96,10 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
     }
 
 
-    /// Creates `src` of the given kind with `sampleStreams` and an aged modification time. A
-    /// directory holds `child.txt`, and a link points to `target` by its absolute path; `target`
-    /// has `targetStreams`. A link source first cancels the test where links cannot be copied.
+    /// Creates `src` of the given kind with `sampleStreams` and a modification time from the
+    /// workspace clock, stamped after the streams. A directory holds `child.txt`, and a link points
+    /// to `target` by its absolute path; `target` has `targetStreams`. A link source first cancels
+    /// the test where links cannot be copied.
     private func makeSource(
         _ kind: ItemKind,
         sourceLocation: SourceLocation = #_sourceLocation
@@ -130,7 +132,7 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
                 src = try workspace.makeSymlink(at: "src", pointingTo: target)
         }
         try writeStreams(Self.sampleStreams, at: src, sourceLocation: sourceLocation)
-        try Support.ageModificationTime(at: src, sourceLocation: sourceLocation)
+        try workspace.stampModificationTime(at: src, sourceLocation: sourceLocation)
         return src
     }
 
@@ -209,7 +211,7 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
         )
         let src = try workspace.makeSymlink(at: "src", pointingTo: "target")
         try writeStreams(Self.sampleStreams, at: src)
-        try Support.ageModificationTime(at: src)
+        try workspace.stampModificationTime(at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst")
 
@@ -247,8 +249,8 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
         for (relativePath, itemStreams) in streams {
             try writeStreams(itemStreams, at: src.pushing(relativePath))
         }
-        for relativePath in streams.keys {
-            try Support.ageModificationTime(at: src.pushing(relativePath))
+        for relativePath in streams.keys.sorted(by: { $0.string < $1.string }) {
+            try workspace.stampModificationTime(at: src.pushing(relativePath))
         }
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dst = workspace.path("dst")
@@ -426,8 +428,8 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
         try writeStreams(["shared": Data([1, 2]), "new-only": Data([3])], at: src)
         try writeStreams(["shared": Data(repeating: 9, count: 100), "old-only": Data([4])], at: dst)
         try writeStreams(["new-file": Data([5])], at: src.appending("file.txt"))
-        try Support.ageModificationTime(at: src)
-        try Support.ageModificationTime(at: src.appending("file.txt"))
+        try workspace.stampModificationTime(at: src)
+        try workspace.stampModificationTime(at: src.appending("file.txt"))
         try writeStreams(["old-file": Data([6])], at: dst.appending("file.txt"))
         try writeStreams(["keep": Data([7])], at: dst.appending("keep.txt"))
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
@@ -554,6 +556,7 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
             ]
         )
         try writeStreams(["first": Data([1]), "second": Data([2])], at: src)
+        try workspace.stampModificationTime(at: src)
         // Writing the streams marked the source for archiving; nothing marks the copy, which gets
         // none of them.
         try Support.setNativeWindowsAttributes(.windows.isNormal, at: src)
