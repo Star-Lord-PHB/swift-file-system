@@ -266,12 +266,16 @@ public protocol FileSystemProtocol: Sendable {
 
     // MARK: File Permission Operations
 
-    /// Checks if the current process is able to access the item at the specified path with the 
+    /// Checks if the current process is able to access the item at the specified path with the
     /// specified access mode.
+    ///
+    /// - Note: On Windows, the check uses the calling thread's impersonation token if the thread is
+    ///         impersonating, and the process token otherwise.
+    ///
     /// - Parameters:
     ///   - path: The path to the item to check access for.
     ///   - accessMode: The access mode to check.
-    ///   - followSymlink: Whether to follow symbolic links. If `false`, the access to the symbolic link 
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, the access to the symbolic link
     ///                    itself will be checked instead of the target.
     func canAccess(itemAt path: FilePath, for accessMode: FileOperationOptions.FileAccessMode, followSymlink: Bool) throws(PlatformError) -> Bool
 

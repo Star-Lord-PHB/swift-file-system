@@ -106,6 +106,36 @@ extension WindowsProcessToken {
         return try currentProcess(access: access)
     }
 
+
+    /// Opens the token the calling thread acts with as an impersonation token, as `AccessCheck` requires:
+    /// its impersonation token if it is impersonating, otherwise a copy of the process token at the given
+    /// impersonation level. The returned token carries `TOKEN_QUERY` access.
+    ///
+    /// The thread's token is returned as is: it already is an impersonation token, and duplicating it
+    /// would fail when `level` exceeds its own impersonation level.
+    package static func currentImpersonation(level: SECURITY_IMPERSONATION_LEVEL) throws(LowLevelError) -> Self {
+        if let threadToken = try currentThread(access: DWORD(TOKEN_QUERY)) {
+            return threadToken
+        }
+        return try currentProcess(access: DWORD(TOKEN_QUERY | TOKEN_DUPLICATE)).duplicate(impersonationLevel: level)
+    }
+
+
+    /// Duplicates the token as an impersonation token at the given impersonation level (`DuplicateToken`).
+    ///
+    /// The token must have been opened with `TOKEN_DUPLICATE`, and the level cannot exceed that of an
+    /// impersonation token being duplicated. The duplicate is opened with `TOKEN_IMPERSONATE | TOKEN_QUERY`.
+    package func duplicate(impersonationLevel: SECURITY_IMPERSONATION_LEVEL) throws(LowLevelError) -> Self {
+        var duplicatedToken = nil as HANDLE?
+        try execThrowingCFunction {
+            DuplicateToken(handle.unsafeResourcePtr, impersonationLevel, &duplicatedToken)
+        }
+        guard let duplicatedToken else {
+            try LowLevelError.assertError()
+        }
+        return .init(handle: .init(owningResource: duplicatedToken, freeingFunc: { CloseHandle($0) }))
+    }
+
 }
 
 #endif

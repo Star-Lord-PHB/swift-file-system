@@ -1,6 +1,6 @@
 #if canImport(WinSDK)
 
-import CFileSystem
+import PlatformCLib
 import Testing
 import SwiftFileSystem
 
@@ -223,6 +223,54 @@ extension FileSystemAPITests.MetadataTests.WindowsCanAccessTests {
         }
 
         #expect(error?.kind == .notFound)
+
+    }
+
+
+    // The thread impersonates a copy of the process token in which Everyone is deny-only, so the read
+    // access granted to Everyone stops applying exactly while the impersonation lasts. The maintenance
+    // access goes to the current user, which stays enabled, so the descriptor can still be read.
+    @Test
+    func `Access check uses the impersonation token of the calling thread`() throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let currentUser = try Support.currentUserIdentity().rawId
+        let dacl = WindowsRawAcl(entries: [
+            .init(permission: fileReadAccess, trustee: .everyone),
+            .init(permission: testMaintenanceAccess, trustee: .init(sid: currentUser, type: .user))
+        ])
+        try Support.setProtectedNativeWindowsDacl(dacl, at: path, followSymlink: true)
+
+        var optionalProcessToken = nil as HANDLE?
+        try #require(
+            OpenProcessToken(
+                GetCurrentProcess(),
+                DWORD(TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE),
+                &optionalProcessToken
+            )
+        )
+        let processToken = try #require(optionalProcessToken)
+        defer { CloseHandle(processToken) }
+
+        var optionalRestrictedToken = nil as HANDLE?
+        try #require(
+            WindowsSid.everyone.withUnsafePSid { everyoneSid in
+                var disabledSid = SID_AND_ATTRIBUTES(Sid: everyoneSid, Attributes: 0)
+                return CreateRestrictedToken(processToken, 0, 1, &disabledSid, 0, nil, 0, nil, &optionalRestrictedToken)
+            }
+        )
+        let restrictedToken = try #require(optionalRestrictedToken)
+        defer { CloseHandle(restrictedToken) }
+
+        #expect(try fileSystem.canAccess(itemAt: path, for: .read))
+
+        try #require(ImpersonateLoggedOnUser(restrictedToken))
+        do {
+            defer { _ = RevertToSelf() }
+            #expect(try !fileSystem.canAccess(itemAt: path, for: .read))
+        }
+
+        #expect(try fileSystem.canAccess(itemAt: path, for: .read))
 
     }
 

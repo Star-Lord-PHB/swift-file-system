@@ -288,12 +288,18 @@ public protocol AsyncFileSystemProtocol: Sendable {
 
     // MARK: File Permission Operations
 
-    /// Checks if the current process is able to access the item at the specified path with the 
+    /// Checks if the current process is able to access the item at the specified path with the
     /// specified access mode.
+    ///
+    /// - Attention: On Windows, the check runs on an executor thread, so impersonation on the calling
+    ///              thread is not carried over: the executor thread's impersonation token is used if it
+    ///              has one, otherwise the process token. To check for an impersonated client, use the
+    ///              synchronous `FileSystem` on the impersonating thread.
+    ///
     /// - Parameters:
     ///   - path: The path to the item to check access for.
     ///   - accessMode: The access mode to check.
-    ///   - followSymlink: Whether to follow symbolic links. If `false`, the access to the symbolic link 
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, the access to the symbolic link
     ///                    itself will be checked instead of the target.
     @concurrent
     func canAccess(itemAt path: FilePath, for accessMode: FileOperationOptions.FileAccessMode, followSymlink: Bool) async throws(PlatformError) -> Bool

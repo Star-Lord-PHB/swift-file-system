@@ -13,18 +13,8 @@ extension InternalFS {
         
         #if canImport(WinSDK)
 
-        var processToken = nil as HANDLE?
-        try execThrowingCFunction {
-            OpenProcessToken(GetCurrentProcess(), DWORD(TOKEN_QUERY | TOKEN_DUPLICATE), &processToken)
-        }
-        defer { CloseHandle(processToken) }
+        let impersonationToken = try WindowsProcessToken.currentImpersonation(level: SecurityImpersonation)
 
-        var impersonationToken = nil as HANDLE?
-        try execThrowingCFunction {
-            DuplicateToken(processToken, SecurityImpersonation, &impersonationToken)
-        }
-        defer { CloseHandle(impersonationToken) }
-        
         let sd = try getSecurityInfo(forItemAt: path, members: .allExceptSacl, followSymlink: followSymlink)
 
         var fileGenericMapping = GENERIC_MAPPING(
@@ -49,7 +39,7 @@ extension InternalFS {
         
         try execThrowingCFunction {
             AccessCheck(
-                sd.psd.unsafelyCastedMutableRawPtr, impersonationToken, mappedDesiredAccess, 
+                sd.psd.unsafelyCastedMutableRawPtr, impersonationToken.handle.unsafeResourcePtr, mappedDesiredAccess,
                 &fileGenericMapping, &privilegeSet, &privilegeSetLength, &grantedAccess, &accessStatus
             )
         }
