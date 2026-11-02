@@ -11,6 +11,7 @@ extension AsyncFileSystemAPITests.CopyTests {
     struct CopyForwardingTests {
 
         typealias Support = AsyncFileSystemAPITests.Support
+        typealias CopyTests = AsyncFileSystemAPITests.CopyTests
 
         let asyncFileSystem = AsyncFileSystem()
         let workspace: Support.Workspace
@@ -59,10 +60,9 @@ extension AsyncFileSystemAPITests.CopyTests.CopyForwardingTests {
     @Test
     func `Copies a large file exactly across time slices`() async throws {
 
-        // Far more content than one time slice transfers on any platform measured, so the
-        // content steps of this file are resumed across several executor jobs; the slice
+        // The content steps of this file are resumed across several executor jobs; the slice
         // boundaries must be invisible in the result.
-        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: 128 << 20)
+        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: CopyTests.multiSliceContentSize)
         let dst = workspace.path("dst.bin")
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 

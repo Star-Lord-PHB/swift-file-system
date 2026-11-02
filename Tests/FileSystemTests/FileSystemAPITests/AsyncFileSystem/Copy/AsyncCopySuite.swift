@@ -29,6 +29,16 @@ extension AsyncFileSystemAPITests {
 
 
 
+extension AsyncFileSystemAPITests.CopyTests {
+
+    /// Far more content than one time slice transfers on any platform measured, so that the
+    /// content steps of a file or stream this long are resumed across several executor jobs.
+    static let multiSliceContentSize = 128 << 20
+
+}
+
+
+
 // Helpers shared by the copy suites. They mirror the synchronous `FileSystemAPITests.CopyTests`
 // helpers instead of calling them, so this group does not reach into the synchronous tests.
 extension AsyncFileSystemAPITests.CopyTests {
