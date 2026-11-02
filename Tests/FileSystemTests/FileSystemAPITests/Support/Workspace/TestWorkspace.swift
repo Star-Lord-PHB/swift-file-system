@@ -23,6 +23,9 @@ extension FileSystemTestSupport {
 
         private var hasCleanedUp = false
 
+        /// The number of clock times handed out by `nextItemTimes()`.
+        private var issuedItemTimes: Int64 = 0
+
         init(
             parentDirectory: FilePath = Workspace.parentDirectory,
             keepArtifacts: Bool = Workspace.defaultKeepArtifacts
@@ -120,6 +123,44 @@ extension FileSystemTestSupport {
 
         private static let idSource = AtomicIDSource()
 
+    }
+
+}
+
+extension FileSystemTestSupport.Workspace {
+
+    typealias Timestamp = FileSystemTestSupport.ItemMetadata.Timestamp
+
+    // Items made in quick succession share their timestamps where the file system clock is
+    // coarse: Windows advances file times once per clock interrupt (1–15.6 ms) and Linux by
+    // default once per scheduler tick (4 ms at 250 Hz). A copy that never wrote a time would then
+    // match its source anyway, so the creation APIs give every item they make its own creation
+    // and modification time from a clock that starts at a fixed point in the past and advances one
+    // second per item, in creation order. The modification time is half a second after the
+    // creation time, so no two items and no two fields share a value. Linux cannot write a
+    // creation time and keeps the real one. The fractional part is a multiple of 100 ns, which
+    // APFS, ext4 and NTFS store exactly, but not of a microsecond, so a copy that rounds times is
+    // caught too.
+    //
+    // Access times are left alone: on Windows and Linux the payload read of a snapshot pushes an
+    // older access time back to the present anyway, so a copy that never writes the access time
+    // can still go unnoticed there. On APFS, which only pushes an access time older than the
+    // modification time, the present access time of a workspace item stays put on reads until
+    // `ageAccessTime` moves it back.
+
+    /// The creation and modification time of the item made `tick` items after the first one.
+    static func itemTimes(tick: Int64) -> (creation: Timestamp, modification: Timestamp) {
+        // 2020-01-01T00:00:00.1234567Z and half a second later.
+        (
+            Timestamp(secondsSinceUnixEpoch: 1_577_836_800 + tick, nanoseconds: 123_456_700),
+            Timestamp(secondsSinceUnixEpoch: 1_577_836_800 + tick, nanoseconds: 623_456_700)
+        )
+    }
+
+    /// The times for the next item the workspace makes or rewrites.
+    func nextItemTimes() -> (creation: Timestamp, modification: Timestamp) {
+        defer { issuedItemTimes += 1 }
+        return Self.itemTimes(tick: issuedItemTimes)
     }
 
 }

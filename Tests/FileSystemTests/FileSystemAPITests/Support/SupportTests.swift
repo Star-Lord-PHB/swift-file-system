@@ -146,7 +146,7 @@ struct FileSystemTestSupportTests {
     }
 
     @Test
-    func `ageAccessTime moves access time back and preserves modification time`() throws {
+    func `ageAccessTime moves access time below modification time and preserves modification time`() throws {
 
         let workspace = try Support.Workspace(keepArtifacts: false)
         let path = try workspace.makeFile(at: "file.txt", contents: "contents")
@@ -155,9 +155,85 @@ struct FileSystemTestSupportTests {
         try Support.ageAccessTime(at: path)
 
         let after = try Support.ItemMetadata.Times.capture(at: path)
-        Support.expectTimestampEquals(after.access, before.access.adding(seconds: -86_400))
+        Support.expectTimestampEquals(
+            after.access,
+            min(before.access, before.modification).adding(seconds: -86_400)
+        )
         Support.expectTimestampEquals(after.modification, before.modification)
-        #expect(after.access < before.access)
+        #expect(after.access < after.modification)
+
+    }
+
+    @Test
+    func `Workspace gives new items and missing parents clock times in creation order`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let file = try workspace.makeFile(at: "a/b/file.txt", contents: "contents")
+        let directory = try workspace.makeDirectory(at: "c")
+        let link = try workspace.makeSymlink(at: "c/link", pointingTo: workspace.path("a"))
+        let large = try workspace.makeLargeFile(at: "large.bin", byteCount: 1)
+        let tree = try workspace.makeFixture(at: "tree", ["y": .file(contents: "y"), "x": [:]])
+
+        let items = [
+            workspace.path("a"), workspace.path("a/b"), file, directory, link, large,
+            tree, tree.appending("x"), tree.appending("y"),
+        ]
+        for (tick, item) in items.enumerated() {
+            let times = try Support.ItemMetadata.Times.capture(at: item)
+            let expected = Support.Workspace.itemTimes(tick: Int64(tick))
+            Support.expectTimestampEquals(times.modification, expected.modification)
+            #if canImport(WinSDK) || canImport(Darwin) || os(FreeBSD)
+            Support.expectTimestampEquals(times.creation, expected.creation)
+            #endif
+        }
+
+    }
+
+    @Test
+    func `Workspace keeps the access, modification and creation time of an existing directory that gains entries`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let directory = try workspace.makeDirectory(at: "dir")
+        let before = try Support.ItemMetadata.Times.capture(at: directory)
+
+        try workspace.makeFile(at: "dir/file.txt", contents: "contents")
+        try workspace.makeDirectory(at: "dir/sub")
+        try workspace.makeSymlink(at: "dir/link", pointingTo: "file.txt")
+        try workspace.makeLargeFile(at: "dir/large.bin", byteCount: 1)
+        try workspace.makeFixture(at: "dir/tree", ["leaf.txt": .file(contents: "leaf")])
+        try workspace.makeFile(at: "dir/new/nested.txt", contents: "nested")
+
+        let after = try Support.ItemMetadata.Times.capture(at: directory)
+        Support.expectTimestampEquals(after.access, before.access)
+        Support.expectTimestampEquals(after.modification, before.modification)
+        Support.expectTimestampEquals(after.creation, before.creation)
+
+    }
+
+    @Test
+    func `makeFixture makes symbolic links after the other entries`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let root = try workspace.makeFixture(
+            at: "root",
+            [
+                "a-link": .symlink(target: "b-directory"),
+                "b-directory": [:],
+            ]
+        )
+
+        let link = root.appending("a-link")
+        for (tick, item) in [root, root.appending("b-directory"), link].enumerated() {
+            Support.expectTimestampEquals(
+                try Support.ItemMetadata.Times.capture(at: item).modification,
+                Support.Workspace.itemTimes(tick: Int64(tick)).modification
+            )
+        }
+        #if canImport(WinSDK)
+        // Made after its target, the link is a directory link.
+        let attributes = link.withPlatformString { GetFileAttributesW($0) }
+        #expect(attributes != INVALID_FILE_ATTRIBUTES && attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0)
+        #endif
 
     }
 

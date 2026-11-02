@@ -6,13 +6,20 @@ import Testing
 /// Fixture-side file-time manipulation, independent of the library under test.
 extension FileSystemTestSupport {
 
-    /// Moves the access time of the item at `path` into the past without
-    /// touching its modification time.
+    /// Moves the access time of the item at `path` to `seconds` before the
+    /// earlier of its access and modification time, without touching its
+    /// modification time.
+    ///
+    /// Ending below the modification time lets the next read push the access
+    /// time on APFS, which only updates an access time older than the
+    /// modification time. Workspace items have a modification time far in the
+    /// past (see `Workspace.nextItemTimes()`), so moving their present access
+    /// time back by a day would not get there.
     ///
     /// Foundation's `setAttributes` cannot express this: writing any date
     /// attribute rewrites access and modification time together, which leaves
-    /// the access time at or behind the modification time and stops
-    /// relatime-style volumes from updating it on later reads.
+    /// the access time equal to the modification time, and APFS then does not
+    /// update it on later reads.
     static func ageAccessTime(
         at path: FilePath,
         by seconds: Int64 = 86_400,
@@ -23,7 +30,7 @@ extension FileSystemTestSupport {
             sourceLocation: sourceLocation
         )
         try writeAccessTime(
-            times.access.adding(seconds: -seconds),
+            min(times.access, times.modification).adding(seconds: -seconds),
             at: path,
             sourceLocation: sourceLocation
         )
@@ -83,12 +90,7 @@ extension FileSystemTestSupport {
             sourceLocation: sourceLocation
         )
         try writeTimes(
-            access: nil,
-            modification: target,
-            at: path,
-            sourceLocation: sourceLocation
-        )
-        try writeTimes(
+            creation: target,
             access: nil,
             modification: times.modification,
             at: path,
@@ -96,6 +98,40 @@ extension FileSystemTestSupport {
         )
     }
     #endif
+
+
+    /// Writes the given times of the item at `path` without following a symbolic link, and
+    /// leaves each `nil` time as it is.
+    ///
+    /// On Darwin and FreeBSD a creation time is written the way `ageCreationTime` writes it, so it
+    /// must be earlier than the item's current birth time and come with a modification time no
+    /// earlier than itself. Other platforms cannot write a creation time and ignore it.
+    static func writeTimes(
+        creation: ItemMetadata.Timestamp?,
+        access: ItemMetadata.Timestamp?,
+        modification: ItemMetadata.Timestamp?,
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(Darwin) || os(FreeBSD)
+        if let creation {
+            precondition(modification.map { $0 >= creation } == true)
+            try writeTimes(
+                access: nil,
+                modification: creation,
+                at: path,
+                sourceLocation: sourceLocation
+            )
+        }
+        #endif
+        guard access != nil || modification != nil else { return }
+        try writeTimes(
+            access: access,
+            modification: modification,
+            at: path,
+            sourceLocation: sourceLocation
+        )
+    }
 
 
     fileprivate static func writeAccessTime(
@@ -214,12 +250,14 @@ extension FileSystemTestSupport {
     }
 
 
-    private static func writeTimes(
+    /// Writes the given times of the item at `path` without following a symbolic link, and
+    /// leaves each `nil` time as it is.
+    static func writeTimes(
         creation: ItemMetadata.Timestamp?,
         access: ItemMetadata.Timestamp?,
         modification: ItemMetadata.Timestamp?,
         at path: FilePath,
-        sourceLocation: SourceLocation
+        sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
         let handle = path.withPlatformString { pathPointer in
             CreateFileW(
