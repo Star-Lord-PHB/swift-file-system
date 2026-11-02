@@ -64,10 +64,16 @@ extension FileSystemTestSupport {
     }
 
 
-    /// Installs a present-but-NULL DACL with the protected bit — the
-    /// "everyone has full access" shape.
-    static func applyWindowsNullProtectedDacl(
+    /// Installs a present-but-NULL DACL — the "everyone has full access" shape — with
+    /// or without the protected bit.
+    ///
+    /// NOTE (measured on the Windows test machine): the propagating `SetSecurityInfo`
+    /// protects every NULL DACL it writes, even with
+    /// `UNPROTECTED_DACL_SECURITY_INFORMATION`, so the unprotected shape is written
+    /// through the non-propagating `SetKernelObjectSecurity`.
+    static func applyWindowsNullDacl(
         at path: FilePath,
+        protected: Bool,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
         let handle = path.withPlatformString { pathPointer in
@@ -83,6 +89,23 @@ extension FileSystemTestSupport {
         }
         try #require(handle != INVALID_HANDLE_VALUE, sourceLocation: sourceLocation)
         defer { CloseHandle(handle) }
+
+        guard protected else {
+            var descriptor = SECURITY_DESCRIPTOR()
+            try #require(
+                InitializeSecurityDescriptor(&descriptor, DWORD(SECURITY_DESCRIPTOR_REVISION)),
+                sourceLocation: sourceLocation
+            )
+            try #require(
+                SetSecurityDescriptorDacl(&descriptor, true, nil, false),
+                sourceLocation: sourceLocation
+            )
+            try #require(
+                SetKernelObjectSecurity(handle, DWORD(DACL_SECURITY_INFORMATION), &descriptor),
+                sourceLocation: sourceLocation
+            )
+            return
+        }
 
         let securityInformation = DWORD(DACL_SECURITY_INFORMATION)
             | DWORD(PROTECTED_DACL_SECURITY_INFORMATION)

@@ -400,7 +400,7 @@ extension FileSystemAPITests.CopyTests.DaclCopyTests {
 
         let (srcParent, dstParent) = try makeParents()
         let src = try workspace.makeFile(at: srcParent.appending("file.txt"), contents: "contents")
-        try Support.applyWindowsNullProtectedDacl(at: src)
+        try Support.applyWindowsNullDacl(at: src, protected: true)
         let dst = dstParent.appending("dst.txt")
 
         try fileSystem.copyItem(at: src, to: dst)
@@ -411,6 +411,31 @@ extension FileSystemAPITests.CopyTests.DaclCopyTests {
         #expect(dstPermissions.isProtected)
         #expect(dstPermissions.dacl.state == .null)
         #expect(dstPermissions.dacl.aces.isEmpty)
+
+    }
+
+
+    @Test
+    func `Unprotected null DACL is not copied`() throws {
+
+        let (srcParent, dstParent) = try makeParents()
+        let src = try workspace.makeFile(at: srcParent.appending("file.txt"), contents: "contents")
+        try Support.applyWindowsNullDacl(at: src, protected: false)
+        let srcPermissions = try captureSecurity(at: src).permissions
+        try #require(srcPermissions.dacl.state == .null)
+        try #require(!srcPermissions.isProtected)
+        let dst = dstParent.appending("dst.txt")
+        // A NULL DACL has no entry to carry over, so the copy semantics leave the copy
+        // with what natural creation in the destination parent inherits; the probe is
+        // the oracle for that.
+        let probe = try workspace.makeFile(at: dstParent.appending("probe.txt"), contents: "probe")
+        let expectedDacl = try captureSecurity(at: probe).permissions.dacl
+
+        try fileSystem.copyItem(at: src, to: dst)
+
+        let dstPermissions = try captureSecurity(at: dst).permissions
+        Support.expectWindowsAcl(dstPermissions.dacl, matches: expectedDacl)
+        #expect(!dstPermissions.isProtected)
 
     }
 
