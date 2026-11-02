@@ -58,23 +58,57 @@ extension InternalFS {
         
     }
     #endif
-    
+
+
+    #if canImport(WinSDK)
+    /// A faster path for getting information of files without opening a handle: queries the item
+    /// with `GetFileInformationByName`, which does not follow a reparse point at the item itself.
+    ///
+    /// Returns `false` when the caller should fall back to the handle-based method: the function is
+    /// unavailable, or it failed with an error other than one from resolving the name. File systems
+    /// and redirectors without the query by name fail it even for an item a handle can query, e.g.
+    /// FAT and exFAT with `ERROR_INVALID_PARAMETER` and SMB with `ERROR_NOT_SUPPORTED`.
+    private static func queryInformationByName<Info>(
+        forItemAt path: FilePath,
+        infoClass: FILE_INFO_BY_NAME_CLASS,
+        into info: inout Info
+    ) throws(LowLevelError) -> Bool {
+
+        guard let GetFileInformationByNameFuncPtr = getGetFileInformationByNameFuncPtr() else { return false }
+
+        do {
+            try execThrowingCFunction {
+                withUnsafeMutableBytes(of: &info) { infoBuffer in
+                    path.withPlatformString { pathPtr in
+                        GetFileInformationByNameFuncPtr(pathPtr, infoClass, infoBuffer.baseAddress, DWORD(infoBuffer.count)).boolValue
+                    }
+                }
+            }
+            return true
+        } catch let e where e.systemCode != nil && [
+            ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_NAME, ERROR_FILENAME_EXCED_RANGE,
+            ERROR_BAD_NETPATH, ERROR_BAD_NET_NAME,
+        ].contains(.init(bitPattern: e.systemCode!.rawValue)) {
+            // The name cannot be resolved: the handle-based method resolves the same name and fails
+            // the same way, whether or not it follows a link at the item
+            throw e
+        } catch {
+            // Errors about the item itself, e.g. ERROR_ACCESS_DENIED, may not hold for the item that a
+            // following open reaches
+            return false
+        }
+
+    }
+    #endif
+
 
     package static func getInfo(forItemAt path: FilePath, followSymlink: Bool) throws(LowLevelError) -> FileInfo {
 
         #if canImport(WinSDK)
 
-        if let GetFileInformationByNameFuncPtr = getGetFileInformationByNameFuncPtr() {
+        var infoByName = FILE_STAT_BASIC_INFORMATION()
 
-            // A faster path for getting information of files without opening a handle
-
-            var infoByName = FILE_STAT_BASIC_INFORMATION()
-
-            try execThrowingCFunction {
-                path.withPlatformString { pathPtr in 
-                    GetFileInformationByNameFuncPtr(pathPtr, FileStatBasicByNameInfo, &infoByName, DWORD(MemoryLayout<FILE_STAT_BASIC_INFORMATION>.size)).boolValue
-                }
-            }
+        if try queryInformationByName(forItemAt: path, infoClass: FileStatBasicByNameInfo, into: &infoByName) {
 
             if !followSymlink || !FileKind.isNameSurrogateReparseTag(infoByName.ReparseTag) {
 
@@ -141,30 +175,13 @@ extension InternalFS {
         
         #if canImport(WinSDK)
 
-        if let GetFileInformationByNameFuncPtr = getGetFileInformationByNameFuncPtr() {
+        var infoByName = FILE_STAT_BASIC_INFORMATION()
 
-            // A faster path for getting information of files without opening a handle
-
-            var infoByName = FILE_STAT_BASIC_INFORMATION()
-
-            do {
-                try execThrowingCFunction {
-                    path.withPlatformString { pathPtr in 
-                        GetFileInformationByNameFuncPtr(pathPtr, FileStatBasicByNameInfo, &infoByName, DWORD(MemoryLayout<FILE_STAT_BASIC_INFORMATION>.size)).boolValue
-                    }
-                }
-                return FileKind(
-                    windowsFileAttributes: infoByName.FileAttributes,
-                    reparseTag: infoByName.ReparseTag
-                )
-            } catch let e where e.kind == .notFound || e.kind == .nameTooLong || e.systemCode == .invalidFileName {
-                // These errors are won't be resolved even after falling back to handle-based method
-                // MARK: TODO: Need to check whether there are other error codes like these
-                throw e
-            } catch {
-                // Fallback to handle-based method
-            }
-
+        if try queryInformationByName(forItemAt: path, infoClass: FileStatBasicByNameInfo, into: &infoByName) {
+            return FileKind(
+                windowsFileAttributes: infoByName.FileAttributes,
+                reparseTag: infoByName.ReparseTag
+            )
         }
 
         let handle = try UnsafeSystemHandle.open(
@@ -275,21 +292,14 @@ extension InternalFS {
 
         #if canImport(WinSDK)
 
-        if followSymlink == false, let getInformationByNamePtr = getGetFileInformationByNameFuncPtr() {
+        var infoByName = FILE_STAT_BASIC_INFORMATION()
 
-            var fileInfo = FILE_STAT_INFORMATION()
-
-            try execThrowingCFunction {
-                path.withPlatformString { pathPtr in 
-                    getInformationByNamePtr(pathPtr, FileStatByNameInfo, &fileInfo, DWORD(MemoryLayout<FILE_STAT_INFORMATION>.size)).boolValue
-                }
-            }
-
+        if followSymlink == false, try queryInformationByName(forItemAt: path, infoClass: FileStatBasicByNameInfo, into: &infoByName) {
             return .init(
-                lastAccess: .init(largeInteger: fileInfo.LastAccessTime), 
-                lastModification: .init(largeInteger: fileInfo.LastWriteTime), 
-                lastChange: .init(largeInteger: fileInfo.ChangeTime),
-                creation: .init(largeInteger: fileInfo.CreationTime)
+                lastAccess: .init(largeInteger: infoByName.LastAccessTime),
+                lastModification: .init(largeInteger: infoByName.LastWriteTime),
+                lastChange: .init(largeInteger: infoByName.ChangeTime),
+                creation: .init(largeInteger: infoByName.CreationTime)
             )
 
         }

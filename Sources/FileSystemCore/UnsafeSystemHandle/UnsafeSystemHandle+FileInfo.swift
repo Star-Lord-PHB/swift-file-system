@@ -23,12 +23,7 @@ extension UnsafeSystemHandle {
 
         let type = try type(prefetchedAttributes: fileBasicInfo.FileAttributes)
 
-        var fileIdInfo = FILE_ID_INFO()
-        try execThrowingCFunction {
-            GetFileInformationByHandleEx(
-                unsafeRawHandle, FileIdInfo, &fileIdInfo, DWORD(MemoryLayout<FILE_ID_INFO>.size)
-            )
-        }
+        let fileIdentifier = try identifier()
 
         return .init(
             size: .init(fileStandardInfo.EndOfFile.QuadPart), 
@@ -39,7 +34,7 @@ extension UnsafeSystemHandle {
                 lastChange: .init(largeInteger: fileBasicInfo.ChangeTime), 
                 creation: .init(largeInteger: fileBasicInfo.CreationTime)
             ),
-            fileIdentifier: .init(fileId: fileIdInfo.FileId.uint128, deviceId: fileIdInfo.VolumeSerialNumber), 
+            fileIdentifier: fileIdentifier,
             attributes: .init(rawValue: fileBasicInfo.FileAttributes), 
             supportedAttributes: .all
         )
