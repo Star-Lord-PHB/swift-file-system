@@ -321,23 +321,15 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// Updates the Windows security descriptor of the item at the specified path.
     /// - Parameters:
     ///   - path: The path to the item for which to update the security descriptor.
-    ///   - dacl: How to update the DACL. 
-    ///           Can be replacing with a new DACL, removing it or leaving it unchanged.
-    ///   - sacl: How to update the SACL.
-    ///           Can be replacing with a new SACL, removing it or leaving it unchanged.
-    ///   - owner: The new owner to set, or `nil` to leave unchanged.
-    ///   - group: The new group to set, or `nil` to leave unchanged.
+    ///   - request: Which members of the security descriptor to update and how.
     ///   - followSymlink: Whether to follow symbolic links. If `false`, the security descriptor of the
     ///                    symbolic link itself will be updated instead of the target.
     /// 
-    /// - Seealso: ``FileOperationOptions/WindowsAclUpdateRequest``
+    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoUpdateRequest``
     @concurrent
     func setSecurityInfo(
         forItemAt path: FilePath,
-        dacl: FileOperationOptions.WindowsAclUpdateRequest,
-        sacl: FileOperationOptions.WindowsAclUpdateRequest,
-        owner: PlatformIdentity?,
-        group: PlatformIdentity?,
+        with request: FileOperationOptions.WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool
     ) async throws(PlatformError)
     #else

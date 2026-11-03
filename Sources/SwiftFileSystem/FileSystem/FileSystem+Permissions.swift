@@ -19,51 +19,33 @@ extension FileSystem {
     
     public func securityInfo(
         ofItemAt path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl,
+        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
     ) throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
         return try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
-            try InternalFS.getSecurityInfo(forItemAt: path, members: members, followSymlink: followSymlink)
+            try InternalFS.getSecurityInfo(forItemAt: path, flags: members.securityInfoFlags, followSymlink: followSymlink)
         }
     }
     
     
     public func setSecurityInfo(
         forItemAt path: FilePath,
-        dacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange,
-        sacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange,
-        owner: PlatformIdentity? = nil,
-        group: PlatformIdentity? = nil,
+        with request: FileOperationOptions.WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool = true
     ) throws(PlatformError) {
-        
-        var members = [] as FileOperationOptions.WindowsSecurityInfoMembers
-        
-        switch dacl {
-            case .noChange: break
-            default:        members.insert(.dacl)
-        }
-        switch sacl {
-            case .noChange: break
-            default:        members.insert(.sacl)
-        }
-        if owner != nil { members.insert(.owner) }
-        if group != nil { members.insert(.group) }
-        
-        guard !members.isEmpty else { return }
-
         try catchLowLevelError(operation: .setMeta(path)) { () throws(LowLevelError) in
-            try InternalFS.setSecurityInfo(
-                forItemAt: path,
-                setting: members,
-                dacl: dacl.aclView,
-                sacl: sacl.aclView,
-                owner: owner?.rawId,
-                group: group?.rawId,
-                followSymlink: followSymlink
-            )
+            try request.withSetSecurityInfoArguments { (flags, dacl, sacl, owner, group) throws(LowLevelError) in
+                try InternalFS.setSecurityInfo(
+                    forItemAt: path,
+                    flags: flags,
+                    dacl: dacl,
+                    sacl: sacl,
+                    owner: owner,
+                    group: group,
+                    followSymlink: followSymlink
+                )
+            }
         }
-        
     }
     
     #else

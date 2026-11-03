@@ -155,7 +155,7 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
         let descriptor = try await asyncFileSystem.securityInfo(ofItemAt: path, querying: members)
 
         // The system answers an owner-only query without group or DACL, so a dropped
-        // `querying` forward (falling back to allExceptSacl) fails expectWindowsSecurity here.
+        // `querying` forward (falling back to allExceptAuditEntries) fails expectWindowsSecurity here.
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
         let expected = try Support.captureWindowsSecuritySnapshot(at: path, querying: members)
         Support.expectWindowsSecurity(actual, matches: expected, comparing: members)
@@ -178,7 +178,7 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
 
         try await asyncFileSystem.setSecurityInfo(
             forItemAt: path,
-            dacl: .replace(Self.makeSampleTargetDacl())
+            with: .init(dacl: .replace(Self.makeSampleTargetDacl()))
         )
 
         let securityAfterSet = try Support.ItemMetadata.captureSecurity(at: path)
@@ -242,7 +242,7 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
         let asyncFileSystem = self.asyncFileSystem
 
         await Support.expectPreCancelled {
-            try await asyncFileSystem.setSecurityInfo(forItemAt: path)
+            try await asyncFileSystem.setSecurityInfo(forItemAt: path, with: .init(dacl: .null))
         }
 
     }

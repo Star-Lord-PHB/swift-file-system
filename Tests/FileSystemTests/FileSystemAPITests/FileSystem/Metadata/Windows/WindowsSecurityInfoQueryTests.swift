@@ -68,7 +68,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
     private func captureSecuritySnapshot(
         at path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl,
+        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Support.WindowsSecuritySnapshot {
         try Support.captureWindowsSecuritySnapshot(

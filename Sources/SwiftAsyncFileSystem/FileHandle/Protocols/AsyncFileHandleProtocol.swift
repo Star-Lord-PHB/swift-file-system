@@ -218,10 +218,10 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     #if canImport(WinSDK)
     /// Gets the Windows security descriptor of the item referred by this handle.
     /// - Parameter members: The members of the security descriptor to retrieve. 
-    ///                      Defaults to all members except the SACL.
+    ///                      Defaults to all members except the audit entries.
     @concurrent
     public func securityInfo(
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl
+        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries
     ) async throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.securityInfo(querying: members)
@@ -231,24 +231,13 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
 
 
     /// Updates the Windows security descriptor of the item referred by this handle.
-    /// - Parameters:
-    ///   - dacl: How to update the DACL. 
-    ///           Can be replacing with a new DACL, removing it or leaving it unchanged.
-    ///   - sacl: How to update the SACL.
-    ///          Can be replacing with a new SACL, removing it or leaving it unchanged.
-    ///   - owner: The new owner to set, or `nil` to leave unchanged.
-    ///   - group: The new group to set, or `nil` to leave unchanged.
+    /// - Parameter request: Which members of the security descriptor to update and how.
     /// 
-    /// - Seealso: ``FileOperationOptions/WindowsAclUpdateRequest``
+    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoUpdateRequest``
     @concurrent
-    public func setSecurityInfo(
-        dacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange,
-        sacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange,
-        owner: PlatformIdentity? = nil,
-        group: PlatformIdentity? = nil
-    ) async throws(PlatformError) {
+    public func setSecurityInfo(_ request: FileOperationOptions.WindowsSecurityInfoUpdateRequest) async throws(PlatformError) {
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
-            try adapter.setSecurityInfo(dacl: dacl, sacl: sacl, owner: owner, group: group)
+            try adapter.setSecurityInfo(request)
         }
         .getThrowingPlatformError(operation: .setMeta(path))
     }

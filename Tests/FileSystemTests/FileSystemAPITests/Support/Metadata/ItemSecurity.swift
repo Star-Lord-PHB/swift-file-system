@@ -148,7 +148,7 @@ extension FileSystemTestSupport.ItemMetadata {
     ) throws -> Security {
         let snapshot = try FileSystemTestSupport.captureWindowsSecuritySnapshot(
             at: path,
-            querying: .allExceptSacl,
+            querying: [.owner, .group, .dacl],
             followSymlink: followSymlink,
             sourceLocation: sourceLocation
         )

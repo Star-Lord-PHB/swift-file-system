@@ -311,7 +311,9 @@ public struct WindowsRawAceView: ~Escapable {
 
 // A read-only view into an ACL that the lifetime system keeps immutably borrowed for as long as
 // the view lives, so concurrent reads are safe; @unchecked only because the stored pointer
-// wrapper is not Sendable.
+// wrapper is not Sendable. The exception is the view `WindowsMandatoryLabel.withRawAceView` hands
+// to its closure: it points at a temporary buffer that nothing writes while the closure runs, and
+// only the closure scope keeps it from outliving that buffer, since the closure cannot return it.
 extension WindowsRawAceView: @unchecked Sendable {}
 
 #endif

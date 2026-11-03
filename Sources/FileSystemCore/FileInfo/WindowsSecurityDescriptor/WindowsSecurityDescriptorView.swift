@@ -69,6 +69,12 @@ extension WindowsSecurityDescriptorView {
         }
     }
 
+    /// The mandatory label in the SACL, if present.
+    public var mandatoryLabel: WindowsMandatoryLabel? {
+        guard let sacl = self.sacl else { return nil }
+        return .init(firstIn: sacl)
+    }
+
 
     /// The owner SID
     public var owner: WindowsSid.View? {

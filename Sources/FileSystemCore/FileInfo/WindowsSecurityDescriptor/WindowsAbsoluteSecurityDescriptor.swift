@@ -284,6 +284,12 @@ extension WindowsAbsoluteSecurityDescriptor {
         }
     }
 
+    /// The mandatory label in the SACL, if present.
+    public var mandatoryLabel: WindowsMandatoryLabel? {
+        guard let sacl = _sacl.value else { return nil }
+        return .init(firstIn: sacl)
+    }
+
     /// The owner SID, if present.
     public var owner: WindowsSid? {
         get { _owner }

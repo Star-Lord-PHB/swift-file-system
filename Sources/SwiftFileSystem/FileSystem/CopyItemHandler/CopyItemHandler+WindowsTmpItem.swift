@@ -91,7 +91,7 @@ extension CopyItemHandler {
 
                 parentDirCurrentSD = try? InternalFS.getFileSecurity(
                     forItemAt: InternalFS.realpath(of: parentPath), 
-                    members: .dacl, 
+                    flags: .dacl, 
                     followSymlink: false
                 )
                 if let parentDirPermissionsView = parentDirCurrentSD?.view {
@@ -170,7 +170,7 @@ extension CopyItemHandler {
                     if parentDirCurrentSD == nil {
                         parentDirCurrentSD = try InternalFS.getFileSecurity(
                             forItemAt: InternalFS.realpath(of: parentPath), 
-                            members: .dacl, 
+                            flags: .dacl, 
                             followSymlink: false
                         )
                     }

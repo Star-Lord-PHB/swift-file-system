@@ -176,73 +176,34 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     #if canImport(WinSDK)
     /// Gets the Windows security descriptor of the item referred by this handle.
     /// - Parameter members: The members of the security descriptor to retrieve. 
-    ///                      Defaults to all members except the SACL.
+    ///                      Defaults to all members except the audit entries.
     public func securityInfo(
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl
+        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries
     ) throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
-        var access = [.windows.readControl] as FileOperationOptions.MetadataHandleAccess
-        if members.contains(.sacl) {
-            access.insert(.windows.accessSystemSecurity)
-        }
+        let flags = members.securityInfoFlags
         return try withUnsafeSystemHandleForMetadata(
-            requiringAccess: access,
+            requiringAccess: .init(accessMask: flags.accessRequiredToQuery),
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
-            try handle.securityInfo(members)
+            try handle.securityInfo(flags)
         }
     }
 
 
     /// Updates the Windows security descriptor of the item referred by this handle.
-    /// - Parameters:
-    ///   - dacl: How to update the DACL. 
-    ///           Can be replacing with a new DACL, removing it or leaving it unchanged.
-    ///   - sacl: How to update the SACL.
-    ///          Can be replacing with a new SACL, removing it or leaving it unchanged.
-    ///   - owner: The new owner to set, or `nil` to leave unchanged.
-    ///   - group: The new group to set, or `nil` to leave unchanged.
+    /// - Parameter request: Which members of the security descriptor to update and how.
     /// 
-    /// - Seealso: ``FileOperationOptions/WindowsAclUpdateRequest``
-    public func setSecurityInfo(
-        dacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange, 
-        sacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange, 
-        owner: PlatformIdentity? = nil, 
-        group: PlatformIdentity? = nil
-    ) throws(PlatformError) {
-        
-        var members = [] as FileOperationOptions.WindowsSecurityInfoMembers
-        var access = [.windows.readControl] as FileOperationOptions.MetadataHandleAccess
-
-        switch dacl {
-            case .noChange: break
-            default:        
-                members.insert(.dacl)
-                access.insert(.windows.writeDAC)
+    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoUpdateRequest``
+    public func setSecurityInfo(_ request: FileOperationOptions.WindowsSecurityInfoUpdateRequest) throws(PlatformError) {
+        try request.withSetSecurityInfoArguments { (flags, dacl, sacl, owner, group) throws(PlatformError) in
+            guard !flags.isEmpty else { return }
+            try withUnsafeSystemHandleForMetadata(
+                requiringAccess: .init(accessMask: flags.accessRequiredBySetSecurityInfo),
+                operation: .setMeta(path)
+            ) { (handle) throws(LowLevelError) in
+                try handle.setSecurityInfo(flags, dacl: dacl, sacl: sacl, owner: owner, group: group)
+            }
         }
-        switch sacl {
-            case .noChange: break
-            default:
-                members.insert(.sacl)
-                access.insert(.windows.accessSystemSecurity)
-        }
-        if owner != nil { 
-            members.insert(.owner) 
-            access.insert(.windows.writeOwner)
-        }
-        if group != nil { 
-            members.insert(.group) 
-            access.insert(.windows.writeOwner)
-        }
-
-        guard !members.isEmpty else { return }
-
-        try withUnsafeSystemHandleForMetadata(
-            requiringAccess: access,
-            operation: .setMeta(path)
-        ) { (handle) throws(LowLevelError) in
-            try handle.setSecurityInfo(members, dacl: dacl.aclView, sacl: sacl.aclView, owner: owner?.rawId, group: group?.rawId)
-        }
-
     }
     #else
     /// Gets the POSIX permissions of the item referred by this handle.

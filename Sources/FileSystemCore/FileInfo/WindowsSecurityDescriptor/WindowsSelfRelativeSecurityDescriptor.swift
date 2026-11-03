@@ -95,6 +95,12 @@ extension WindowsSelfRelativeSecurityDescriptor {
         .init(unsafeExtractingFromPSD: psd, type: .sacl)
     }
 
+    /// The mandatory label in the SACL, if present.
+    public var mandatoryLabel: WindowsMandatoryLabel? {
+        guard case .acl(let sacl, _) = self.sacl else { return nil }
+        return .init(firstIn: sacl)
+    }
+
     /// The control flags of the security descriptor.
     public var control: WindowsSecurityDescriptorControl {
         return WindowsSecurityDescriptorControl.make(unsafeExtractingFromPSD: psd).control

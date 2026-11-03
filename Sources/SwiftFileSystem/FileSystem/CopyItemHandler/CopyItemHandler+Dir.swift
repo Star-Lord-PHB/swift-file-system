@@ -187,7 +187,7 @@ extension CopyItemHandler {
                 if let permissionCopyError {
                     try errorCollector.handleError(permissionCopyError, operation: .copyPermissions)
                 }
-                let creationSD = try? InternalFS.getFileSecurity(forItemAt: path, members: .dacl, followSymlink: false)
+                let creationSD = try? InternalFS.getFileSecurity(forItemAt: path, flags: .dacl, followSymlink: false)
                 return .success(.finalized(creationSD?.makeAbsolute()))
             case .success(_, let finalPermissions, let permissionCopyError):
                 if let permissionCopyError {
@@ -219,7 +219,7 @@ extension CopyItemHandler {
                 try errorCollector.handleError(.init(kind: .notADirectory), operation: .copyContents)
                 return .failure(.init(kind: .notADirectory))
         }
-        guard let existingSD = try? InternalFS.getFileSecurity(forItemAt: path, members: [.dacl, .owner, .group], followSymlink: false) else {
+        guard let existingSD = try? InternalFS.getFileSecurity(forItemAt: path, flags: [.dacl, .owner, .group], followSymlink: false) else {
             return .success(.finalized(nil))
         }
         var requiredAccessForDir = [.addFile, .addSubdirectory, .deleteChild, .readAttributes, .synchronize] as WindowsAccessMask
@@ -255,7 +255,7 @@ extension CopyItemHandler {
             default: 
                 return .skippedNonDir
         }
-        guard let existingSD = try? InternalFS.getFileSecurity(forItemAt: path, members: [.dacl, .owner, .group], followSymlink: false) else {
+        guard let existingSD = try? InternalFS.getFileSecurity(forItemAt: path, flags: [.dacl, .owner, .group], followSymlink: false) else {
             return .skipped(recoveryPermissions: .finalized(nil))
         }
         let requiredAccessForDir = [.addFile, .addSubdirectory, .deleteChild, .readAttributes, .synchronize] as WindowsAccessMask

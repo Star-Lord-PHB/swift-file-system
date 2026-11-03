@@ -146,7 +146,7 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
         let replacementDacl = makeWindowsTestDacl(secondaryPermission: fileGenericReadAccessMask)
         let expectedDacl = try Support.parseWindowsRawAcl(replacementDacl)
 
-        try handle.setSecurityInfo(dacl: .replace(replacementDacl))
+        try handle.setSecurityInfo(.init(dacl: .replace(replacementDacl)))
 
         try handle.close()
 
@@ -159,7 +159,7 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
 
     @Test
-    func `Removing DACL installs null DACL`() throws {
+    func `Null DACL request installs null DACL`() throws {
 
         let path = try workspace.makeFile(at: "file")
         let handle = try ReadFileHandle(forFileAt: path)
@@ -170,7 +170,7 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
         )
         let securityBeforeSet = try captureSecurity(at: path)
 
-        try handle.setSecurityInfo(dacl: .remove)
+        try handle.setSecurityInfo(.init(dacl: .null))
 
         try handle.close()
 
@@ -190,7 +190,7 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
         let securityBeforeSet = try captureSecurity(at: path)
         let handle = try ReadFileHandle(forFileAt: path)
 
-        try handle.setSecurityInfo()
+        try handle.setSecurityInfo(.init())
 
         try handle.close()
 

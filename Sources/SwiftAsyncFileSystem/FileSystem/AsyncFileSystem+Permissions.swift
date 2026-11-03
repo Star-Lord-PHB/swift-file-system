@@ -27,7 +27,7 @@ extension AsyncFileSystem {
     @concurrent
     public func securityInfo(
         ofItemAt path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl,
+        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
     ) async throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
         return try await executor.runCancellable { () throws(PlatformError) in
@@ -39,21 +39,11 @@ extension AsyncFileSystem {
     @concurrent
     public func setSecurityInfo(
         forItemAt path: FilePath,
-        dacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange,
-        sacl: FileOperationOptions.WindowsAclUpdateRequest = .noChange,
-        owner: PlatformIdentity? = nil,
-        group: PlatformIdentity? = nil,
+        with request: FileOperationOptions.WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool = true
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
-            try fileSystem.setSecurityInfo(
-                forItemAt: path,
-                dacl: dacl,
-                sacl: sacl,
-                owner: owner,
-                group: group,
-                followSymlink: followSymlink
-            )
+            try fileSystem.setSecurityInfo(forItemAt: path, with: request, followSymlink: followSymlink)
         }.getThrowingPlatformError(operation: .setMeta(path))
     }
 

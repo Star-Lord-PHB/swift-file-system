@@ -50,12 +50,12 @@ extension FileSystemTestSupport {
 
     static func captureWindowsSecuritySnapshot(
         at path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl,
+        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = false,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> WindowsSecuritySnapshot {
         var desiredAccess = DWORD(READ_CONTROL)
-        if members.contains(.sacl) {
+        if members.contains(.auditEntries) {
             desiredAccess |= DWORD(ACCESS_SYSTEM_SECURITY)
         }
 
@@ -179,7 +179,7 @@ extension FileSystemTestSupport {
     static func expectWindowsSecurity(
         _ actual: WindowsSecuritySnapshot,
         matches expected: WindowsSecuritySnapshot,
-        comparing members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptSacl,
+        comparing members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         #expect(actual.revision == expected.revision, sourceLocation: sourceLocation)

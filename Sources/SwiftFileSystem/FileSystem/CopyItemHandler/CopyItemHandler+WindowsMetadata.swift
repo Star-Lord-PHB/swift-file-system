@@ -173,12 +173,8 @@ extension CopyItemHandler {
         if tmpSD.control.contains(.daclAutoInherited) {
             tmpSD.control.insert(.daclAutoInheritReq)
         }
-        let securityInformation = tmpSD.control.contains(.daclProtected)
-            ? [.dacl, .init(rawValue: DWORD(PROTECTED_DACL_SECURITY_INFORMATION))]
-            : .dacl
-            as FileOperationOptions.WindowsSecurityInfoMembers
         try tmpSD.withSdView { view throws(LowLevelError) in
-            try handle.setKernelObjectSecurity(securityInformation, descriptor: view)
+            try handle.setKernelObjectSecurity(.dacl, descriptor: view)
         }
     }
 
@@ -191,12 +187,8 @@ extension CopyItemHandler {
         if tmpSD.control.contains(.daclAutoInherited) {
             tmpSD.control.insert(.daclAutoInheritReq)
         }
-        let securityInformation = tmpSD.control.contains(.daclProtected)
-            ? [.dacl, .init(rawValue: DWORD(PROTECTED_DACL_SECURITY_INFORMATION))]
-            : .dacl
-            as FileOperationOptions.WindowsSecurityInfoMembers
         try tmpSD.withSdView { view throws(LowLevelError) in
-            try InternalFS.setFileSecurity(forItemAt: path, setting: securityInformation, descriptor: view, followSymlink: false)
+            try InternalFS.setFileSecurity(forItemAt: path, flags: .dacl, descriptor: view, followSymlink: false)
         }
     }
 

@@ -279,6 +279,19 @@ public struct WindowsACEType: Sendable, RawRepresentable, Hashable {
         }
     }
 
+    /// Whether an ACE of this type in a SACL is an audit entry, i.e. one that `SACL_SECURITY_INFORMATION` covers
+    ///
+    /// These are all the types except those covered by their own `SECURITY_INFORMATION` bits.
+    package var isAuditEntry: Bool {
+        switch self {
+            case .systemMandatoryLabel, .systemResourceAttribute, .systemScopedPolicyId, 
+                 .systemProcessTrustLabel, .systemAccessFilter:
+                return false
+            default:
+                return true
+        }
+    }
+
     /// Access-allowed ACE (`ACCESS_ALLOWED_ACE_TYPE`)
     public static var accessAllowed: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_ACE_TYPE)) }
     /// Access-allowed callback ACE (`ACCESS_ALLOWED_CALLBACK_ACE_TYPE`)

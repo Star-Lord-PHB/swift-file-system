@@ -320,13 +320,13 @@ extension UnsafeSystemHandle {
 
     #if canImport(WinSDK)
 
-    package func securityInfo(_ members: FileOperationOptions.WindowsSecurityInfoMembers) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+    package func securityInfo(_ flags: FileOperationOptions.WindowsSecurityInfoFlags) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
 
         var psd = nil as PSECURITY_DESCRIPTOR?
 
         try execThrowingCFunction {
             GetSecurityInfo(
-                unsafeRawHandle, SE_FILE_OBJECT, members.rawValue,
+                unsafeRawHandle, SE_FILE_OBJECT, flags.rawValue,
                 nil, nil, nil, nil, &psd
             )
         } onError: { (code) throws(LowLevelError) in
@@ -345,18 +345,18 @@ extension UnsafeSystemHandle {
 
 
     package func setSecurityInfo(
-        _ members: FileOperationOptions.WindowsSecurityInfoMembers,
+        _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
         dacl: WindowsRawAcl.View?, 
         sacl: WindowsRawAcl.View?, 
         owner: WindowsSid?, 
         group: WindowsSid?
     ) throws(LowLevelError) {
 
-        guard !members.isEmpty else { return }
+        guard !flags.isEmpty else { return }
 
         try execThrowingCFunction { 
             SetSecurityInfo(
-                unsafeRawHandle, SE_FILE_OBJECT, members.rawValue, 
+                unsafeRawHandle, SE_FILE_OBJECT, flags.rawValue, 
                 owner?.psid.unsafeResourcePtr, group?.psid.unsafeResourcePtr, 
                 dacl?.pacl.unsafelyCastedMutableRawPtr, sacl?.pacl.unsafelyCastedMutableRawPtr
             )
@@ -370,12 +370,12 @@ extension UnsafeSystemHandle {
 
 
     package func kernelObjectSecurity(
-        _ members: FileOperationOptions.WindowsSecurityInfoMembers
+        _ flags: FileOperationOptions.WindowsSecurityInfoFlags
     ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
 
         var lengthNeeded = 0 as DWORD
 
-        guard !GetKernelObjectSecurity(unsafeRawHandle, members.rawValue, nil, 0, &lengthNeeded) else {
+        guard !GetKernelObjectSecurity(unsafeRawHandle, flags.rawValue, nil, 0, &lengthNeeded) else {
             preconditionFailure("GetKernelObjectSecurity should have failed in the first call")
         }
         guard GetLastError() == ERROR_INSUFFICIENT_BUFFER else { try LowLevelError.assertError() }
@@ -386,7 +386,7 @@ extension UnsafeSystemHandle {
         )
 
         try execThrowingCFunction {
-            GetKernelObjectSecurity(unsafeRawHandle, members.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
+            GetKernelObjectSecurity(unsafeRawHandle, flags.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
         }
 
         return WindowsSelfRelativeSecurityDescriptor(
@@ -397,11 +397,11 @@ extension UnsafeSystemHandle {
 
 
     package func setKernelObjectSecurity(
-        _ members: FileOperationOptions.WindowsSecurityInfoMembers,
+        _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
         descriptor: WindowsSecurityDescriptorView
     ) throws(LowLevelError) {
         try execThrowingCFunction {
-            SetKernelObjectSecurity(unsafeRawHandle, members.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
+            SetKernelObjectSecurity(unsafeRawHandle, flags.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
         }
     }
 
@@ -462,16 +462,16 @@ extension UnsafeSystemHandle {
         
         #if canImport(WinSDK)
         
-        var settingMembers = [] as FileOperationOptions.WindowsSecurityInfoMembers
+        var flags = [] as FileOperationOptions.WindowsSecurityInfoFlags
         if owner != nil {
-            settingMembers.insert(.owner)
+            flags.insert(.owner)
         }
         if group != nil {
-            settingMembers.insert(.group)
+            flags.insert(.group)
         }
-        guard !settingMembers.isEmpty else { return }
+        guard !flags.isEmpty else { return }
         
-        try setSecurityInfo(settingMembers, dacl: nil, sacl: nil, owner: owner?.rawId, group: group?.rawId)
+        try setSecurityInfo(flags, dacl: nil, sacl: nil, owner: owner?.rawId, group: group?.rawId)
         
         #else
         

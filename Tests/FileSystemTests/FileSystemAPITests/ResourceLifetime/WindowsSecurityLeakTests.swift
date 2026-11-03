@@ -39,7 +39,7 @@ extension ResourceLifetimeTests.WindowsSecurityLeakTests {
 
         try LeakChecker.expectNoLeak {
             _ = try fileSystem.securityInfo(ofItemAt: path)
-            _ = try fileSystem.securityInfo(ofItemAt: path, querying: .allExceptSacl)
+            _ = try fileSystem.securityInfo(ofItemAt: path, querying: .allExceptAuditEntries)
         }
 
     }
@@ -56,7 +56,7 @@ extension ResourceLifetimeTests.WindowsSecurityLeakTests {
                     .init(permission: .genericAll, inheritance: .noInheritance, trustee: .everyone)
                 ]
             )
-            try fileSystem.setSecurityInfo(forItemAt: path, dacl: .replace(dacl))
+            try fileSystem.setSecurityInfo(forItemAt: path, with: .init(dacl: .replace(dacl)))
         }
 
     }

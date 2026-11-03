@@ -71,7 +71,7 @@ extension AsyncFileHandleAPITests.MetadataTests.WindowsSecurityTests {
         let descriptor = try await handle.securityInfo(querying: members)
 
         // The system answers an owner-only query without group or DACL, so a dropped
-        // members forward (falling back to allExceptSacl) fails expectWindowsSecurity here.
+        // members forward (falling back to allExceptAuditEntries) fails expectWindowsSecurity here.
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
         let expected = try Support.captureWindowsSecuritySnapshot(at: path, querying: members)
         Support.expectWindowsSecurity(actual, matches: expected, comparing: members)
@@ -96,7 +96,7 @@ extension AsyncFileHandleAPITests.MetadataTests.WindowsSecurityTests {
         let securityBeforeSet = try Support.ItemMetadata.captureSecurity(at: path)
         let expectedDacl = try Support.parseWindowsRawAcl(Self.makeSampleDacl())
 
-        try await handle.setSecurityInfo(dacl: .replace(Self.makeSampleDacl()))
+        try await handle.setSecurityInfo(.init(dacl: .replace(Self.makeSampleDacl())))
 
         try await handle.close()
 
@@ -158,7 +158,7 @@ extension AsyncFileHandleAPITests.MetadataTests.WindowsSecurityTests {
         let handle = try await AsyncReadFileHandle(forFileAt: path)
 
         await Support.expectPreCancelled {
-            try await handle.setSecurityInfo(dacl: .remove)
+            try await handle.setSecurityInfo(.init(dacl: .null))
         }
 
     }

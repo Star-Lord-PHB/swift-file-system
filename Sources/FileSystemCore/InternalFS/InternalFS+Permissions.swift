@@ -15,7 +15,7 @@ extension InternalFS {
 
         let impersonationToken = try WindowsProcessToken.currentImpersonation(level: SecurityImpersonation)
 
-        let sd = try getSecurityInfo(forItemAt: path, members: .allExceptSacl, followSymlink: followSymlink)
+        let sd = try getSecurityInfo(forItemAt: path, flags: [.owner, .group, .dacl], followSymlink: followSymlink)
 
         var fileGenericMapping = GENERIC_MAPPING(
             GenericRead: FILE_GENERIC_READ, 
@@ -88,7 +88,7 @@ extension InternalFS {
 
     package static func setSecurityInfo(
         forItemAt path: FilePath, 
-        setting members: FileOperationOptions.WindowsSecurityInfoMembers,
+        flags: FileOperationOptions.WindowsSecurityInfoFlags,
         dacl: WindowsRawAcl.View?, 
         sacl: WindowsRawAcl.View?, 
         owner: WindowsSid?, 
@@ -96,25 +96,19 @@ extension InternalFS {
         followSymlink: Bool
     ) throws(LowLevelError) {
 
-        guard !members.isEmpty else { return }
+        guard !flags.isEmpty else { return }
         
         if followSymlink {
-            // Request exactly the rights `SetSecurityInfo` checks for the members being set (READ_CONTROL is
-            // still required next to WRITE_DAC).
-            var accessFlags = [.readControl] as WindowsAccessMask
-            if members.contains(.dacl) { accessFlags.insert(.writeDAC) }
-            if !members.isDisjoint(with: [.owner, .group]) { accessFlags.insert(.writeOwner) }
-            if members.contains(.sacl) { accessFlags.insert(.accessSystemSecurity) }
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
                     access: .none,
                     followSymlink: followSymlink,
                     platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: accessFlags
+                    windowsExtraAccess: flags.accessRequiredBySetSecurityInfo
                 )
             )
-            try handle.setSecurityInfo(members, dacl: dacl, sacl: sacl, owner: owner, group: group)
+            try handle.setSecurityInfo(flags, dacl: dacl, sacl: sacl, owner: owner, group: group)
             try handle.close()
             return
         }
@@ -122,7 +116,7 @@ extension InternalFS {
         try execThrowingCFunction { 
             path.withPlatformString { pathPtr in 
                 SetNamedSecurityInfoW(
-                    .init(mutating: pathPtr), SE_FILE_OBJECT, members.rawValue, 
+                    .init(mutating: pathPtr), SE_FILE_OBJECT, flags.rawValue, 
                     owner?.psid.unsafeResourcePtr, group?.psid.unsafeResourcePtr, 
                     dacl?.pacl.unsafelyCastedMutableRawPtr, sacl?.pacl.unsafelyCastedMutableRawPtr
                 )
@@ -138,26 +132,23 @@ extension InternalFS {
 
     package static func getSecurityInfo(
         forItemAt path: FilePath,
-        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        flags: FileOperationOptions.WindowsSecurityInfoFlags,
         followSymlink: Bool
     ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
 
         var psd = nil as PSECURITY_DESCRIPTOR?
         
         if followSymlink {
-            // Reading a security descriptor needs READ_CONTROL only (plus ACCESS_SYSTEM_SECURITY for the SACL)
-            var accessFlags = [.readControl] as WindowsAccessMask
-            if members.contains(.sacl) { accessFlags.insert(.accessSystemSecurity) }
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
                     access: .none,
                     followSymlink: followSymlink,
                     platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: accessFlags
+                    windowsExtraAccess: flags.accessRequiredToQuery
                 )
             )
-            let sd = try handle.securityInfo(members)
+            let sd = try handle.securityInfo(flags)
             try handle.close()
             return sd
         }
@@ -165,7 +156,7 @@ extension InternalFS {
         try execThrowingCFunction {
             path.withPlatformString { pathPtr in 
                 GetNamedSecurityInfoW(
-                    pathPtr, SE_FILE_OBJECT, members.rawValue,
+                    pathPtr, SE_FILE_OBJECT, flags.rawValue,
                     nil, nil, nil, nil, &psd
                 )
             }
@@ -186,24 +177,21 @@ extension InternalFS {
 
     package static func getFileSecurity(
         forItemAt path: FilePath,
-        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        flags: FileOperationOptions.WindowsSecurityInfoFlags,
         followSymlink: Bool
     ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
         
         if followSymlink {
-            // Reading a security descriptor needs READ_CONTROL only (plus ACCESS_SYSTEM_SECURITY for the SACL)
-            var accessFlags = [.readControl] as WindowsAccessMask
-            if members.contains(.sacl) { accessFlags.insert(.accessSystemSecurity) }
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
                     access: .none,
                     followSymlink: followSymlink,
                     platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: accessFlags
+                    windowsExtraAccess: flags.accessRequiredToQuery
                 )
             )
-            let sd = try handle.kernelObjectSecurity(members)
+            let sd = try handle.kernelObjectSecurity(flags)
             try handle.close()
             return sd
         }
@@ -211,7 +199,7 @@ extension InternalFS {
         var lengthNeeded = 0 as DWORD
 
         path.withPlatformString { pathPtr in 
-            guard !GetFileSecurityW(pathPtr, members.rawValue, nil, 0, &lengthNeeded) else {
+            guard !GetFileSecurityW(pathPtr, flags.rawValue, nil, 0, &lengthNeeded) else {
                 preconditionFailure("GetFileSecurityW should fail on the first call")
             }
         }
@@ -226,7 +214,7 @@ extension InternalFS {
 
         try execThrowingCFunction {
             path.withPlatformString { pathPtr in 
-                GetFileSecurityW(pathPtr, members.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
+                GetFileSecurityW(pathPtr, flags.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
             }
         }
 
@@ -239,35 +227,29 @@ extension InternalFS {
 
     package static func setFileSecurity(
         forItemAt path: FilePath, 
-        setting members: FileOperationOptions.WindowsSecurityInfoMembers,
+        flags: FileOperationOptions.WindowsSecurityInfoFlags,
         descriptor: WindowsSecurityDescriptorView,
         followSymlink: Bool
     ) throws(LowLevelError) {
 
         if followSymlink {
-            // Request exactly the rights `SetFileSecurity` checks for the members being set (READ_CONTROL is
-            // still required next to WRITE_DAC).
-            var accessFlags = [.readControl] as WindowsAccessMask
-            if members.contains(.dacl) { accessFlags.insert(.writeDAC) }
-            if !members.isDisjoint(with: [.owner, .group]) { accessFlags.insert(.writeOwner) }
-            if members.contains(.sacl) { accessFlags.insert(.accessSystemSecurity) }
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
                     access: .none,
                     followSymlink: followSymlink,
                     platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: accessFlags
+                    windowsExtraAccess: flags.accessRequiredBySetKernelObjectSecurity
                 )
             )
-            try handle.setKernelObjectSecurity(members, descriptor: descriptor)
+            try handle.setKernelObjectSecurity(flags, descriptor: descriptor)
             try handle.close()
             return
         }
 
         try execThrowingCFunction { 
             path.withPlatformString { pathPtr in 
-                SetFileSecurityW(pathPtr, members.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
+                SetFileSecurityW(pathPtr, flags.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
             }
         }
 
@@ -331,7 +313,7 @@ extension InternalFS {
         
         #if canImport(WinSDK)
         
-        let sd = try getSecurityInfo(forItemAt: path, members: [.owner, .group], followSymlink: followSymlink)
+        let sd = try getSecurityInfo(forItemAt: path, flags: [.owner, .group], followSymlink: followSymlink)
 
         guard let owner = sd.owner?.sid.detach() else {
             throw .init(kind: .unsupported)
@@ -368,16 +350,16 @@ extension InternalFS {
         
         #if canImport(WinSDK)
         
-        var settingMembers = [] as FileOperationOptions.WindowsSecurityInfoMembers
+        var flags = [] as FileOperationOptions.WindowsSecurityInfoFlags
         if owner != nil {
-            settingMembers.insert(.owner)
+            flags.insert(.owner)
         }
         if group != nil {
-            settingMembers.insert(.group)
+            flags.insert(.group)
         }
-        guard !settingMembers.isEmpty else { return }
+        guard !flags.isEmpty else { return }
         try setSecurityInfo(
-            forItemAt: path, setting: settingMembers,
+            forItemAt: path, flags: flags,
             dacl: nil, sacl: nil,
             owner: owner?.rawId, group: group?.rawId,
             followSymlink: followSymlink

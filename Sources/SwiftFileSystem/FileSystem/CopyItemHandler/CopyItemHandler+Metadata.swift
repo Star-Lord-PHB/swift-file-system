@@ -166,19 +166,19 @@ extension CopyItemHandler {
         }
         guard let info else { return nil }
 
-        var sdMembers = [] as FileOperationOptions.WindowsSecurityInfoMembers
+        var sdFlags = [] as FileOperationOptions.WindowsSecurityInfoFlags
         if options.metadataCopyOptions.contains(.permissions) {
-            sdMembers.insert(.dacl)
+            sdFlags.insert(.dacl)
         }
         // if options.metadataCopyOptions.contains(.ownership) {
-        //     sdMembers.insert([.owner, .group])
+        //     sdFlags.insert([.owner, .group])
         // }
-        let sd = if !sdMembers.isEmpty {
+        let sd = if !sdFlags.isEmpty {
             try errorCollector.execute(operation: .copyPermissions) {
                 if options.windowsPreserveExactDacl {
-                    try handle.kernelObjectSecurity(sdMembers)
+                    try handle.kernelObjectSecurity(sdFlags)
                 } else {
-                    try handle.securityInfo(sdMembers)
+                    try handle.securityInfo(sdFlags)
                 }
             }
         } else {
@@ -253,19 +253,19 @@ extension CopyItemHandler {
         }
         guard let info else { return nil }
 
-        var sdMembers = [] as FileOperationOptions.WindowsSecurityInfoMembers
+        var sdFlags = [] as FileOperationOptions.WindowsSecurityInfoFlags
         if options.metadataCopyOptions.contains(.permissions) {
-            sdMembers.insert(.dacl)
+            sdFlags.insert(.dacl)
         }
         // if options.metadataCopyOptions.contains(.ownership) {
-        //     sdMembers.insert([.owner, .group])
+        //     sdFlags.insert([.owner, .group])
         // }
-        let sd = if !sdMembers.isEmpty {
+        let sd = if !sdFlags.isEmpty {
             try errorCollector.execute(operation: .copyPermissions) {
                 if options.windowsPreserveExactDacl {
-                    try InternalFS.getFileSecurity(forItemAt: path, members: sdMembers, followSymlink: false)
+                    try InternalFS.getFileSecurity(forItemAt: path, flags: sdFlags, followSymlink: false)
                 } else {
-                    try InternalFS.getSecurityInfo(forItemAt: path, members: sdMembers, followSymlink: false)
+                    try InternalFS.getSecurityInfo(forItemAt: path, flags: sdFlags, followSymlink: false)
                 }
             }
         } else {

@@ -129,7 +129,7 @@ extension FileSystemTestSupport {
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> String {
         var desiredAccess = DWORD(READ_CONTROL)
-        if members.contains(.sacl) {
+        if members.contains(.auditEntries) {
             desiredAccess |= DWORD(ACCESS_SYSTEM_SECURITY)
         }
         let handle = path.withPlatformString { pathPointer in

@@ -46,7 +46,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         let replacementDacl = makeWindowsTestDacl(secondaryPermission: fileGenericReadAccessMask)
         let expectedDacl = try Support.parseWindowsRawAcl(replacementDacl)
 
-        try fileSystem.setSecurityInfo(forItemAt: path, dacl: .replace(replacementDacl))
+        try fileSystem.setSecurityInfo(forItemAt: path, with: .init(dacl: .replace(replacementDacl)))
 
         let securityAfterSet = try captureSecurity(at: path)
         #expect(securityAfterSet.owner == securityBeforeSet.owner)
@@ -71,7 +71,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         )
         let expectedDacl = try Support.parseWindowsRawAcl(replacementDacl)
 
-        try fileSystem.setSecurityInfo(forItemAt: path, dacl: .replace(replacementDacl))
+        try fileSystem.setSecurityInfo(forItemAt: path, with: .init(dacl: .replace(replacementDacl)))
 
         let securityAfterSet = try captureSecurity(at: path)
         #expect(securityAfterSet.owner == securityBeforeSet.owner)
@@ -85,13 +85,13 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
 
     @Test
-    func `Removing DACL installs null DACL`() throws {
+    func `Null DACL request installs null DACL`() throws {
 
         let path = try workspace.makeFile(at: "file")
         try prepareProtectedDacl(at: path)
         let securityBeforeSet = try captureSecurity(at: path)
 
-        try fileSystem.setSecurityInfo(forItemAt: path, dacl: .remove)
+        try fileSystem.setSecurityInfo(forItemAt: path, with: .init(dacl: .null))
 
         let securityAfterSet = try captureSecurity(at: path)
         #expect(securityAfterSet.owner == securityBeforeSet.owner)
@@ -108,7 +108,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         let path = try workspace.makeFile(at: "file")
         let securityBeforeSet = try captureSecurity(at: path)
 
-        try fileSystem.setSecurityInfo(forItemAt: path)
+        try fileSystem.setSecurityInfo(forItemAt: path, with: .init())
 
         let securityAfterSet = try captureSecurity(at: path)
         Support.expectWindowsSecurity(securityAfterSet, matches: securityBeforeSet)
@@ -128,7 +128,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
             excluding: securityBeforeSet.owner.rawId
         )
 
-        try fileSystem.setSecurityInfo(forItemAt: path, owner: replacementOwner)
+        try fileSystem.setSecurityInfo(forItemAt: path, with: .init(owner: replacementOwner))
 
         let securityAfterSet = try captureSecurity(at: path)
         #expect(securityAfterSet.owner == replacementOwner)
@@ -153,7 +153,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
             excluding: securityBeforeSet.group.rawId
         )
 
-        try fileSystem.setSecurityInfo(forItemAt: path, group: replacementGroup)
+        try fileSystem.setSecurityInfo(forItemAt: path, with: .init(group: replacementGroup))
 
         let securityAfterSet = try captureSecurity(at: path)
         #expect(securityAfterSet.owner == securityBeforeSet.owner)
@@ -177,7 +177,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         let replacementDacl = makeWindowsTestDacl(secondaryPermission: fileGenericExecuteAccessMask)
         let expectedDacl = try Support.parseWindowsRawAcl(replacementDacl)
 
-        try fileSystem.setSecurityInfo(forItemAt: link, dacl: .replace(replacementDacl))
+        try fileSystem.setSecurityInfo(forItemAt: link, with: .init(dacl: .replace(replacementDacl)))
 
         let targetSecurityAfterSet = try captureSecurity(at: target)
         let linkSecurityAfterSet = try captureSecurity(at: link)
@@ -203,7 +203,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
         try fileSystem.setSecurityInfo(
             forItemAt: link,
-            dacl: .replace(replacementDacl),
+            with: .init(dacl: .replace(replacementDacl)),
             followSymlink: false
         )
 
@@ -228,7 +228,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
         try fileSystem.setSecurityInfo(
             forItemAt: link,
-            dacl: .replace(replacementDacl),
+            with: .init(dacl: .replace(replacementDacl)),
             followSymlink: false
         )
 
@@ -249,7 +249,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
         let error = #expect(throws: PlatformError.self) {
             let replacementDacl = makeWindowsTestDacl(secondaryPermission: .genericExecute)
-            try fileSystem.setSecurityInfo(forItemAt: link, dacl: .replace(replacementDacl))
+            try fileSystem.setSecurityInfo(forItemAt: link, with: .init(dacl: .replace(replacementDacl)))
         }
 
         let linkSecurityAfterSet = try captureSecurity(at: link)
@@ -266,7 +266,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
         let error = #expect(throws: PlatformError.self) {
             let replacementDacl = makeWindowsTestDacl(secondaryPermission: .genericRead)
-            try fileSystem.setSecurityInfo(forItemAt: path, dacl: .replace(replacementDacl))
+            try fileSystem.setSecurityInfo(forItemAt: path, with: .init(dacl: .replace(replacementDacl)))
         }
 
         #expect(error?.kind == .notFound)
