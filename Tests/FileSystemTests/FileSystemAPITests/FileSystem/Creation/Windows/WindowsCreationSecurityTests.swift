@@ -145,6 +145,26 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
 
 
     @Test
+    func `Security read from an item and modified applies to a new file`() throws {
+
+        let sourcePath = workspace.path("source")
+        let targetPath = workspace.path("target")
+
+        try fileSystem.createFile(at: sourcePath, permissions: makeSampleTargetSecurityDescriptor())
+
+        var security = try fileSystem.securityInfo(ofItemAt: sourcePath, querying: .dacl, followSymlink: false)
+        security.dacl.addEntries([.init(permission: .delete, trustee: .administrators)])
+
+        try fileSystem.createFile(at: targetPath, permissions: security)
+
+        let targetSecurity = try Support.ItemMetadata.captureSecurity(at: targetPath)
+        #expect(targetSecurity.permissions.isProtected)
+        #expect(targetSecurity.permissions.dacl.aces.count == 2)
+
+    }
+
+
+    @Test
     func `Protected dir DACL contains explicit access`() throws {
 
         let path = workspace.path("directory")
