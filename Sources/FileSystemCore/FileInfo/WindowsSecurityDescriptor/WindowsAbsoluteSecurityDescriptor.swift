@@ -148,13 +148,19 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
     /// and group.
     public func copy() -> WindowsAbsoluteSecurityDescriptor {
         var newCopy = WindowsAbsoluteSecurityDescriptor()
-        newCopy._psd.pointee.Control = self._psd.pointee.Control
         newCopy.dacl = self.dacl.copy()
         newCopy.sacl = self.sacl.copy()
         newCopy.owner = self.owner
         newCopy.group = self.group
+        newCopy.copyControlBits(from: psd)
         newCopy.preconditionValid()
         return newCopy
+    }
+
+    // Must run after the members are set, since their setters clear the defaulted flags.
+    fileprivate mutating func copyControlBits(from source: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>) {
+        _psd.pointee.Sbz1 = source.pointee.Sbz1
+        _psd.pointee.Control = source.pointee.Control & (~WindowsSecurityDescriptorControl.ReadOnlyControlFlags.selfRelative.rawValue)
     }
 
     fileprivate func preconditionValid(file: StaticString = #file, line: UInt = #line) {
@@ -366,22 +372,23 @@ extension WindowsAbsoluteSecurityDescriptor {
             throw .init(rawSystemCode: errorCode)!
         }
 
-        psd = UnsafeMutablePointer<SECURITY_DESCRIPTOR>.allocate(capacity: Int(sdSize))
+        // MakeAbsoluteSD reports every size in bytes.
+        psd = UnsafeMutableRawPointer.allocate(byteCount: Int(sdSize), alignment: MemoryLayout<SECURITY_DESCRIPTOR>.alignment).assumingMemoryBound(to: SECURITY_DESCRIPTOR.self)
 
         if daclSize > 0 {
-            pdacl = UnsafeMutablePointer<ACL>.allocate(capacity: Int(daclSize))
+            pdacl = UnsafeMutableRawPointer.allocate(byteCount: Int(daclSize), alignment: MemoryLayout<ACL>.alignment).assumingMemoryBound(to: ACL.self)
         }
 
         if saclSize > 0 {
-            psacl = UnsafeMutablePointer<ACL>.allocate(capacity: Int(saclSize))
+            psacl = UnsafeMutableRawPointer.allocate(byteCount: Int(saclSize), alignment: MemoryLayout<ACL>.alignment).assumingMemoryBound(to: ACL.self)
         }
 
         if ownerSize > 0 {
-            owner = UnsafeMutablePointer<SID>.allocate(capacity: Int(ownerSize))
+            owner = UnsafeMutableRawPointer.allocate(byteCount: Int(ownerSize), alignment: MemoryLayout<SID>.alignment).assumingMemoryBound(to: SID.self)
         }
 
         if groupSize > 0 {
-            group = UnsafeMutablePointer<SID>.allocate(capacity: Int(groupSize))
+            group = UnsafeMutableRawPointer.allocate(byteCount: Int(groupSize), alignment: MemoryLayout<SID>.alignment).assumingMemoryBound(to: SID.self)
         }
 
         try execThrowingCFunction {
@@ -424,8 +431,6 @@ extension WindowsAbsoluteSecurityDescriptor {
 
         self.init()
 
-        self._psd.pointee.Control = view.control.rawValue & (~WindowsSecurityDescriptorControl.ReadOnlyControlFlags.selfRelative.rawValue)
-
         self.dacl = if view.control.contains(.daclPresent) {
             switch view.dacl?.detach() {
                 case .some(let dacl): .acl(dacl)
@@ -446,6 +451,8 @@ extension WindowsAbsoluteSecurityDescriptor {
 
         self.owner = view.owner?.detach()
         self.group = view.group?.detach()
+
+        self.copyControlBits(from: sdPtr)
 
         self.preconditionValid()
 

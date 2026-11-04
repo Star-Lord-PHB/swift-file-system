@@ -206,6 +206,88 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAbsoluteSecurityDesc
 
     }
 
+
+    private static let sampleResourceManagerControl = 0x5A as UCHAR
+
+
+    private static func makeDescriptorWithDefaultedMembers() -> WindowsAbsoluteSecurityDescriptor {
+
+        var descriptor = WindowsAbsoluteSecurityDescriptor(
+            control: [.daclProtected, .saclAutoInherited],
+            dacl: .acl(makeSampleDacl()),
+            sacl: .acl(makeSampleDacl()),
+            owner: .administrators,
+            group: .system
+        )
+
+        descriptor.withUnsafeMutableSdPtr { descriptorPointer in
+
+            var owner = nil as PSID?
+            var group = nil as PSID?
+            var dacl = nil as PACL?
+            var sacl = nil as PACL?
+            var present = false as WindowsBool
+            var defaulted = false as WindowsBool
+
+            #expect(GetSecurityDescriptorOwner(descriptorPointer, &owner, &defaulted))
+            #expect(GetSecurityDescriptorGroup(descriptorPointer, &group, &defaulted))
+            #expect(GetSecurityDescriptorDacl(descriptorPointer, &present, &dacl, &defaulted))
+            #expect(GetSecurityDescriptorSacl(descriptorPointer, &present, &sacl, &defaulted))
+
+            #expect(SetSecurityDescriptorOwner(descriptorPointer, owner, true))
+            #expect(SetSecurityDescriptorGroup(descriptorPointer, group, true))
+            #expect(SetSecurityDescriptorDacl(descriptorPointer, true, dacl, true))
+            #expect(SetSecurityDescriptorSacl(descriptorPointer, true, sacl, true))
+
+            var resourceManagerControl = sampleResourceManagerControl
+            #expect(SetSecurityDescriptorRMControl(descriptorPointer, &resourceManagerControl) == ERROR_SUCCESS)
+
+        }
+
+        return descriptor
+
+    }
+
+
+    private static func expectControlBitsMatchSample(
+        _ duplicate: borrowing WindowsAbsoluteSecurityDescriptor,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+
+        let sample = makeDescriptorWithDefaultedMembers()
+        let control = duplicate.control
+
+        #expect(control == sample.control, sourceLocation: sourceLocation)
+        #expect(control.contains(.ownerDefaulted), sourceLocation: sourceLocation)
+        #expect(control.contains(.groupDefaulted), sourceLocation: sourceLocation)
+        #expect(control.contains(.daclDefaulted), sourceLocation: sourceLocation)
+        #expect(control.contains(.saclDefaulted), sourceLocation: sourceLocation)
+        #expect(control.contains(.rmControlValid), sourceLocation: sourceLocation)
+
+        duplicate.withUnsafeSdPtr { descriptorPointer in
+            var resourceManagerControl = 0 as UCHAR
+            #expect(
+                GetSecurityDescriptorRMControl(descriptorPointer, &resourceManagerControl) == ERROR_SUCCESS,
+                sourceLocation: sourceLocation
+            )
+            #expect(resourceManagerControl == sampleResourceManagerControl, sourceLocation: sourceLocation)
+        }
+
+    }
+
+
+    @Test
+    func `copy keeps the control flags and the resource manager control bits`() {
+        Self.expectControlBitsMatchSample(Self.makeDescriptorWithDefaultedMembers().copy())
+    }
+
+
+    @Test
+    func `detachAsAbsolute keeps the control flags and the resource manager control bits`() {
+        let descriptor = Self.makeDescriptorWithDefaultedMembers()
+        Self.expectControlBitsMatchSample(descriptor.view.detachAsAbsolute())
+    }
+
 }
 
 #endif
