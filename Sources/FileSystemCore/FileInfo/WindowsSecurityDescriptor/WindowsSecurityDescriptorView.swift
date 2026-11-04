@@ -69,7 +69,11 @@ extension WindowsSecurityDescriptorView {
         }
     }
 
-    /// The mandatory label in the SACL, if present.
+    /// The first mandatory label in the SACL, which is the one Windows uses, or `nil` if there is none
+    /// or its SID is not a label SID
+    ///
+    /// A label with ``WindowsACEFlags/inheritOnly`` only applies to child items, so Windows treats the
+    /// item itself as unlabeled.
     public var mandatoryLabel: WindowsMandatoryLabel? {
         guard let sacl = self.sacl else { return nil }
         return .init(firstIn: sacl)

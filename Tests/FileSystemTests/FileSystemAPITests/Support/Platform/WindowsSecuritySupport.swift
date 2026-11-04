@@ -170,6 +170,223 @@ extension FileSystemTestSupport {
 
 
 
+/// Security descriptor fixtures. Entries are parsed from SDDL and installed through Win32; the DACL and
+/// SACL builders take the parsed ACL out through the library's absolute descriptor, and
+/// ``grantWindowsFullControlToCurrentUser(at:sourceLocation:)`` merges its entry through
+/// ``addWindowsDaclEntry(_:at:sourceLocation:)``, which reads the DACL with the library.
+extension FileSystemTestSupport {
+
+    /// Parses `sddl` into a security descriptor, for entries that have no `WindowsExplicitAccess`
+    /// form.
+    static func makeWindowsSecurityDescriptor(
+        fromSddl sddl: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsSelfRelativeSecurityDescriptor {
+        var descriptorPointer = nil as PSECURITY_DESCRIPTOR?
+        let converted = sddl.withCString(encodedAs: UTF16.self) { sddlPointer in
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddlPointer,
+                DWORD(SDDL_REVISION_1),
+                &descriptorPointer,
+                nil
+            )
+        }
+        try #require(converted, "Invalid SDDL \(sddl)", sourceLocation: sourceLocation)
+        return WindowsSelfRelativeSecurityDescriptor(
+            unsafeOwningSdPtr: try #require(descriptorPointer, sourceLocation: sourceLocation),
+            allocator: .localAlloc
+        )
+    }
+
+
+    /// The DACL of `sddl`.
+    static func makeWindowsDacl(
+        fromSddl sddl: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsRawAcl {
+        var descriptor = try makeWindowsSecurityDescriptor(
+            fromSddl: sddl,
+            sourceLocation: sourceLocation
+        ).makeAbsolute()
+        guard let acl = descriptor.dacl.take(leaving: .absent) else {
+            try #require(Bool(false), "The SDDL has no DACL", sourceLocation: sourceLocation)
+            fatalError("Unreachable")
+        }
+        return acl
+    }
+
+
+    /// The SACL of `sddl`.
+    static func makeWindowsSacl(
+        fromSddl sddl: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsRawAcl {
+        var descriptor = try makeWindowsSecurityDescriptor(
+            fromSddl: sddl,
+            sourceLocation: sourceLocation
+        ).makeAbsolute()
+        guard let acl = descriptor.sacl.take(leaving: .absent) else {
+            try #require(Bool(false), "The SDDL has no SACL", sourceLocation: sourceLocation)
+            fatalError("Unreachable")
+        }
+        return acl
+    }
+
+
+    /// Grants the current user full control of the directory at `path` and of every item later
+    /// created in it, through an inheritable entry merged into its DACL with the propagating API,
+    /// so tests that write the owner, group or mandatory label do not depend on the rights the
+    /// workspace inherits; the DACL also ends up auto-inherited.
+    static func grantWindowsFullControlToCurrentUser(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let user = try currentUserIdentity(sourceLocation: sourceLocation).rawId
+        try addWindowsDaclEntry(
+            .init(
+                permission: .init(rawValue: FILE_ALL_ACCESS),
+                inheritance: .allSubItems,
+                trustee: .init(sid: user, type: .user)
+            ),
+            at: path,
+            sourceLocation: sourceLocation
+        )
+    }
+
+
+    /// The SACL of `sddl`, parsed into a snapshot.
+    static func windowsSaclSnapshot(
+        fromSddl sddl: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsAclSnapshot {
+        let descriptor = try makeWindowsSecurityDescriptor(
+            fromSddl: sddl,
+            sourceLocation: sourceLocation
+        )
+        return try parseWindowsSecurityDescriptor(descriptor, sourceLocation: sourceLocation).sacl
+    }
+
+
+    /// Writes the entries of the kinds in `members` from the SACL of `sddl` through the propagating
+    /// `SetNamedSecurityInfoW`, which needs no privilege for the mandatory label and the resource
+    /// attributes. Returns the Win32 error.
+    static func writeNativeWindowsSacl(
+        fromSddl sddl: String,
+        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> DWORD {
+        let descriptor = try makeWindowsSecurityDescriptor(
+            fromSddl: sddl,
+            sourceLocation: sourceLocation
+        )
+        let (located, result) = descriptor.withUnsafeSdPtr { descriptorPointer in
+            var saclPresent = false as WindowsBool
+            var saclDefaulted = false as WindowsBool
+            var sacl = nil as PACL?
+            let located = GetSecurityDescriptorSacl(
+                descriptorPointer,
+                &saclPresent,
+                &sacl,
+                &saclDefaulted
+            )
+            let result = path.withPlatformString { pathPointer in
+                SetNamedSecurityInfoW(
+                    UnsafeMutablePointer(mutating: pathPointer),
+                    SE_FILE_OBJECT,
+                    members.rawValue,
+                    nil,
+                    nil,
+                    nil,
+                    sacl
+                )
+            }
+            return (located, result)
+        }
+        try #require(located, sourceLocation: sourceLocation)
+        return result
+    }
+
+
+    /// Installs the entries of the kinds in `members` from the SACL of `sddl`, as
+    /// ``writeNativeWindowsSacl(fromSddl:members:at:sourceLocation:)`` does.
+    static func setNativeWindowsSacl(
+        fromSddl sddl: String,
+        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let result = try writeNativeWindowsSacl(
+            fromSddl: sddl,
+            members: members,
+            at: path,
+            sourceLocation: sourceLocation
+        )
+        try #require(
+            result == ERROR_SUCCESS,
+            "SetNamedSecurityInfoW failed with error \(result)",
+            sourceLocation: sourceLocation
+        )
+    }
+
+
+    /// A SACL holding only the mandatory label ACE that `AddMandatoryAce` builds for the RID
+    /// `level`, the mask `policy` and the ACE flags `flags`.
+    static func makeNativeWindowsLabelAcl(
+        level: DWORD,
+        policy: DWORD,
+        flags: DWORD,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsAclSnapshot {
+        var authority = SID_IDENTIFIER_AUTHORITY(Value: (0, 0, 0, 0, 0, 16))
+        var sid = nil as PSID?
+        try #require(
+            AllocateAndInitializeSid(&authority, 1, level, 0, 0, 0, 0, 0, 0, 0, &sid),
+            sourceLocation: sourceLocation
+        )
+        defer { FreeSid(sid) }
+
+        let aclSize = MemoryLayout<ACL>.size + 64
+        let aclBuffer = UnsafeMutableRawPointer.allocate(
+            byteCount: aclSize,
+            alignment: MemoryLayout<ACL>.alignment
+        )
+        defer { aclBuffer.deallocate() }
+        let acl = aclBuffer.bindMemory(to: ACL.self, capacity: 1)
+        try #require(
+            InitializeAcl(acl, DWORD(aclSize), DWORD(ACL_REVISION)),
+            sourceLocation: sourceLocation
+        )
+        try #require(
+            AddMandatoryAce(acl, DWORD(ACL_REVISION), flags, policy, sid),
+            "AddMandatoryAce failed with error \(GetLastError())",
+            sourceLocation: sourceLocation
+        )
+        return try capturePresentWindowsAcl(acl, defaulted: false, sourceLocation: sourceLocation)
+    }
+
+
+    /// A DACL whose OWNER RIGHTS entry grants the owner exactly `ownerRights`, in place of the
+    /// READ_CONTROL and WRITE_DAC the owner otherwise has implicitly, with a second entry granting
+    /// the current user `currentUserRights`. Neither entry is inheritable.
+    static func makeWindowsOwnerRightsDacl(
+        ownerRights: WindowsAccessMask,
+        currentUserRights: WindowsAccessMask,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsRawAcl {
+        let user = try currentUserIdentity(sourceLocation: sourceLocation).rawId.string
+        let ownerMask = String(ownerRights.rawValue, radix: 16)
+        let userMask = String(currentUserRights.rawValue, radix: 16)
+        return try makeWindowsDacl(
+            fromSddl: "D:(A;;0x\(ownerMask);;;OW)(A;;0x\(userMask);;;\(user))",
+            sourceLocation: sourceLocation
+        )
+    }
+
+}
+
+
+
 extension FileSystemTestSupport {
 
     /// Windows may return members that were not requested (a DACL-only query also carries

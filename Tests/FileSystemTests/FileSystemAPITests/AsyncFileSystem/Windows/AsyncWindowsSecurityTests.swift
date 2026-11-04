@@ -25,6 +25,7 @@ extension AsyncFileSystemAPITests {
 
         init() throws {
             workspace = try Support.Workspace()
+            try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
         }
 
     }
@@ -132,10 +133,17 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
     }
 
 
+    // NOTE: the item has a label and a resource attribute, so a default that leaves them out differs
+    // from Win32's.
     @Test
     func `securityInfo matches Win32`() async throws {
 
         let path = try workspace.makeFile(at: "file")
+        try Support.setNativeWindowsSacl(
+            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))",
+            members: [.mandatoryLabel, .resourceAttributes],
+            at: path
+        )
 
         let descriptor = try await asyncFileSystem.securityInfo(ofItemAt: path)
 

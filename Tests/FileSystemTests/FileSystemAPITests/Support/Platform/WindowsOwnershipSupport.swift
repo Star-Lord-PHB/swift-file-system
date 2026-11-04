@@ -53,6 +53,39 @@ extension FileSystemTestSupport {
         )
     }
 
+
+    /// The integrity level of the process token, the last sub-authority of its label SID.
+    static func callerIntegrityLevel(
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsIntegrityLevel {
+        var optionalToken = nil as HANDLE?
+        try #require(
+            OpenProcessToken(GetCurrentProcess(), DWORD(TOKEN_QUERY), &optionalToken),
+            sourceLocation: sourceLocation
+        )
+        let token = try #require(optionalToken, sourceLocation: sourceLocation)
+        defer { CloseHandle(token) }
+
+        return try withTokenInformation(
+            token: token,
+            informationClass: TokenIntegrityLevel,
+            sourceLocation: sourceLocation
+        ) { buffer in
+            let label = buffer.assumingMemoryBound(to: TOKEN_MANDATORY_LABEL.self).pointee.Label
+            let sid = try #require(label.Sid, sourceLocation: sourceLocation)
+            let subAuthorityCount = try #require(
+                GetSidSubAuthorityCount(sid),
+                sourceLocation: sourceLocation
+            ).pointee
+            try #require(subAuthorityCount > 0, sourceLocation: sourceLocation)
+            let rid = try #require(
+                GetSidSubAuthority(sid, DWORD(subAuthorityCount - 1)),
+                sourceLocation: sourceLocation
+            )
+            return WindowsIntegrityLevel(rawValue: rid.pointee)
+        }
+    }
+
 }
 
 

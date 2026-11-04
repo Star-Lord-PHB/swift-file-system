@@ -67,23 +67,25 @@ extension FileOperationOptions {
         public var group: PlatformIdentity?
         /// How to update the DACL
         ///
-        /// Updating it requires `WRITE_DAC` and `READ_CONTROL`.
+        /// Updating it requires `WRITE_DAC`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`.
         public var dacl: WindowsDaclUpdateRequest
         /// How to update the audit entries in the SACL, and the protection of the SACL
         ///
-        /// Updating them requires `ACCESS_SYSTEM_SECURITY` and `READ_CONTROL`, and thus `SeSecurityPrivilege`.
+        /// Updating them requires `ACCESS_SYSTEM_SECURITY`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`, and thus
+        /// `SeSecurityPrivilege`.
         public var auditEntries: WindowsAuditEntriesUpdateRequest
         /// How to update the mandatory label in the SACL
         ///
-        /// Updating it requires `WRITE_OWNER` and `READ_CONTROL`.
+        /// Updating it requires `WRITE_OWNER`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`.
         public var mandatoryLabel: WindowsMandatoryLabelUpdateRequest
         /// How to update the resource attributes in the SACL
         ///
-        /// Updating them requires `WRITE_DAC` and `READ_CONTROL`.
+        /// Updating them requires `WRITE_DAC`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`.
         public var resourceAttributes: WindowsSaclEntriesUpdateRequest
         /// How to update the scoped policy ID in the SACL
         ///
-        /// Updating it requires `ACCESS_SYSTEM_SECURITY` and `READ_CONTROL`, and thus `SeSecurityPrivilege`.
+        /// Updating it requires `ACCESS_SYSTEM_SECURITY`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`, and thus
+        /// `SeSecurityPrivilege`.
         public var scopedPolicyId: WindowsSaclEntriesUpdateRequest
 
         /// Creates a request that updates the given members and leaves the rest unchanged.
@@ -299,9 +301,11 @@ extension FileOperationOptions {
         package var accessRequiredBySetSecurityInfo: WindowsAccessMask {
             var access = self.accessRequiredBySetKernelObjectSecurity
             // Except for an update of the owner and group alone, `SetSecurityInfo` reads the current security
-            // descriptor to merge the inherited entries.
+            // descriptor to merge the inherited entries, and the attributes of the item to tell whether it is a
+            // directory whose subtree it updates as well. Without FILE_READ_ATTRIBUTES it silently skips the
+            // subtree.
             if !self.isDisjoint(with: [.dacl, .auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId]) {
-                access.insert(.readControl)
+                access.formUnion([.readControl, .readAttributes])
             }
             // Updating the protection of the SACL requires ACCESS_SYSTEM_SECURITY whichever kind of SACL entries is
             // updated along with it.

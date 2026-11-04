@@ -285,6 +285,45 @@ extension FileSystemTestSupport {
     }
 
 
+    /// Returns the lowest named integrity level above the process token's, cancelling the test when
+    /// there is none or when the token may still label an item with it, as a token with
+    /// `SeRelabelPrivilege` may. The probe labels the item at `path` natively, so it should be a
+    /// scratch item; a rejection with any error other than `ERROR_INVALID_LABEL` fails the test.
+    static func requireIntegrityLevelAboveCaller(
+        probingAt path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsIntegrityLevel {
+        let callerLevel = try callerIntegrityLevel(sourceLocation: sourceLocation)
+        let namedLevels = [
+            .untrusted, .low, .medium, .mediumPlus, .high, .system, .protectedProcess,
+        ] as [WindowsIntegrityLevel]
+        guard let level = namedLevels.first(where: { $0.rawValue > callerLevel.rawValue }) else {
+            try Test.cancel(
+                "No named integrity level is above the current token's",
+                sourceLocation: sourceLocation
+            )
+        }
+        let result = try writeNativeWindowsSacl(
+            fromSddl: "S:(ML;;NW;;;S-1-16-\(level.rawValue))",
+            members: .mandatoryLabel,
+            at: path,
+            sourceLocation: sourceLocation
+        )
+        if result == ERROR_SUCCESS {
+            try Test.cancel(
+                "The current token may label an item above its own integrity level",
+                sourceLocation: sourceLocation
+            )
+        }
+        try #require(
+            result == DWORD(ERROR_INVALID_LABEL),
+            "SetNamedSecurityInfoW failed with error \(result)",
+            sourceLocation: sourceLocation
+        )
+        return level
+    }
+
+
     /// Cancels the test when the current token can still list the directory at `path` despite the
     /// deny ACE installed on it (for example a token with enabled backup privileges).
     static func requireListingDenied(

@@ -9,30 +9,17 @@ import SwiftFileSystem
 extension PlatformTypesAPITests.WindowsSecurityTests {
 
     @Suite("ACL")
-    struct WindowsRawAclTests {}
+    struct WindowsRawAclTests {
+
+        typealias Support = FileSystemTestSupport
+
+    }
 
 }
 
 
 
 extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
-
-    /// Parses `sddl` into a security descriptor, for ACE types that have no `WindowsExplicitAccess` form.
-    private func makeDescriptor(
-        fromSddl sddl: String,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws -> WindowsSelfRelativeSecurityDescriptor {
-        var descriptorPointer = nil as PSECURITY_DESCRIPTOR?
-        let converted = sddl.withCString(encodedAs: UTF16.self) { sddlPointer in
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(sddlPointer, DWORD(SDDL_REVISION_1), &descriptorPointer, nil)
-        }
-        try #require(converted, sourceLocation: sourceLocation)
-        return WindowsSelfRelativeSecurityDescriptor(
-            unsafeOwningSdPtr: try #require(descriptorPointer, sourceLocation: sourceLocation),
-            allocator: .localAlloc
-        )
-    }
-
 
     @Test
     func `Empty ACL has no entries`() {
@@ -197,7 +184,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         _ sidString: String
     ) throws {
 
-        let descriptor = try makeDescriptor(fromSddl: sddl)
+        let descriptor = try Support.makeWindowsSecurityDescriptor(fromSddl: sddl)
 
         #expect(descriptor.view.dacl?.aceCount == 1)
 
@@ -232,7 +219,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         _ sidString: String
     ) throws {
 
-        let descriptor = try makeDescriptor(fromSddl: sddl)
+        let descriptor = try Support.makeWindowsSecurityDescriptor(fromSddl: sddl)
 
         #expect(descriptor.view.sacl?.aceCount == 1)
 
@@ -258,7 +245,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
     )
     func `Appending an ACE raises the ACL revision its type needs`(_ sddl: String, _ revision: BYTE) throws {
 
-        let descriptor = try makeDescriptor(fromSddl: sddl)
+        let descriptor = try Support.makeWindowsSecurityDescriptor(fromSddl: sddl)
         var acl = WindowsRawAcl()
 
         if let dacl = descriptor.view.dacl {

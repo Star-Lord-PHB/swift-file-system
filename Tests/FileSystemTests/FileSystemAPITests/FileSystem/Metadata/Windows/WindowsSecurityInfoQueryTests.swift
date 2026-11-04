@@ -8,6 +8,8 @@ import PlatformCLib
 
 extension FileSystemAPITests.MetadataTests {
 
+    /// The workspace root grants the current user full control of every item created in it, so the
+    /// label fixtures do not depend on the rights the workspace inherits from its location.
     @Suite("Windows security info")
     struct WindowsSecurityInfoTests {
 
@@ -19,6 +21,7 @@ extension FileSystemAPITests.MetadataTests {
 
         init() throws {
             workspace = try Support.Workspace()
+            try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
         }
 
     }
@@ -79,10 +82,26 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     }
 
 
+    /// Gives the item a label and a resource attribute, so a query that leaves them out differs from
+    /// Win32's.
+    private func addLabelAndResourceAttribute(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        try Support.setNativeWindowsSacl(
+            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))",
+            members: [.mandatoryLabel, .resourceAttributes],
+            at: path,
+            sourceLocation: sourceLocation
+        )
+    }
+
+
     @Test
     func `Default file query matches Win32`() throws {
 
         let path = try workspace.makeFile(at: "file")
+        try addLabelAndResourceAttribute(at: path)
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -97,6 +116,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `Default dir query matches Win32`() throws {
 
         let path = try workspace.makeDirectory(at: "directory")
+        try addLabelAndResourceAttribute(at: path)
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -157,6 +177,59 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         )
 
         Support.expectWindowsSecurity(actual, matches: expected, comparing: members)
+
+    }
+
+
+    // NOTE: the SACL holds only the queried kinds; a queried kind without entries leaves it present
+    // and empty, as the item has a SACL.
+    @Test(arguments: [
+        (.mandatoryLabel, [BYTE(SYSTEM_MANDATORY_LABEL_ACE_TYPE)]),
+        (.resourceAttributes, [BYTE(SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE)]),
+        (
+            [.mandatoryLabel, .resourceAttributes],
+            [BYTE(SYSTEM_MANDATORY_LABEL_ACE_TYPE), BYTE(SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE)]
+        ),
+        (.scopedPolicyId, [])
+    ] as [(FileOperationOptions.WindowsSecurityInfoMembers, [BYTE])])
+    func `SACL member queries return only the entries of the queried kinds`(
+        _ members: FileOperationOptions.WindowsSecurityInfoMembers,
+        _ aceTypes: [BYTE]
+    ) throws {
+
+        let path = try workspace.makeFile(at: "file")
+        try addLabelAndResourceAttribute(at: path)
+
+        let descriptor = try fileSystem.securityInfo(ofItemAt: path, querying: members)
+        let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
+        let expected = try captureSecuritySnapshot(at: path, querying: members)
+
+        Support.expectWindowsSecurity(actual, matches: expected, comparing: members)
+        #expect(actual.sacl.state == .acl)
+        #expect(actual.sacl.aces.map(\.type).sorted() == aceTypes.sorted())
+
+    }
+
+
+    // NOTE: an OWNER RIGHTS entry takes away the WRITE_DAC the owner otherwise has implicitly;
+    // SYNCHRONIZE and FILE_READ_ATTRIBUTES are granted for the open, which `CreateFileW` always
+    // asks for.
+    @Test
+    func `Default query succeeds with read control as the only security right`() throws {
+
+        let path = try workspace.makeFile(at: "file")
+        try addLabelAndResourceAttribute(at: path)
+        let restrictedDacl = try Support.makeWindowsOwnerRightsDacl(
+            ownerRights: [.readControl, .synchronize, .readAttributes],
+            currentUserRights: [.synchronize, .readAttributes]
+        )
+        try Support.setProtectedNativeWindowsDacl(restrictedDacl, at: path, followSymlink: true)
+
+        let descriptor = try fileSystem.securityInfo(ofItemAt: path)
+        let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
+        let expected = try captureSecuritySnapshot(at: path)
+
+        Support.expectWindowsSecurity(actual, matches: expected)
 
     }
 

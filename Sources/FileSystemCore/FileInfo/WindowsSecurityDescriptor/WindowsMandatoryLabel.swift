@@ -82,9 +82,10 @@ public struct WindowsMandatoryLabel: Sendable, Hashable {
 
 extension WindowsMandatoryLabel {
 
-    /// Parses the first mandatory label ACE in the given SACL, which is the one Windows enforces.
+    /// Parses the first mandatory label ACE in the given SACL, which is the one Windows uses.
     ///
     /// Returns `nil` if the SACL has no mandatory label ACE, or if the SID of that ACE is not a label SID.
+    /// An inherit-only label is returned as well, although Windows treats the item itself as unlabeled.
     package init?(firstIn sacl: WindowsRawAcl.View) {
         for index in 0 ..< sacl.aceCount {
             let ace = sacl[index]

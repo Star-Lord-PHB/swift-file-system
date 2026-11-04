@@ -8,6 +8,8 @@ import SwiftFileSystem
 
 extension FileHandleAPITests.MetadataTests {
 
+    /// The workspace root grants the current user full control of every item created in it, so
+    /// writing a label does not depend on the rights the workspace inherits from its location.
     @Suite("Windows security info")
     struct WindowsSecurityInfoTests {
 
@@ -18,6 +20,7 @@ extension FileHandleAPITests.MetadataTests {
 
         init() throws {
             workspace = try Support.Workspace()
+            try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
         }
 
     }
@@ -84,10 +87,17 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
 extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
+    // NOTE: the item has a label and a resource attribute, so a query that leaves them out differs
+    // from Win32's.
     @Test
     func `Default query matches Win32`() throws {
 
         let path = try workspace.makeFile(at: "file")
+        try Support.setNativeWindowsSacl(
+            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))",
+            members: [.mandatoryLabel, .resourceAttributes],
+            at: path
+        )
         let handle = try ReadFileHandle(forFileAt: path)
 
         let descriptor = try handle.securityInfo()
@@ -129,8 +139,9 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
     // NOTE: Handles are opened before the restrictive protected DACL is installed. The open
     // itself holds no security-write rights; each setter reopens the handle for the call with
-    // READ_CONTROL and WRITE_DAC, which the owner holds implicitly whatever the DACL says, so
-    // the updates still succeed under the restrictive DACL.
+    // READ_CONTROL, WRITE_DAC and FILE_READ_ATTRIBUTES. The owner holds the first two implicitly
+    // whatever the DACL says, and the restrictive DACL grants everyone FILE_GENERIC_READ, which
+    // includes the third, so the updates still succeed under it.
 
     @Test
     func `Replacing DACL preserves ownership`() throws {
@@ -196,6 +207,122 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
         let securityAfterSet = try captureSecurity(at: path)
         Support.expectWindowsSecurity(securityAfterSet, matches: securityBeforeSet)
+
+    }
+
+}
+
+
+
+extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
+
+    private func captureLabelAcl(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> Support.WindowsAclSnapshot {
+        try Support.captureWindowsSecuritySnapshot(
+            at: path,
+            querying: .mandatoryLabel,
+            sourceLocation: sourceLocation
+        ).sacl
+    }
+
+
+    @Test
+    func `Setting a label through the handle writes it as the item's own label`() throws {
+
+        let path = try workspace.makeFile(at: "directory/file")
+        let label = WindowsMandatoryLabel(level: .low, policy: [.noWriteUp, .noReadUp])
+        let handle = try ReadFileHandle(forFileAt: path)
+
+        try handle.setSecurityInfo(.init(mandatoryLabel: .set(label)))
+
+        try handle.close()
+
+        Support.expectWindowsAcl(
+            try captureLabelAcl(at: path),
+            matches: try Support.makeNativeWindowsLabelAcl(
+                level: label.level.rawValue,
+                policy: label.policy.rawValue,
+                flags: 0
+            )
+        )
+
+    }
+
+
+    // NOTE: Windows reports a SACL left without entries as a NULL SACL.
+    @Test
+    func `Removing a label through the handle leaves none`() throws {
+
+        let path = try workspace.makeFile(at: "directory/file")
+        try Support.setNativeWindowsSacl(fromSddl: "S:(ML;;NW;;;LW)", members: .mandatoryLabel, at: path)
+        let handle = try ReadFileHandle(forFileAt: path)
+
+        try handle.setSecurityInfo(.init(mandatoryLabel: .remove))
+
+        try handle.close()
+
+        let labelAcl = try captureLabelAcl(at: path)
+        #expect(labelAcl.aces.isEmpty)
+
+    }
+
+
+    @Test
+    func `Setting a label on a directory through the handle passes it on to the existing subtree`() throws {
+
+        let directory = try workspace.makeDirectory(at: "directory")
+        let file = try workspace.makeFile(at: "directory/file")
+        let sub = try workspace.makeDirectory(at: "directory/sub")
+        let label = WindowsMandatoryLabel(level: .low, inheritance: [.objectInherit, .containerInherit])
+        let handle = try DirectoryHandle(forDirAt: directory)
+
+        try handle.setSecurityInfo(.init(mandatoryLabel: .set(label)))
+
+        try handle.close()
+
+        Support.expectWindowsAcl(
+            try captureLabelAcl(at: file),
+            matches: try Support.makeNativeWindowsLabelAcl(
+                level: label.level.rawValue,
+                policy: label.policy.rawValue,
+                flags: DWORD(INHERITED_ACE)
+            )
+        )
+        Support.expectWindowsAcl(
+            try captureLabelAcl(at: sub),
+            matches: try Support.makeNativeWindowsLabelAcl(
+                level: label.level.rawValue,
+                policy: label.policy.rawValue,
+                flags: DWORD(OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE | INHERITED_ACE)
+            )
+        )
+
+    }
+
+
+    // NOTE: the handle is opened before an OWNER RIGHTS entry takes away the READ_CONTROL the owner
+    // otherwise has implicitly; the reopen for the update asks for WRITE_OWNER alone. The owner is
+    // written back unchanged, since the test is about the access the update asks for.
+    @Test
+    func `Updating only the owner through the handle needs no read control`() throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let owner = try captureSecurity(at: path).owner
+        let handle = try ReadFileHandle(forFileAt: path)
+        try Support.setProtectedNativeWindowsDacl(
+            try Support.makeWindowsOwnerRightsDacl(
+                ownerRights: .writeOwner,
+                currentUserRights: .synchronize
+            ),
+            at: path,
+            followSymlink: true
+        )
+
+        try handle.setSecurityInfo(.init(owner: owner))
+
+        try handle.close()
 
     }
 

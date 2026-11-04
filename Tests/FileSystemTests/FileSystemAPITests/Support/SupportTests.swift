@@ -545,6 +545,72 @@ struct FileSystemTestSupportTests {
         #expect(try Support.captureWindowsExtendedAttributes(at: target).isEmpty)
 
     }
+
+    @Test(arguments: [false, true])
+    func `Native SACL helper installs only the given kinds of entries`(isDirectory: Bool) throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        // Writing a label needs WRITE_OWNER, which the item gets from this grant rather than from
+        // what the workspace inherits.
+        try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
+        let path = try isDirectory ? workspace.makeDirectory(at: "item") : workspace.makeFile(at: "item")
+        let label = "(ML;;NW;;;LW)"
+        let attribute = "(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
+
+        try Support.setNativeWindowsSacl(
+            fromSddl: "S:\(label)\(attribute)",
+            members: .mandatoryLabel,
+            at: path
+        )
+        let labelOnly = try Support.captureWindowsSecuritySnapshot(
+            at: path,
+            querying: [.mandatoryLabel, .resourceAttributes]
+        )
+        try Support.setNativeWindowsSacl(
+            fromSddl: "S:\(label)\(attribute)",
+            members: .resourceAttributes,
+            at: path
+        )
+        let both = try Support.captureWindowsSecuritySnapshot(
+            at: path,
+            querying: [.mandatoryLabel, .resourceAttributes]
+        )
+
+        Support.expectWindowsAcl(
+            labelOnly.sacl,
+            matches: try Support.windowsSaclSnapshot(fromSddl: "S:\(label)")
+        )
+        Support.expectWindowsAcl(
+            both.sacl,
+            matches: try Support.windowsSaclSnapshot(fromSddl: "S:\(label)\(attribute)")
+        )
+
+    }
+
+    @Test
+    func `Native label ACL matches the label SDDL parses into`() throws {
+
+        let actual = try Support.makeNativeWindowsLabelAcl(
+            level: DWORD(SECURITY_MANDATORY_LOW_RID),
+            policy: DWORD(SYSTEM_MANDATORY_LABEL_NO_WRITE_UP | SYSTEM_MANDATORY_LABEL_NO_READ_UP),
+            flags: DWORD(OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)
+        )
+
+        Support.expectWindowsAcl(
+            actual,
+            matches: try Support.windowsSaclSnapshot(fromSddl: "S:(ML;OICI;NWNR;;;LW)")
+        )
+
+    }
+
+    @Test
+    func `Caller integrity level is a named level`() throws {
+
+        let level = try Support.callerIntegrityLevel()
+
+        #expect([.untrusted, .low, .medium, .mediumPlus, .high, .system].contains(level))
+
+    }
     #endif
 
 }

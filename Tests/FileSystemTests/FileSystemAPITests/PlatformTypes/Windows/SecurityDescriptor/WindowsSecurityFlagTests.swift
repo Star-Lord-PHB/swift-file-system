@@ -39,6 +39,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
             (.writeDAC, ACCESS_MASK(WRITE_DAC)),
             (.writeOwner, ACCESS_MASK(WRITE_OWNER)),
             (.synchronize, ACCESS_MASK(SYNCHRONIZE)),
+            (.accessSystemSecurity, ACCESS_MASK(ACCESS_SYSTEM_SECURITY)),
             (.genericRead, ACCESS_MASK(GENERIC_READ)),
             (.genericWrite, ACCESS_MASK(GENERIC_WRITE)),
             (.genericExecute, ACCESS_MASK(GENERIC_EXECUTE)),
@@ -100,6 +101,45 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
 
         #expect(type.rawValue == rawValue)
         #expect(WindowsACEType(rawValue: rawValue) == type)
+
+    }
+
+
+    // NOTE: `SACL_SECURITY_INFORMATION` covers every SACL type except those with their own
+    // `SECURITY_INFORMATION` bit, so a type Windows adds later counts as an audit entry.
+    @Test(
+        arguments: [
+            (.systemAudit, true),
+            (.systemAuditCallBack, true),
+            (.systemAuditCallBackObject, true),
+            (.systemAuditObject, true),
+            (.systemAlarm, true),
+            (.systemAlarmCallBack, true),
+            (.systemAlarmCallBackObject, true),
+            (.systemAlarmObject, true),
+            (.accessAllowed, true),
+            (.accessAllowedCallBack, true),
+            (.accessAllowedCallBackObject, true),
+            (.accessAllowedCompound, true),
+            (.accessAllowedObject, true),
+            (.accessDenied, true),
+            (.accessDeniedCallBack, true),
+            (.accessDeniedCallBackObject, true),
+            (.accessDeniedObject, true),
+            (.init(rawValue: 0x7F), true),
+            (.systemMandatoryLabel, false),
+            (.systemResourceAttribute, false),
+            (.systemScopedPolicyId, false),
+            (.systemProcessTrustLabel, false),
+            (.systemAccessFilter, false)
+        ] as [(WindowsACEType, Bool)]
+    )
+    func `ACE types tell whether the audit entries of a SACL include them`(
+        _ type: WindowsACEType,
+        _ isAuditEntry: Bool
+    ) {
+
+        #expect(type.isAuditEntry == isAuditEntry)
 
     }
 

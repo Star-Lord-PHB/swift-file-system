@@ -18,6 +18,7 @@ extension AsyncFileHandleAPITests.MetadataTests {
 
         init() throws {
             workspace = try Support.Workspace()
+            try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
         }
 
     }
@@ -29,9 +30,11 @@ extension AsyncFileHandleAPITests.MetadataTests {
 // NOTE: The Windows security shells and the creation-time parameter of `setTimes` are
 // conditional source. Handles are opened before a restrictive protected DACL is installed: the
 // open holds no security-write rights, each setter reopens the handle for the call with
-// READ_CONTROL and WRITE_DAC, and the owner holds those implicitly whatever the DACL says, so
-// the update still succeeds. The read handle is the subject: it holds none of the
-// security-write rights, so every setter here goes through the reopen.
+// READ_CONTROL, WRITE_DAC and FILE_READ_ATTRIBUTES; the owner holds the first two implicitly
+// whatever the DACL says, and the restrictive DACL grants everyone the third, so the update still
+// succeeds. The read handle is the subject: it holds none of the security-write rights, so every
+// setter here goes through the reopen. The workspace root grants the current user full control
+// of its items, so the label fixtures do not depend on the rights the workspace inherits.
 extension AsyncFileHandleAPITests.MetadataTests.WindowsSecurityTests {
 
     private static func makeSampleDacl() -> WindowsRawAcl {
@@ -44,10 +47,17 @@ extension AsyncFileHandleAPITests.MetadataTests.WindowsSecurityTests {
     }
 
 
+    // NOTE: the item has a label and a resource attribute, so a default that leaves them out differs
+    // from Win32's.
     @Test
     func `securityInfo matches Win32`() async throws {
 
         let path = try workspace.makeFile(at: "file")
+        try Support.setNativeWindowsSacl(
+            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))",
+            members: [.mandatoryLabel, .resourceAttributes],
+            at: path
+        )
         let handle = try await AsyncReadFileHandle(forFileAt: path)
 
         let descriptor = try await handle.securityInfo()

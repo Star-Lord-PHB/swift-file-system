@@ -350,6 +350,31 @@ extension FileSystemAPITests.MetadataTests.WindowsOwnershipTests {
 
     }
 
+
+    // NOTE: an OWNER RIGHTS entry takes away the READ_CONTROL the owner otherwise has implicitly;
+    // SYNCHRONIZE and FILE_READ_ATTRIBUTES are granted for the open. The owner is written back
+    // unchanged, since the test is about the access the update asks for.
+    @Test(arguments: [true, false])
+    func `Setting the owner needs no read control`(followSymlink: Bool) throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let ownership = try captureOwnership(at: path)
+        let openBaseline = [.synchronize, .readAttributes] as WindowsAccessMask
+        let restrictedDacl = try Support.makeWindowsOwnerRightsDacl(
+            ownerRights: openBaseline.union(.writeOwner),
+            currentUserRights: openBaseline
+        )
+        try Support.setProtectedNativeWindowsDacl(restrictedDacl, at: path, followSymlink: true)
+
+        try fileSystem.setOwner(
+            forItemAt: path,
+            owner: ownership.owner,
+            group: nil,
+            followSymlink: followSymlink
+        )
+
+    }
+
 }
 
 #endif

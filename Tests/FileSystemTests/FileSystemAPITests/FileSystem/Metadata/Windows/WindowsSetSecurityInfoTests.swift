@@ -117,6 +117,40 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
 
     @Test
+    func `One request replaces the DACL, the label and the resource attributes together`() throws {
+
+        let path = try workspace.makeFile(at: "file")
+        try prepareProtectedDacl(at: path, secondaryPermission: .writeOwner)
+        let securityBeforeSet = try Support.captureWindowsSecuritySnapshot(at: path)
+        let replacementDacl = makeWindowsTestDacl(secondaryPermission: [.writeOwner, .readData])
+        let expectedDacl = try Support.parseWindowsRawAcl(replacementDacl)
+        let attributeSddl = "(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
+        let attributes = try Support.makeWindowsSacl(fromSddl: "S:\(attributeSddl)")
+
+        try fileSystem.setSecurityInfo(
+            forItemAt: path,
+            with: .init(
+                dacl: .replace(replacementDacl),
+                mandatoryLabel: .set(.init(level: .low)),
+                resourceAttributes: .replace(attributes)
+            )
+        )
+
+        let securityAfterSet = try Support.captureWindowsSecuritySnapshot(at: path)
+        let saclEntries = securityAfterSet.sacl.aces.map(\.bytes)
+        let expectedSaclEntries = try Support.windowsSaclSnapshot(
+            fromSddl: "S:(ML;;NW;;;LW)\(attributeSddl)"
+        ).aces.map(\.bytes)
+        #expect(securityAfterSet.owner == securityBeforeSet.owner)
+        #expect(securityAfterSet.group == securityBeforeSet.group)
+        Support.expectWindowsAcl(securityAfterSet.dacl, matches: expectedDacl)
+        #expect(Set(saclEntries) == Set(expectedSaclEntries))
+        #expect(saclEntries.count == expectedSaclEntries.count)
+
+    }
+
+
+    @Test
     func `Setting owner preserves group and DACL`() throws {
 
         let path = try workspace.makeFile(at: "file")
