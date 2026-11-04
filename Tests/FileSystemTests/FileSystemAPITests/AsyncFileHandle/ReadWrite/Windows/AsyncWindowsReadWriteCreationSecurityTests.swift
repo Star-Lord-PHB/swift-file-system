@@ -41,8 +41,8 @@ extension AsyncFileHandleAPITests.ReadWriteTests.WindowsCreationSecurityTests {
     }
 
 
-    private static func makeSampleSecurityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
-        WindowsAbsoluteSecurityDescriptor(
+    private static func makeSampleSecurityDescriptor() -> WindowsRawSecurityDescriptor {
+        WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(makeSampleDacl())
         )

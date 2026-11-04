@@ -13,23 +13,19 @@ extension CopyItemHandler {
     }
 
 
-    func hasExplicitAces(in sd: WindowsSecurityDescriptorView) -> Bool {
-        guard let dacl = sd.dacl else { return false }
+    func hasExplicitAces(in sd: WindowsRawSecurityDescriptor.View) -> Bool {
+        guard let dacl = sd.dacl.value else { return false }
         return hasExplicitAces(in: dacl)
     }
 
 
-    func daclHasExplicitAcesOrIsEmpty(_ sd: WindowsSecurityDescriptorView) -> Bool {
-        guard let dacl = sd.dacl else { return false }
+    func daclHasExplicitAcesOrIsEmpty(_ sd: WindowsRawSecurityDescriptor.View) -> Bool {
+        guard let dacl = sd.dacl.value else { return false }
         return dacl.aceCount == 0 || hasExplicitAces(in: dacl)
     }
 
 
-    func effectiveAccessMaskForCurrentProcess(whenAccessing securityDescriptor: borrowing WindowsAbsoluteSecurityDescriptor) throws(LowLevelError) -> WindowsAccessMask {
-        return try InternalPlatformAPI.effectiveAccessMaskForCurrentProcess(whenAccessing: securityDescriptor.view)
-    }
-
-    func effectiveAccessMaskForCurrentProcess(whenAccessing securityDescriptor: borrowing WindowsSelfRelativeSecurityDescriptor) throws(LowLevelError) -> WindowsAccessMask {
+    func effectiveAccessMaskForCurrentProcess(whenAccessing securityDescriptor: borrowing WindowsRawSecurityDescriptor) throws(LowLevelError) -> WindowsAccessMask {
         return try InternalPlatformAPI.effectiveAccessMaskForCurrentProcess(whenAccessing: securityDescriptor.view)
     }
 
@@ -61,11 +57,11 @@ extension CopyItemHandler {
 
 
     func createPrivateObjectSecurity(
-        withDescriptor sd: WindowsSecurityDescriptorView?,
-        inDirWithSD parentDirSD: WindowsSecurityDescriptorView,
+        withDescriptor sd: WindowsRawSecurityDescriptor.View?,
+        inDirWithSD parentDirSD: WindowsRawSecurityDescriptor.View,
         isDir: Bool,
         flags: ULONG = ULONG(SEF_AVOID_PRIVILEGE_CHECK) | ULONG(SEF_AVOID_OWNER_CHECK)
-    ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
         let currentProcessToken = try WindowsProcessToken.current()
 
@@ -111,10 +107,10 @@ extension CopyItemHandler {
 
     @discardableResult
     func mergedSecurityDescriptor(
-        _ srcSD: WindowsSecurityDescriptorView, 
-        intoDefaultSD dstSD: inout WindowsAbsoluteSecurityDescriptor
+        _ srcSD: WindowsRawSecurityDescriptor.View, 
+        intoDefaultSD dstSD: inout WindowsRawSecurityDescriptor
     ) -> Bool {
-        if let dacl = srcSD.dacl {
+        if let dacl = srcSD.dacl.value {
             return addExplicitAces(from: dacl, toDefaultAcl: &dstSD.dacl)
         }
         return false
@@ -122,13 +118,13 @@ extension CopyItemHandler {
 
 
     func getCreationSecurityDescriptor(
-        withDescriptor sd: WindowsSecurityDescriptorView?,
-        inheritingFrom dirSD: WindowsSecurityDescriptorView,
+        withDescriptor sd: WindowsRawSecurityDescriptor.View?,
+        inheritingFrom dirSD: WindowsRawSecurityDescriptor.View,
         isDir: Bool
-    ) throws(LowLevelError) -> WindowsAbsoluteSecurityDescriptor {
-        var result = try createPrivateObjectSecurity(withDescriptor: nil, inDirWithSD: dirSD, isDir: isDir).makeAbsolute()
-        if let sd, let dacl = sd.dacl, dacl.aceCount == 0 || hasExplicitAces(in: sd) {
-            if let dirDacl = dirSD.dacl {
+    ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
+        var result = try createPrivateObjectSecurity(withDescriptor: nil, inDirWithSD: dirSD, isDir: isDir)
+        if let sd, let dacl = sd.dacl.value, dacl.aceCount == 0 || hasExplicitAces(in: sd) {
+            if let dirDacl = dirSD.dacl.value {
                 let firstInheritableAce = dirDacl.first { ace in
                     (!isDir && ace.flags.contains(.objectInherit)) 
                     || (isDir && ace.flags.contains(.containerInherit))
@@ -153,7 +149,7 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    func makeWindowsOwnerRightSecurityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
+    func makeWindowsOwnerRightSecurityDescriptor() -> WindowsRawSecurityDescriptor {
         let dacl = WindowsRawAcl(entries: [
             .init(
                 permission: .genericAll, 
@@ -167,7 +163,7 @@ extension CopyItemHandler {
 
     func setSecurityDescriptor(
         forHandle handle: borrowing UnsafeSystemHandle, 
-        with sdView: WindowsSecurityDescriptorView
+        with sdView: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
         var tmpSD = sdView.tempAbsoluteView
         if tmpSD.control.contains(.daclAutoInherited) {
@@ -181,7 +177,7 @@ extension CopyItemHandler {
 
     func setSecurityDescriptor(
         forItemAt path: FilePath,
-        with sdView: WindowsSecurityDescriptorView
+        with sdView: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
         var tmpSD = sdView.tempAbsoluteView
         if tmpSD.control.contains(.daclAutoInherited) {

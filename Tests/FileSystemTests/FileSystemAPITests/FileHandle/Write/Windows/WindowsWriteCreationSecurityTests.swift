@@ -36,8 +36,8 @@ extension FileHandleAPITests.WriteTests.WindowsCreationSecurityTests {
     }
 
 
-    private func makeSampleSecurityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
-        WindowsAbsoluteSecurityDescriptor(
+    private func makeSampleSecurityDescriptor() -> WindowsRawSecurityDescriptor {
+        WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(makeSampleDacl())
         )
@@ -174,7 +174,7 @@ extension FileHandleAPITests.WriteTests.WindowsCreationSecurityTests {
         try initialHandle.close()
         let securityBeforeTruncate = try Support.ItemMetadata.captureSecurity(at: path)
 
-        let replacementSecurity = WindowsAbsoluteSecurityDescriptor(
+        let replacementSecurity = WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(.init(entries: [
                 .init(permission: .genericRead, trustee: .users)

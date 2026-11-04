@@ -100,7 +100,7 @@ extension FileSystemTestSupport {
 
 
     static func parseWindowsSecurityDescriptor(
-        _ descriptor: borrowing WindowsSelfRelativeSecurityDescriptor,
+        _ descriptor: borrowing WindowsRawSecurityDescriptor,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> WindowsSecuritySnapshot {
         try descriptor.withUnsafeSdPtr { descriptorPointer in
@@ -181,7 +181,7 @@ extension FileSystemTestSupport {
     static func makeWindowsSecurityDescriptor(
         fromSddl sddl: String,
         sourceLocation: SourceLocation = #_sourceLocation
-    ) throws -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws -> WindowsRawSecurityDescriptor {
         var descriptorPointer = nil as PSECURITY_DESCRIPTOR?
         let converted = sddl.withCString(encodedAs: UTF16.self) { sddlPointer in
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -192,7 +192,7 @@ extension FileSystemTestSupport {
             )
         }
         try #require(converted, "Invalid SDDL \(sddl)", sourceLocation: sourceLocation)
-        return WindowsSelfRelativeSecurityDescriptor(
+        return WindowsRawSecurityDescriptor(
             unsafeOwningSdPtr: try #require(descriptorPointer, sourceLocation: sourceLocation),
             allocator: .localAlloc
         )
@@ -207,7 +207,7 @@ extension FileSystemTestSupport {
         var descriptor = try makeWindowsSecurityDescriptor(
             fromSddl: sddl,
             sourceLocation: sourceLocation
-        ).makeAbsolute()
+        )
         guard let acl = descriptor.dacl.take(leaving: .absent) else {
             try #require(Bool(false), "The SDDL has no DACL", sourceLocation: sourceLocation)
             fatalError("Unreachable")
@@ -224,7 +224,7 @@ extension FileSystemTestSupport {
         var descriptor = try makeWindowsSecurityDescriptor(
             fromSddl: sddl,
             sourceLocation: sourceLocation
-        ).makeAbsolute()
+        )
         guard let acl = descriptor.sacl.take(leaving: .absent) else {
             try #require(Bool(false), "The SDDL has no SACL", sourceLocation: sourceLocation)
             fatalError("Unreachable")

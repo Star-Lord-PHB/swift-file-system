@@ -241,7 +241,7 @@ extension WindowsSid.View {
     @_lifetime(copy psd)
     package static func make(
         unsafeExtractingOwnerFromPSD psd: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>
-    ) -> (sid: Self, defaulted: Bool)? {
+    ) -> Self? {
         
         var ownerSidPtr = nil as PSID?
         var ownerDefaulted = false as WindowsBool
@@ -249,7 +249,7 @@ extension WindowsSid.View {
 
         guard let ownerSidPtr else { return nil }
         
-        return (.init(psid: .init(unownedResource: ownerSidPtr)), ownerDefaulted.boolValue)
+        return .init(psid: .init(unownedResource: ownerSidPtr))
 
     }
 
@@ -257,7 +257,7 @@ extension WindowsSid.View {
     @_lifetime(copy psd)
     package static func make(
         unsafeExtractingGroupFromPSD psd: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>
-    ) -> (sid: Self, defaulted: Bool)? {
+    ) -> Self? {
         
         var groupSidPtr = nil as PSID?
         var groupDefaulted = false as WindowsBool
@@ -265,7 +265,7 @@ extension WindowsSid.View {
 
         guard let groupSidPtr else { return nil }
         
-        return (.init(psid: .init(unownedResource: groupSidPtr)), groupDefaulted.boolValue)
+        return .init(psid: .init(unownedResource: groupSidPtr))
 
     }
 

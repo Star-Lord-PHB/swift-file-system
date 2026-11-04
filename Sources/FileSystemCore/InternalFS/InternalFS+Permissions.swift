@@ -134,7 +134,7 @@ extension InternalFS {
         forItemAt path: FilePath,
         flags: FileOperationOptions.WindowsSecurityInfoFlags,
         followSymlink: Bool
-    ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
         var psd = nil as PSECURITY_DESCRIPTOR?
         
@@ -168,7 +168,7 @@ extension InternalFS {
 
         precondition(psd != nil, "Read security descriptor success but returned null pointer")
 
-        return WindowsSelfRelativeSecurityDescriptor(
+        return WindowsRawSecurityDescriptor(
             psd: .init(owningPointer: psd!.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self), allocator: .localAlloc)
         )
 
@@ -179,7 +179,7 @@ extension InternalFS {
         forItemAt path: FilePath,
         flags: FileOperationOptions.WindowsSecurityInfoFlags,
         followSymlink: Bool
-    ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
         
         if followSymlink {
             let handle = try UnsafeSystemHandle.open(
@@ -218,7 +218,7 @@ extension InternalFS {
             }
         }
 
-        return WindowsSelfRelativeSecurityDescriptor(
+        return WindowsRawSecurityDescriptor(
             psd: buffer.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self).immutableCast()
         )
 
@@ -228,7 +228,7 @@ extension InternalFS {
     package static func setFileSecurity(
         forItemAt path: FilePath, 
         flags: FileOperationOptions.WindowsSecurityInfoFlags,
-        descriptor: WindowsSecurityDescriptorView,
+        descriptor: WindowsRawSecurityDescriptor.View,
         followSymlink: Bool
     ) throws(LowLevelError) {
 
@@ -315,10 +315,10 @@ extension InternalFS {
         
         let sd = try getSecurityInfo(forItemAt: path, flags: [.owner, .group], followSymlink: followSymlink)
 
-        guard let owner = sd.owner?.sid.detach() else {
+        guard let owner = sd.owner else {
             throw .init(kind: .unsupported)
         }
-        guard let group = sd.group?.sid.detach() else {
+        guard let group = sd.group else {
             throw .init(kind: .unsupported)
         }
         

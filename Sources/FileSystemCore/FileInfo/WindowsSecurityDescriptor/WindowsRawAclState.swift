@@ -3,7 +3,7 @@
 import PlatformCLib
 
 
-/// The state of an Windows ACL slot (DACL or SACL) of an absolute security descriptor, owning the ACL when one is present.
+/// The state of an Windows ACL slot (DACL or SACL) of a security descriptor, owning the ACL when one is present.
 public enum WindowsRawAclState: ~Copyable, Sendable {
 
     /// The ACL is not specified
@@ -32,6 +32,18 @@ public enum WindowsRawAclState: ~Copyable, Sendable {
                 case .absent: return nil
                 case .null: return nil
                 case .acl(let acl): return acl.view
+            }
+        }
+    }
+
+    /// Get an unowned view of the ACL state.
+    public var view: View {
+        @_lifetime(borrow self)
+        get {
+            switch self {
+                case .absent: return .absent
+                case .null: return .null
+                case .acl(let acl): return .acl(acl.view)
             }
         }
     }
@@ -147,85 +159,70 @@ public enum WindowsRawAclState: ~Copyable, Sendable {
 
 
 
-/// An unowned view of a Windows ACL slot (DACL or SACL) as stored in a security descriptor
-/// 
-/// This type is normally used for accessing the ACL contained in a self-relative security descriptor read from a 
-/// file system item, so it includes additional information compared to the ``WindowsRawAclState``, such as whether 
-/// the ACL is defaulted.
-public enum WindowsRawAclStateView: ~Escapable, Sendable {
+extension WindowsRawAclState {
 
-    /// The ACL is not specified
-    case absent
-    /// The ACL is specified but is NULL, granting everyone full access for a DACL
-    case null(defaulted: Bool)
-    /// The ACL is specified and is present
-    case acl(WindowsRawAcl.View, defaulted: Bool)
+    /// An unowned view of a Windows ACL slot (DACL or SACL) as stored in a security descriptor
+    public enum View: ~Escapable, Sendable {
 
-    /// The case of the ACL state, without the associated value.
-    public var `case`: WindowsACLStateCase {
-        return switch self {
-            case .absent:  .absent
-            case .null:    .null
-            case .acl:     .acl
-        }
-    }
+        /// The ACL is not specified
+        case absent
+        /// The ACL is specified but is NULL, granting everyone full access for a DACL
+        case null
+        /// The ACL is specified and is present
+        case acl(WindowsRawAcl.View)
 
-    /// The unowned view to the ACL value, if present.
-    public var value: WindowsRawAcl.View? {
-        @_lifetime(copy self)
-        get {
-             switch self {
-                case .absent, .null: return nil
-                case .acl(let view, _): return view
+        /// The case of the ACL state, without the associated value.
+        public var `case`: WindowsACLStateCase {
+            return switch self {
+                case .absent:  .absent
+                case .null:    .null
+                case .acl:     .acl
             }
         }
-    }
 
-    /// Whether the ACL is defaulted, if present.
-    public var defaulted: Bool? {
-        switch self {
-            case .absent: return nil
-            case .null(let defaulted): return defaulted
-            case .acl(_, let defaulted): return defaulted
+        /// The unowned view to the ACL value, if present.
+        public var value: WindowsRawAcl.View? {
+            @_lifetime(copy self)
+            get {
+                switch self {
+                    case .absent, .null: return nil
+                    case .acl(let view): return view
+                }
+            }
         }
-    }
 
-    /// Whether the ACL state is `.absent`.
-    public var isAbsent: Bool {
-        switch self {
-            case .absent:     return true
-            case .acl, .null: return false
+        /// Whether the ACL state is `.absent`.
+        public var isAbsent: Bool {
+            switch self {
+                case .absent:     return true
+                case .acl, .null: return false
+            }
         }
-    }
 
-    /// Whether the ACL state is `.null`.
-    public var isNull: Bool {
-        switch self {
-            case .absent, .acl: return false
-            case .null: return true
+        /// Whether the ACL state is `.null`.
+        public var isNull: Bool {
+            switch self {
+                case .absent, .acl: return false
+                case .null: return true
+            }
         }
-    }
 
-    /// Copies the unowned view into a standalone ``WindowsRawAclState`` while dropping the `defaulted` flag.
-    public func detach() -> WindowsRawAclState {
-        switch self {
-            case .absent: return .absent
-            case .null: return .null
-            case .acl(let view, _): return .acl(view.detach())
+        /// Copies the unowned view into a standalone ``WindowsRawAclState``.
+        public func detach() -> WindowsRawAclState {
+            switch self {
+                case .absent: return .absent
+                case .null: return .null
+                case .acl(let view): return .acl(view.detach())
+            }
         }
+
     }
 
 }
 
 
 
-extension WindowsRawAclStateView {
-
-    @_lifetime(borrow psd)
-    package init(unsafeExtractingFromPSD psd: borrowing UnsafeOwnedAutoPointer<SECURITY_DESCRIPTOR>, type: WindowsACLType) {
-        self.init(unsafeExtractingFromPSD: psd.unownedView(), type: type)
-    }
-
+extension WindowsRawAclState.View {
 
     @_lifetime(copy psd)
     package init(unsafeExtractingFromPSD psd: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>, type: WindowsACLType) {
@@ -247,8 +244,8 @@ extension WindowsRawAclStateView {
         }
 
         switch aclPtr {
-            case .some(let aclPtr): self = .acl(.init(pacl: .init(unownedPointer: aclPtr)), defaulted: aclDefaulted.boolValue)
-            case .none: self = .null(defaulted: aclDefaulted.boolValue)
+            case .some(let aclPtr): self = .acl(.init(pacl: .init(unownedPointer: aclPtr)))
+            case .none: self = .null
         }
 
     }

@@ -107,7 +107,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetResourceAttributeTests {
         let (_, file) = try makeFileInheritingAttributes()
         let attributesBeforeSet = try captureSacl(at: file, querying: .resourceAttributes)
         let descriptor = try fileSystem.securityInfo(ofItemAt: file)
-        guard let sacl = descriptor.view.sacl else {
+        guard let sacl = descriptor.view.sacl.value else {
             Issue.record("The queried security descriptor has no SACL")
             return
         }

@@ -73,7 +73,7 @@ extension AsyncFileSystem {
     public func createFile(
         at path: FilePath,
         replaceExisting: Bool = false,
-        permissions: WindowsSecurityDescriptorView,
+        permissions: WindowsRawSecurityDescriptor.View,
         contents: ByteBuffer? = nil
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
@@ -86,7 +86,7 @@ extension AsyncFileSystem {
     public func createDirectory(
         at path: FilePath,
         withIntermediateDirectories: Bool = false,
-        permissions: WindowsSecurityDescriptorView
+        permissions: WindowsRawSecurityDescriptor.View
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.createDirectory(at: path, withIntermediateDirectories: withIntermediateDirectories, permissions: permissions)

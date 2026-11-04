@@ -114,7 +114,7 @@ extension FileSystemAPITests.MetadataTests.WindowsDaclProtectionTests {
         let path = try workspace.makeFile(at: "directory/file")
         let daclBeforeSet = try Support.ItemMetadata.captureSecurity(at: path).permissions.dacl
         let descriptor = try fileSystem.securityInfo(ofItemAt: path, querying: .dacl)
-        guard let queriedDacl = descriptor.view.dacl else {
+        guard let queriedDacl = descriptor.view.dacl.value else {
             Issue.record("The queried security descriptor has no DACL")
             return
         }

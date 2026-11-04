@@ -111,7 +111,7 @@ extension FileSystem {
 
     #if canImport(WinSDK)
 
-    public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: WindowsSecurityDescriptorView, contents: ByteBuffer? = nil) throws(PlatformError) {
+    public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: WindowsRawSecurityDescriptor.View, contents: ByteBuffer? = nil) throws(PlatformError) {
 
         let handle = try catchLowLevelError(operation: .createFile(path)) { () throws(LowLevelError) in 
             try UnsafeSystemHandle.open(
@@ -139,7 +139,7 @@ extension FileSystem {
 
     }
 
-    public func createDirectory(at path: FilePath, withIntermediateDirectories: Bool = false, permissions: WindowsSecurityDescriptorView) throws(PlatformError) {
+    public func createDirectory(at path: FilePath, withIntermediateDirectories: Bool = false, permissions: WindowsRawSecurityDescriptor.View) throws(PlatformError) {
 
         if !withIntermediateDirectories {
             try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in

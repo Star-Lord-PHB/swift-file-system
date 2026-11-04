@@ -39,20 +39,20 @@ extension WindowsAccessCheckerTests.AsyncEffectiveAccessMaskTests {
 
 
     /// A descriptor that allows `evaluatedIdentity` `identityPermission`.
-    private static func makeIdentityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
+    private static func makeIdentityDescriptor() -> WindowsRawSecurityDescriptor {
         let acl = WindowsRawAcl(entries: [
             .init(permission: identityPermission, trustee: .init(sid: evaluatedIdentity.rawId, type: .user))
         ])
-        return WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
+        return WindowsRawSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
     }
 
 
     /// A descriptor that allows Everyone `fileGenericRead`.
-    private static func makeEveryoneDescriptor() -> WindowsAbsoluteSecurityDescriptor {
+    private static func makeEveryoneDescriptor() -> WindowsRawSecurityDescriptor {
         let acl = WindowsRawAcl(entries: [
             .init(permission: fileGenericRead, trustee: .everyone)
         ])
-        return WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
+        return WindowsRawSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
     }
 
 

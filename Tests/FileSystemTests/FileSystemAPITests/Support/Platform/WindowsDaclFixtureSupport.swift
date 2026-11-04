@@ -30,7 +30,6 @@ extension FileSystemTestSupport {
     ) throws {
         var descriptor = try FileSystem()
             .securityInfo(ofItemAt: path, querying: .dacl, followSymlink: false)
-            .makeAbsolute()
         descriptor.dacl.addEntries([entry])
         guard let dacl = descriptor.dacl.take(leaving: .absent) else {
             try #require(Bool(false), "The item has no DACL", sourceLocation: sourceLocation)

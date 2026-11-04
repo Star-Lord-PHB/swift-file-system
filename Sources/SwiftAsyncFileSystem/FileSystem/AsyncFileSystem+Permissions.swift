@@ -29,7 +29,7 @@ extension AsyncFileSystem {
         ofItemAt path: FilePath,
         querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
-    ) async throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) async throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.securityInfo(ofItemAt: path, querying: members, followSymlink: followSymlink)
         }.getThrowingPlatformError(operation: .fetchMeta(path))

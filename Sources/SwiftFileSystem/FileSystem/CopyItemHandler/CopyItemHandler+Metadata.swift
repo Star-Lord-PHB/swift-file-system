@@ -34,8 +34,8 @@ extension CopyItemHandler {
         #endif 
 
         #if canImport(WinSDK)
-        let securityDescriptor: WindowsSelfRelativeSecurityDescriptor?
-        var sdView: WindowsSecurityDescriptorView? {
+        let securityDescriptor: WindowsRawSecurityDescriptor?
+        var sdView: WindowsRawSecurityDescriptor.View? {
             switch securityDescriptor {
                 case .some(let sd): return sd.view
                 case .none: return nil
@@ -72,7 +72,7 @@ extension CopyItemHandler {
         #elseif canImport(WinSDK)
         init(
             info: FileInfo,
-            securityDescriptor: consuming WindowsSelfRelativeSecurityDescriptor?,
+            securityDescriptor: consuming WindowsRawSecurityDescriptor?,
             extendedAttributes: consuming OpaqueExtendedAttributeList?,
             membersToWrite: FileOperationOptions.MetadataCopyOptions
         ) {
@@ -88,7 +88,7 @@ extension CopyItemHandler {
 
 
     #if canImport(WinSDK)
-    typealias PlatformPermissions = WindowsAbsoluteSecurityDescriptor
+    typealias PlatformPermissions = WindowsRawSecurityDescriptor
     #else
     typealias PlatformPermissions = FilePermissions
     #endif
@@ -119,7 +119,7 @@ extension CopyItemHandler {
             }
         }
         #if canImport(WinSDK)
-        var finalPermissions: WindowsSecurityDescriptorView? {
+        var finalPermissions: WindowsRawSecurityDescriptor.View? {
             @_lifetime(borrow self)
             get {
                 switch self {
@@ -182,7 +182,7 @@ extension CopyItemHandler {
                 }
             }
         } else {
-            nil as WindowsSelfRelativeSecurityDescriptor?
+            nil as WindowsRawSecurityDescriptor?
         }
 
         // A source on a file system without extended attributes has none; any other failure is reported and the
@@ -269,7 +269,7 @@ extension CopyItemHandler {
                 }
             }
         } else {
-            nil as WindowsSelfRelativeSecurityDescriptor?
+            nil as WindowsRawSecurityDescriptor?
         }
 
         // Reading the extended attributes requires opening the item. A source on a file system without them has

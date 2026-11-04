@@ -223,9 +223,9 @@ package enum InternalFS {
         var sa = SECURITY_ATTRIBUTES()
         sa.nLength = DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size)
         let sd = if let permissions {
-            try WindowsAbsoluteSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: permissions, forDir: true)
+            try WindowsRawSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: permissions, forDir: true)
         } else {
-            nil as WindowsAbsoluteSecurityDescriptor?
+            nil as WindowsRawSecurityDescriptor?
         }
         switch sd {
             case .some(let sd): sa.lpSecurityDescriptor = .init(sd.psd.unsafelyCastedMutableRawPtr)
@@ -253,7 +253,7 @@ package enum InternalFS {
 
 
     #if canImport(WinSDK)
-    package static func mkdir(at path: FilePath, permissions: WindowsSecurityDescriptorView) throws(LowLevelError) {
+    package static func mkdir(at path: FilePath, permissions: WindowsRawSecurityDescriptor.View) throws(LowLevelError) {
         var sa = SECURITY_ATTRIBUTES()
         sa.nLength = DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size)
         sa.lpSecurityDescriptor = LPVOID(permissions.psd.unsafelyCastedMutableRawPtr)

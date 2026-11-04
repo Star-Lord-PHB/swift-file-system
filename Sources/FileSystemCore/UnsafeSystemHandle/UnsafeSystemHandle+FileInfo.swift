@@ -320,7 +320,7 @@ extension UnsafeSystemHandle {
 
     #if canImport(WinSDK)
 
-    package func securityInfo(_ flags: FileOperationOptions.WindowsSecurityInfoFlags) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+    package func securityInfo(_ flags: FileOperationOptions.WindowsSecurityInfoFlags) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
         var psd = nil as PSECURITY_DESCRIPTOR?
 
@@ -337,7 +337,7 @@ extension UnsafeSystemHandle {
 
         precondition(psd != nil, "Read security descriptor success but returned null pointer")
 
-        return WindowsSelfRelativeSecurityDescriptor(
+        return WindowsRawSecurityDescriptor(
             psd: .init(owningPointer: psd!.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self), allocator: .localAlloc)
         )
 
@@ -371,7 +371,7 @@ extension UnsafeSystemHandle {
 
     package func kernelObjectSecurity(
         _ flags: FileOperationOptions.WindowsSecurityInfoFlags
-    ) throws(LowLevelError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
         var lengthNeeded = 0 as DWORD
 
@@ -389,7 +389,7 @@ extension UnsafeSystemHandle {
             GetKernelObjectSecurity(unsafeRawHandle, flags.rawValue, buffer.unsafeRawPtr, lengthNeeded, &lengthNeeded)
         }
 
-        return WindowsSelfRelativeSecurityDescriptor(
+        return WindowsRawSecurityDescriptor(
             psd: buffer.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self).immutableCast()
         )
 
@@ -398,7 +398,7 @@ extension UnsafeSystemHandle {
 
     package func setKernelObjectSecurity(
         _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
-        descriptor: WindowsSecurityDescriptorView
+        descriptor: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
         try execThrowingCFunction {
             SetKernelObjectSecurity(unsafeRawHandle, flags.rawValue, descriptor.psd.unsafelyCastedMutableRawPtr)
@@ -432,10 +432,10 @@ extension UnsafeSystemHandle {
         
         let sd = try securityInfo([.owner, .group])
 
-        guard let owner = sd.owner?.sid.detach() else {
+        guard let owner = sd.owner else {
             throw .init(kind: .unsupported)
         }
-        guard let group = sd.group?.sid.detach() else {
+        guard let group = sd.group else {
             throw .init(kind: .unsupported)
         }
         

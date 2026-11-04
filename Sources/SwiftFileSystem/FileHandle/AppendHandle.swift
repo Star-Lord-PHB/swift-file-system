@@ -87,7 +87,7 @@ extension AppendHandle {
     public init(
         forFileAt path: FilePath,
         options: FileOperationOptions.OpenForWriting = .editFile(),
-        creationPermissions: WindowsSecurityDescriptorView
+        creationPermissions: WindowsRawSecurityDescriptor.View
     ) throws(PlatformError) {
         try self.init(path: path, options: options, creationPermissions: .securityDescriptor(creationPermissions))
     }
@@ -104,28 +104,7 @@ extension AppendHandle {
     public init(
         forFileAt path: FilePath,
         options: FileOperationOptions.OpenForWriting = .editFile(),
-        creationPermissions: borrowing WindowsAbsoluteSecurityDescriptor
-    ) throws(PlatformError) {
-        try self.init(
-            forFileAt: path,
-            options: options,
-            creationPermissions: creationPermissions.view
-        )
-    }
-
-
-    /// Opens a file handle for the file at the specified path.
-    /// - Parameters:
-    ///   - path: The path of the file to open.
-    ///   - options: The options for opening the file handle.
-    ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
-    /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
-    public init(
-        forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
-        creationPermissions: borrowing WindowsSelfRelativeSecurityDescriptor
+        creationPermissions: borrowing WindowsRawSecurityDescriptor
     ) throws(PlatformError) {
         try self.init(
             forFileAt: path,

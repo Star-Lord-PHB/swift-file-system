@@ -10,7 +10,7 @@ extension WindowsAccessCheckerTests {
     /// Value-level tests over constructed security descriptors; no files are involved.
     ///
     /// Expected masks are hand-computed from the DACL contents. Descriptors are built
-    /// through the independently tested `WindowsAbsoluteSecurityDescriptor` machinery
+    /// through the independently tested `WindowsRawSecurityDescriptor` machinery
     /// with SYSTEM as owner/group (so no owner-implied rights leak into results),
     /// except where a test targets the owner-implied grant itself.
     ///
@@ -72,8 +72,8 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
     private func makeSelfRelativeSD(
         owner: WindowsSid = .system,
         dacl: consuming WindowsRawAclState
-    ) -> WindowsSelfRelativeSecurityDescriptor {
-        WindowsAbsoluteSecurityDescriptor(dacl: dacl, owner: owner, group: .system).makeSelfRelative()
+    ) -> WindowsRawSecurityDescriptor {
+        WindowsRawSecurityDescriptor(dacl: dacl, owner: owner, group: .system).makeSelfRelative()
     }
 
 
@@ -163,7 +163,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
             let acl = WindowsRawAcl(entries: [
                 .init(permission: .readData, trustee: evaluatedTrustee)
             ])
-            let sd = WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl)).makeSelfRelative()
+            let sd = WindowsRawSecurityDescriptor(dacl: .acl(acl)).makeSelfRelative()
             _ = try WindowsAccessChecker().effectiveAccessMask(for: identity, whenAccessing: sd)
         }
 
@@ -255,7 +255,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
         let acl = WindowsRawAcl(entries: [
             .init(permission: permission, trustee: evaluatedTrustee)
         ])
-        let absoluteSD = WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
+        let absoluteSD = WindowsRawSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
         let selfRelativeSD = absoluteSD.makeSelfRelative()
         let checker = WindowsAccessChecker()
 
@@ -278,7 +278,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
         let acl = WindowsRawAcl(entries: [
             .init(permission: fileGenericRead, trustee: .everyone)
         ])
-        let absoluteSD = WindowsAbsoluteSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
+        let absoluteSD = WindowsRawSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
         let selfRelativeSD = absoluteSD.makeSelfRelative()
         let checker = WindowsAccessChecker()
 
@@ -356,7 +356,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
                     let acl = WindowsRawAcl(entries: [
                         .init(permission: permission, trustee: .init(sid: identity.rawId, type: .user))
                     ])
-                    let sd = WindowsAbsoluteSecurityDescriptor(
+                    let sd = WindowsRawSecurityDescriptor(
                         dacl: .acl(acl),
                         owner: .system,
                         group: .system

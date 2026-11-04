@@ -281,7 +281,7 @@ extension CopyItemHandler {
             }
         }
         #if canImport(WinSDK)
-        var dirStackTopFinalPermissions: WindowsSecurityDescriptorView? {
+        var dirStackTopFinalPermissions: WindowsRawSecurityDescriptor.View? {
             switch dirContext {
                 case .some(let dirContext): dirContext.stackTopFinalPermissions
                 case .none: nil

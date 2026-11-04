@@ -179,7 +179,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ///                      Defaults to all members except the audit entries.
     public func securityInfo(
         querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries
-    ) throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws(PlatformError) -> WindowsRawSecurityDescriptor {
         let flags = members.securityInfoFlags
         return try withUnsafeSystemHandleForMetadata(
             requiringAccess: .init(accessMask: flags.accessRequiredToQuery),

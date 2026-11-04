@@ -101,7 +101,7 @@ extension CopyItemHandler {
         }
 
         #if canImport(WinSDK)
-        var stackTopFinalPermissions: WindowsSecurityDescriptorView? {
+        var stackTopFinalPermissions: WindowsRawSecurityDescriptor.View? {
             @_lifetime(borrow self) get {
                 guard dirStack.isNotEmpty else { return nil }
                 switch dirStack.dirAttrsStack[dirStack.dirAttrsStack.count - 1] {
@@ -139,8 +139,8 @@ extension CopyItemHandler {
     #if canImport(WinSDK)
 
     private mutating func makeCurrentUserExtendedPermissionsForDirCopy(
-        _ sd: consuming WindowsAbsoluteSecurityDescriptor
-    ) throws(LowLevelError) -> WindowsAbsoluteSecurityDescriptor {
+        _ sd: consuming WindowsRawSecurityDescriptor
+    ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
         guard sd.dacl.case == .acl else {
             // NULL DACL or absent DACL already grants full access
             return sd
@@ -188,7 +188,7 @@ extension CopyItemHandler {
                     try errorCollector.handleError(permissionCopyError, operation: .copyPermissions)
                 }
                 let creationSD = try? InternalFS.getFileSecurity(forItemAt: path, flags: .dacl, followSymlink: false)
-                return .success(.finalized(creationSD?.makeAbsolute()))
+                return .success(.finalized(creationSD))
             case .success(_, let finalPermissions, let permissionCopyError):
                 if let permissionCopyError {
                     try errorCollector.handleError(permissionCopyError, operation: .copyPermissions)
@@ -228,16 +228,16 @@ extension CopyItemHandler {
         if let effectiveAccessMask = try? effectiveAccessMaskForCurrentProcess(whenAccessing: existingSD),
            effectiveAccessMask.contains(requiredAccessForDir)
         {
-            return .success(.finalized(existingSD.makeAbsolute()))
+            return .success(.finalized(existingSD))
         } else {
             do {
                 let extendedSD = try makeCurrentUserExtendedPermissionsForDirCopy(existingSD.makeAbsolute())
                 try setSecurityDescriptor(forItemAt: path, with: extendedSD.view)
                 return options.metadataCopyOptions.contains(.permissions)
-                    ? .success(.inheritanceFinalized(existingSD.makeAbsolute()))
-                    : .success(.recoveryWithInheritanceFinalized(existingSD.makeAbsolute()))
+                    ? .success(.inheritanceFinalized(existingSD))
+                    : .success(.recoveryWithInheritanceFinalized(existingSD))
             } catch {
-                return .success(.finalized(existingSD.makeAbsolute()))
+                return .success(.finalized(existingSD))
             }
         }
     }
@@ -262,14 +262,14 @@ extension CopyItemHandler {
         if let effectiveAccessMask = try? effectiveAccessMaskForCurrentProcess(whenAccessing: existingSD),
            effectiveAccessMask.contains(requiredAccessForDir)
         {
-            return .skipped(recoveryPermissions: .finalized(existingSD.makeAbsolute()))
+            return .skipped(recoveryPermissions: .finalized(existingSD))
         } else {
             do {
                 let extendedSD = try makeCurrentUserExtendedPermissionsForDirCopy(existingSD.makeAbsolute())
                 try setSecurityDescriptor(forItemAt: path, with: extendedSD.view)        
-                return .skipped(recoveryPermissions: .recoveryWithInheritanceFinalized(existingSD.makeAbsolute()))
+                return .skipped(recoveryPermissions: .recoveryWithInheritanceFinalized(existingSD))
             } catch {
-                return .skipped(recoveryPermissions: .finalized(existingSD.makeAbsolute()))
+                return .skipped(recoveryPermissions: .finalized(existingSD))
             }
         }
     }

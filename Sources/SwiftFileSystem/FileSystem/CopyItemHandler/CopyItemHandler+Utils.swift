@@ -206,7 +206,7 @@ extension CopyItemHandler {
         baseOn path: FilePath,
         access: UnsafeSystemHandle.OpenOptions.AccessMode,
         extraAccess: WindowsAccessMask,
-        permissions: WindowsSecurityDescriptorView?,
+        permissions: WindowsRawSecurityDescriptor.View?,
         platformOpenFlagsDiff: UnsafeSystemHandle.OpenOptions.NativeFlagDiff<UnsafeSystemHandle.OpenOptions.NativeOpenFlag> = .init()
     ) throws(LowLevelError) -> InternalFS.TmpFileResult {
 
@@ -277,7 +277,7 @@ extension CopyItemHandler {
 
 
     @_lifetime(borrow sd)
-    func makeOptionalSDView(_ sd: borrowing WindowsSelfRelativeSecurityDescriptor?) -> WindowsSecurityDescriptorView? {
+    func makeOptionalSDView(_ sd: borrowing WindowsRawSecurityDescriptor?) -> WindowsRawSecurityDescriptor.View? {
         return switch sd {
             case .some(let sd): sd.view
             case .none: nil

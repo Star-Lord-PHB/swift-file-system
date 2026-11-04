@@ -67,7 +67,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///                  there is an existing file.
     ///   - contents: The content to write to the new file, or `nil` for an empty file.
     @concurrent
-    func createFile(at path: FilePath, replaceExisting: Bool, permissions: WindowsSecurityDescriptorView, contents: ByteBuffer?) async throws(PlatformError)
+    func createFile(at path: FilePath, replaceExisting: Bool, permissions: WindowsRawSecurityDescriptor.View, contents: ByteBuffer?) async throws(PlatformError)
 
     /// Creates a new directory at the specified path.
     /// - Parameters:
@@ -79,7 +79,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// - Attention: the permission will only be applied to the leaf directory, not the intermediate 
     ///              directories
     @concurrent
-    func createDirectory(at path: FilePath, withIntermediateDirectories: Bool, permissions: WindowsSecurityDescriptorView) async throws(PlatformError)
+    func createDirectory(at path: FilePath, withIntermediateDirectories: Bool, permissions: WindowsRawSecurityDescriptor.View) async throws(PlatformError)
     #endif
 
     /// Removes the item at the specified path.
@@ -316,7 +316,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
         ofItemAt path: FilePath,
         querying members: FileOperationOptions.WindowsSecurityInfoMembers,
         followSymlink: Bool
-    ) async throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor
+    ) async throws(PlatformError) -> WindowsRawSecurityDescriptor
 
     /// Updates the Windows security descriptor of the item at the specified path.
     /// - Parameters:
@@ -410,24 +410,7 @@ extension AsyncFileSystemProtocol {
     public func createFile(
         at path: FilePath,
         replaceExisting: Bool = false,
-        permissions: borrowing WindowsAbsoluteSecurityDescriptor,
-        contents: ByteBuffer? = nil
-    ) async throws(PlatformError) {
-        try await createFile(at: path, replaceExisting: replaceExisting, permissions: permissions.view, contents: contents)
-    }
-
-    /// Creates a new file at the specified path.
-    /// - Parameters:
-    ///   - path: The path to create the new file.
-    ///   - replaceExisting: Whether to replace the existing file if there is one.
-    ///   - permissions: The security descriptor specifying the permissions for the new file, ignored if
-    ///                  there is an existing file.
-    ///   - contents: The content to write to the new file, or `nil` for an empty file.
-    @concurrent
-    public func createFile(
-        at path: FilePath,
-        replaceExisting: Bool = false,
-        permissions: borrowing WindowsSelfRelativeSecurityDescriptor,
+        permissions: borrowing WindowsRawSecurityDescriptor,
         contents: ByteBuffer? = nil
     ) async throws(PlatformError) {
         try await createFile(at: path, replaceExisting: replaceExisting, permissions: permissions.view, contents: contents)
@@ -447,25 +430,7 @@ extension AsyncFileSystemProtocol {
     public func createDirectory(
         at path: FilePath,
         withIntermediateDirectories: Bool = false,
-        permissions: borrowing WindowsAbsoluteSecurityDescriptor
-    ) async throws(PlatformError) {
-        try await createDirectory(at: path, withIntermediateDirectories: withIntermediateDirectories, permissions: permissions.view)
-    }
-
-    /// Creates a new directory at the specified path.
-    /// - Parameters:
-    ///   - path: The path to create the new directory.
-    ///   - withIntermediateDirectories: Whether to create intermediate directories if they do not exist.
-    ///   - permissions: The security descriptor specifying the permissions for the new directory, ignored 
-    ///                  if there is an existing directory.
-    /// 
-    /// - Attention: the permission will only be applied to the leaf directory, not the intermediate 
-    ///              directories
-    @concurrent
-    public func createDirectory(
-        at path: FilePath,
-        withIntermediateDirectories: Bool = false,
-        permissions: borrowing WindowsSelfRelativeSecurityDescriptor
+        permissions: borrowing WindowsRawSecurityDescriptor
     ) async throws(PlatformError) {
         try await createDirectory(at: path, withIntermediateDirectories: withIntermediateDirectories, permissions: permissions.view)
     }

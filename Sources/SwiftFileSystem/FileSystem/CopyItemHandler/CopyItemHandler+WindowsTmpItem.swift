@@ -23,12 +23,12 @@ extension CopyItemHandler {
     /// without that requirement, and the streams that cannot be created are reported one by one.
     mutating func makeWindowsTmpItem<CreationResult: ~Copyable>(
         parentPath: FilePath,
-        srcSD: WindowsSecurityDescriptorView?,
+        srcSD: WindowsRawSecurityDescriptor.View?,
         context: borrowing CopyContext,
         requiredAccessForNonExclusiveCreate: WindowsAccessMask,
         forNamedStreamCopy: Bool = false,
         isDir: Bool,
-        creationOperation: (borrowing Self, WindowsSecurityDescriptorView?) throws(LowLevelError) -> CreationResult
+        creationOperation: (borrowing Self, WindowsRawSecurityDescriptor.View?) throws(LowLevelError) -> CreationResult
     ) -> TmpItemCreationResult<CreationResult> {
 
         // Creating a named stream checks FILE_WRITE_DATA against the DACL of the item, a directory as well (MS-FSA
@@ -62,22 +62,22 @@ extension CopyItemHandler {
 
     fileprivate mutating func makeWindowsTmpItemOnce<CreationResult: ~Copyable>(
         parentPath: FilePath,
-        srcSD: WindowsSecurityDescriptorView?,
+        srcSD: WindowsRawSecurityDescriptor.View?,
         context: borrowing CopyContext,
         requiredAccessForNonExclusiveCreate: WindowsAccessMask,
         isDir: Bool,
-        creationOperation: (borrowing Self, WindowsSecurityDescriptorView?) throws(LowLevelError) -> CreationResult
+        creationOperation: (borrowing Self, WindowsRawSecurityDescriptor.View?) throws(LowLevelError) -> CreationResult
     ) -> TmpItemCreationResult<CreationResult> {
 
         let parentPath = parentPath.isEmpty ? FilePath(".") : parentPath
 
-        var parentDirCurrentSD: WindowsSelfRelativeSecurityDescriptor? = nil
+        var parentDirCurrentSD: WindowsRawSecurityDescriptor? = nil
 
         if context.dirStackTopHasPermissionsInheritanceFinalized,
            !options.metadataCopyOptions.contains(.permissions)
            || (srcSD != nil && !srcSD!.control.contains(.daclProtected) && !options.windowsPreserveExactDacl && !daclHasExplicitAcesOrIsEmpty(srcSD!))
         {
-            var finalPermissions: WindowsAbsoluteSecurityDescriptor? = nil
+            var finalPermissions: WindowsRawSecurityDescriptor? = nil
 
             if let parentDirFinalPermissions = context.dirStackTopFinalPermissions {
 
@@ -161,7 +161,7 @@ extension CopyItemHandler {
 
         } else {
 
-            let finalPermissions: WindowsAbsoluteSecurityDescriptor?
+            let finalPermissions: WindowsRawSecurityDescriptor?
             var permissionCopyError: LowLevelError? = nil
             do {
                 if let parentDirFinalPermissions = context.dirStackTopFinalPermissions {
@@ -249,7 +249,7 @@ extension CopyItemHandler {
     /// file is encrypted for the copier alone.
     mutating func makeWindowsTmpFileForCopy(
         baseOn dstPath: FilePath,
-        srcSD: WindowsSecurityDescriptorView?,
+        srcSD: WindowsRawSecurityDescriptor.View?,
         context: borrowing CopyContext,
         forNamedStreamCopy: Bool,
         encrypted: Bool

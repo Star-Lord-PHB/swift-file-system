@@ -36,8 +36,8 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
     }
 
 
-    private func makeSampleTargetSecurityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
-        return WindowsAbsoluteSecurityDescriptor(
+    private func makeSampleTargetSecurityDescriptor() -> WindowsRawSecurityDescriptor {
+        return WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(makeSampleTargetDacl())
         )
@@ -55,8 +55,8 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
     }
 
 
-    private func makeSampleInheritableParentSecurityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
-        return WindowsAbsoluteSecurityDescriptor(
+    private func makeSampleInheritableParentSecurityDescriptor() -> WindowsRawSecurityDescriptor {
+        return WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(makeSampleInheritableParentDacl())
         )
@@ -198,7 +198,7 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
 
         let securityBeforeReplace = try Support.ItemMetadata.captureSecurity(at: path)
 
-        let replacementSecurity = WindowsAbsoluteSecurityDescriptor(
+        let replacementSecurity = WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(.init(entries: [
                 .init(permission: .genericRead, trustee: .users)
@@ -231,7 +231,7 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
 
         let securityBeforeCreation = try Support.ItemMetadata.captureSecurity(at: path)
 
-        let replacementSecurity = WindowsAbsoluteSecurityDescriptor(
+        let replacementSecurity = WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(.init(entries: [
                 .init(permission: .genericRead, trustee: .users)

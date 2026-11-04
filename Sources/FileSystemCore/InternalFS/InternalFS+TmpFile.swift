@@ -97,7 +97,7 @@ extension InternalFS {
         in dirPath: FilePath, 
         prefix: FilePath.Component, 
         openOptions: UnsafeSystemHandle.OpenOptions, 
-        permissions: WindowsSecurityDescriptorView
+        permissions: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) -> TmpFileResult {
         for _ in 0 ..< 24 {
             let tmpPath = makeRandomTmpName(in: dirPath, prefix: prefix)
@@ -120,7 +120,7 @@ extension InternalFS {
     package static func makeTmpFileWithRandomName(
         baseOn path: FilePath, 
         openOptions: UnsafeSystemHandle.OpenOptions, 
-        permissions: WindowsSecurityDescriptorView
+        permissions: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) -> TmpFileResult {
         assert(path.lastComponent != nil, "base path for temp file must not be empty")
         return try makeTmpFileWithRandomName(

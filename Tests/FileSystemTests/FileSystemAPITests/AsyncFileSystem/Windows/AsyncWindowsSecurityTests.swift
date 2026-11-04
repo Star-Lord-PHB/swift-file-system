@@ -48,8 +48,8 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
     }
 
 
-    private static func makeSampleTargetSecurityDescriptor() -> WindowsAbsoluteSecurityDescriptor {
-        return WindowsAbsoluteSecurityDescriptor(
+    private static func makeSampleTargetSecurityDescriptor() -> WindowsRawSecurityDescriptor {
+        return WindowsRawSecurityDescriptor(
             control: .daclProtected,
             dacl: .acl(makeSampleTargetDacl())
         )

@@ -186,9 +186,9 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
         let descriptor = try Support.makeWindowsSecurityDescriptor(fromSddl: sddl)
 
-        #expect(descriptor.view.dacl?.aceCount == 1)
+        #expect(descriptor.view.dacl.value?.aceCount == 1)
 
-        if let dacl = descriptor.view.dacl {
+        if let dacl = descriptor.view.dacl.value {
             let ace = dacl[0]
 
             #expect(ace.type == type)
@@ -221,9 +221,9 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
         let descriptor = try Support.makeWindowsSecurityDescriptor(fromSddl: sddl)
 
-        #expect(descriptor.view.sacl?.aceCount == 1)
+        #expect(descriptor.view.sacl.value?.aceCount == 1)
 
-        if let sacl = descriptor.view.sacl {
+        if let sacl = descriptor.view.sacl.value {
             let ace = sacl[0]
 
             #expect(ace.type == type)
@@ -248,7 +248,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         let descriptor = try Support.makeWindowsSecurityDescriptor(fromSddl: sddl)
         var acl = WindowsRawAcl()
 
-        if let dacl = descriptor.view.dacl {
+        if let dacl = descriptor.view.dacl.value {
             acl.appendAce(dacl[0])
         }
 

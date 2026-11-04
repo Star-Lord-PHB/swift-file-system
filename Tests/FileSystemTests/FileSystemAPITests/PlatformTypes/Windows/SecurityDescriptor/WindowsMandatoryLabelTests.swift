@@ -175,7 +175,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsMandatoryLabelTests 
             }
         }
         following?.withRawAceView { sacl.appendAce($0) }
-        let absolute = WindowsAbsoluteSecurityDescriptor(sacl: .acl(sacl))
+        let absolute = WindowsRawSecurityDescriptor(sacl: .acl(sacl))
 
         let absoluteLabel = absolute.mandatoryLabel
         let selfRelativeLabel = absolute.makeSelfRelative().mandatoryLabel

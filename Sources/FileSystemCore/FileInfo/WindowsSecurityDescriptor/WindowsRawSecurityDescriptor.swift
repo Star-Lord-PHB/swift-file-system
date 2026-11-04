@@ -4,26 +4,44 @@ import PlatformCLib
 import SystemPackage
 
 
-/// Wrapper for Windows SECURITY_DESCRIPTOR that is absolute
-public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
+/// Wrapper of a Windows `SECURITY_DESCRIPTOR`, in either of its two formats.
+///
+/// ``control`` reports the current format through
+/// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/selfRelative``:
+/// - Self-relative: one buffer holds the header and all the members. Security descriptors read from the system have
+///   this format.
+/// - Absolute: the header points to separately allocated members. Security descriptors made by
+///   ``init(control:dacl:sacl:owner:group:)`` have this format.
+///
+/// Every member can be read and modified in both formats. Reading never changes the format. Modifying the DACL, the
+/// SACL, the owner or the group of a self-relative descriptor first converts it to absolute, which allocates a copy of
+/// each member, and it stays absolute afterwards. Modifying ``control`` happens in place in both formats. Use
+/// ``makeAbsolute()`` and ``makeSelfRelative()`` to get a copy in a specific format.
+public struct WindowsRawSecurityDescriptor: ~Copyable {
 
-    fileprivate let _psd: UnsafeOwnedMutableAutoPointer<SECURITY_DESCRIPTOR>
-    fileprivate(set) var _dacl: WindowsRawAclState
-    fileprivate(set) var _sacl: WindowsRawAclState
-    fileprivate(set) var _owner: WindowsSid?
-    fileprivate(set) var _group: WindowsSid?
+    // The whole descriptor when self-relative, only the header when absolute.
+    private var _psd: UnsafeOwnedMutableAutoPointer<SECURITY_DESCRIPTOR>
+    // The members `_psd` points to when absolute. They stay empty while self-relative, since `_psd` then holds them.
+    private var _dacl: WindowsRawAclState
+    private var _sacl: WindowsRawAclState
+    private var _owner: WindowsSid?
+    private var _group: WindowsSid?
 
     package var psd: UnsafeUnownedPointer<SECURITY_DESCRIPTOR> {
         @_lifetime(borrow self)
         get { _psd.unownedView().immutableCast() }
     }
 
+    private var isSelfRelative: Bool {
+        control.contains(.selfRelative)
+    }
+
     package init(
         psd: consuming UnsafeOwnedAutoPointer<SECURITY_DESCRIPTOR>,
-        dacl: consuming WindowsRawAclState,
-        sacl: consuming WindowsRawAclState,
-        owner: WindowsSid?,
-        group: WindowsSid?
+        dacl: consuming WindowsRawAclState = .absent,
+        sacl: consuming WindowsRawAclState = .absent,
+        owner: WindowsSid? = nil,
+        group: WindowsSid? = nil
     ) {
 
         self._psd = psd.unsafeMutableCast()
@@ -36,7 +54,7 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
 
     }
 
-    /// Create a new absolute security descriptor from an existing pointer to a SECURITY_DESCRIPTOR and its components.
+    /// Create a new security descriptor from an existing pointer to a SECURITY_DESCRIPTOR and its components.
     /// 
     /// - Parameters:
     ///   - sdPtr: A pointer to a SECURITY_DESCRIPTOR, whose ownership is transferred to this new instance.
@@ -46,7 +64,9 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
     ///   - owner: The owner SID associated with the SECURITY_DESCRIPTOR pointer.
     ///   - group: The group SID associated with the SECURITY_DESCRIPTOR pointer.
     /// 
-    /// - Attention: The components must match the member of the SECURITY_DESCRIPTOR and the descriptor must be absolute.
+    /// - Attention: The memory must be writable, since ``control`` is modified in place. For an absolute descriptor,
+    ///              the components must match the members of the SECURITY_DESCRIPTOR. A self-relative descriptor holds
+    ///              its members itself, so the components must be left out.
     public init(
         unsafeOwningSdPtr sdPtr: PSECURITY_DESCRIPTOR,
         allocator: WindowsMemoryAllocatorType,
@@ -106,16 +126,22 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
         to psdPtr: PSECURITY_DESCRIPTOR,
         type: WindowsACLType
     ) {
+        // Without the present flag, the Set functions only clear that flag and ignore their other parameters. Setting a
+        // NULL ACL first is what clears the defaulted flag and the pointer to the previous ACL.
         switch type {
             case .dacl:
                 switch state {
-                    case .absent:           SetSecurityDescriptorDacl(psdPtr, false, nil, false)
+                    case .absent:
+                        SetSecurityDescriptorDacl(psdPtr, true, nil, false)
+                        SetSecurityDescriptorDacl(psdPtr, false, nil, false)
                     case .null:             SetSecurityDescriptorDacl(psdPtr, true, nil, false)
                     case .acl(let acl):     SetSecurityDescriptorDacl(psdPtr, true, acl.pacl.unsafelyCastedMutableRawPtr, false)
                 }
             case .sacl:
                 switch state {
-                    case .absent:           SetSecurityDescriptorSacl(psdPtr, false, nil, false)
+                    case .absent:
+                        SetSecurityDescriptorSacl(psdPtr, true, nil, false)
+                        SetSecurityDescriptorSacl(psdPtr, false, nil, false)
                     case .null:             SetSecurityDescriptorSacl(psdPtr, true, nil, false)
                     case .acl(let acl):     SetSecurityDescriptorSacl(psdPtr, true, acl.pacl.unsafelyCastedMutableRawPtr, false)
                 }
@@ -123,53 +149,48 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
     }
 
     /// Get an unowned view of the security descriptor
-    public var view: WindowsSecurityDescriptorView {
-        .init(psd: psd)
+    public var view: View {
+        @_lifetime(borrow self)
+        get { .init(psd: psd) }
     }
 
-    /// Create a self-relative copy of the absolute security descriptor.
-    public func makeSelfRelative() -> WindowsSelfRelativeSecurityDescriptor {
-        do {
-            return try .init(converting: self)
-        } catch {
-            fatalError(
-                """
-                Unexpected failure when converting WindowsAbsoluteSecurityDescriptor to\
-                WindowsSelfRelativeSecurityDescriptor: \(error). This should not happen since the\
-                descriptor should have been validated. It can be a severe memory corruption issue (e.g.: the\
-                pointer used to initialize this type is unexpectedly mutated by some other owner) or a bug in\
-                the implementation.
-                """
-            )
-        }
+    /// Create an independent copy of the security descriptor in the same format, with the same control flags.
+    public func copy() -> WindowsRawSecurityDescriptor {
+        view.detach()
     }
 
-    /// Create an independent copy of the security descriptor, with its own copies of the control flags, ACLs, owner
-    /// and group.
-    public func copy() -> WindowsAbsoluteSecurityDescriptor {
-        var newCopy = WindowsAbsoluteSecurityDescriptor()
-        newCopy.dacl = self.dacl.copy()
-        newCopy.sacl = self.sacl.copy()
-        newCopy.owner = self.owner
-        newCopy.group = self.group
-        newCopy.copyControlBits(from: psd)
-        newCopy.preconditionValid()
-        return newCopy
+    /// Create an absolute copy of the security descriptor, with the same control flags except
+    /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/selfRelative``.
+    public func makeAbsolute() -> WindowsRawSecurityDescriptor {
+        view.detachAsAbsolute()
     }
 
-    // Must run after the members are set, since their setters clear the defaulted flags.
-    fileprivate mutating func copyControlBits(from source: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>) {
-        _psd.pointee.Sbz1 = source.pointee.Sbz1
-        _psd.pointee.Control = source.pointee.Control & (~WindowsSecurityDescriptorControl.ReadOnlyControlFlags.selfRelative.rawValue)
+    /// Create a self-relative copy of the security descriptor, with the same control flags except
+    /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/selfRelative``.
+    public func makeSelfRelative() -> WindowsRawSecurityDescriptor {
+        view.detachAsSelfRelative()
+    }
+
+    private mutating func ensureAbsolute() {
+        guard isSelfRelative else { return }
+        self = makeAbsolute()
     }
 
     fileprivate func preconditionValid(file: StaticString = #file, line: UInt = #line) {
 
         precondition(IsValidSecurityDescriptor(_psd.unsafeRawPtr), "Invalid security descriptor", file: file, line: line)
 
-        precondition(self.control.contains(.selfRelative) == false, "SECURITY_DESCRIPTOR is self-relative, expected absolute", file: file, line: line)
-
         let control = self.control
+
+        if control.contains(.selfRelative) {
+            precondition(
+                _dacl.isAbsent && _sacl.isAbsent && _owner == nil && _group == nil,
+                "A self-relative SECURITY_DESCRIPTOR holds its members itself",
+                file: file,
+                line: line
+            )
+            return
+        }
 
         // For .absent only the control bit is checked: clearing the present flag leaves the
         // ACL pointer field untouched, so a stale pointer may legitimately remain behind it.
@@ -195,13 +216,13 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
                 precondition(_psd.pointee.Sacl == acl.pacl.unsafelyCastedMutableRawPtr, "SACL pointer mismatch", file: file, line: line)
         }
 
-        let sidPtr = switch owner {
+        let sidPtr = switch _owner {
             case .some(let sid): sid.psid.unsafeResourcePtr
             case .none: nil as UnsafeMutableRawPointer?
         }
         precondition(_psd.pointee.Owner == sidPtr, "Owner SID pointer mismatch", file: file, line: line)
 
-        let groupSidPtr = switch group {
+        let groupSidPtr = switch _group {
             case .some(let sid): sid.psid.unsafeResourcePtr
             case .none: nil as UnsafeMutableRawPointer?
         }
@@ -212,6 +233,8 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
     /// Access the underlying SECURITY_DESCRIPTOR pointer within a closure for reading.
     ///
     /// - Parameter body: A closure for accessing the SECURITY_DESCRIPTOR pointer.
+    ///
+    /// The pointer refers to the descriptor in its current format, which is not converted.
     ///
     /// - Warning: Do not return or store the pointer outside the closure. The pointer is mutable only because the
     ///            Win32 APIs take `PSECURITY_DESCRIPTOR`, do not modify the descriptor or anything it references
@@ -224,10 +247,14 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
     ///
     /// - Parameter body: A closure for accessing and modifying the SECURITY_DESCRIPTOR pointer.
     ///
+    /// A self-relative descriptor is converted to absolute first, since the Win32 APIs that set a member reject the
+    /// self-relative format.
+    ///
     /// - Warning: Do not return or store the pointer outside the closure. The owner, group, DACL and SACL of the
     ///            descriptor must keep referring to the members of this instance, which is checked after the closure
     ///            returns or throws.
     public mutating func withUnsafeMutableSdPtr<R: ~Copyable, E: Error>(_ body: (PSECURITY_DESCRIPTOR) throws(E) -> R) throws(E) -> R {
+        ensureAbsolute()
         defer { preconditionValid() }
         return try body(_psd.unsafeRawPtr)
     }
@@ -236,14 +263,15 @@ public struct WindowsAbsoluteSecurityDescriptor: ~Copyable {
 
 
 
-// Every mutation of the descriptor and the members it points to goes through mutating members, borrowing members
-// only read them, and the descriptor only points to members owned by this instance, so concurrent borrows are safe;
-// @unchecked only because the stored pointer wrapper is not Sendable.
-extension WindowsAbsoluteSecurityDescriptor: @unchecked Sendable {}
+// Every mutation of the descriptor and the members it points to, including the conversion to absolute, goes through
+// mutating members. Borrowing members only read them and may make temporaries but never write back to self, and the
+// descriptor only points to memory owned by this instance, so concurrent borrows are safe; @unchecked only because the
+// stored pointer wrapper is not Sendable.
+extension WindowsRawSecurityDescriptor: @unchecked Sendable {}
 
 
 
-extension WindowsAbsoluteSecurityDescriptor {
+extension WindowsRawSecurityDescriptor {
 
     /// The revision number of the security descriptor.
     public var revision: DWORD {
@@ -254,6 +282,13 @@ extension WindowsAbsoluteSecurityDescriptor {
     }
 
     /// The control flags of the security descriptor.
+    ///
+    /// Setting the flags changes the writable ones in place, without converting the format of the descriptor. The
+    /// flags that are not writable can still change along with the descriptor:
+    /// - ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/selfRelative`` reports the current format, which
+    ///   changes when a member is modified, see ``WindowsRawSecurityDescriptor``.
+    /// - The present and defaulted flags of a member are written together with that member. Modifying a member means
+    ///   specifying it explicitly, which clears its defaulted flag.
     public var control: WindowsSecurityDescriptorControl {
         get {
             return .make(unsafeExtractingFromPSD: psd).control
@@ -270,10 +305,32 @@ extension WindowsAbsoluteSecurityDescriptor {
         }
     }
 
+    // Lends out an ACL slot of a self-relative descriptor as if it were owned. The deallocator frees nothing, so the
+    // buffer stays intact however the access ends. Only for a `_read`, which keeps the result from outliving the buffer.
+    private static func unsafeBorrowedAclState(_ state: WindowsRawAclState.View) -> WindowsRawAclState {
+        return switch state {
+            case .absent: .absent
+            case .null: .null
+            case .acl(let acl): .acl(.init(pacl: .init(owningPointer: acl.pacl.unsafeRawPtr, allocator: .custom { _ in })))
+        }
+    }
+
     /// The DACL state.
+    ///
+    /// Reading never copies the ACL. Any modifying access, even one that leaves the ACL as it was, converts a
+    /// self-relative descriptor to absolute and clears
+    /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/daclDefaulted``.
     public var dacl: WindowsRawAclState {
-        _read { yield _dacl }
+        _read {
+            if isSelfRelative {
+                let state = Self.unsafeBorrowedAclState(view.dacl)
+                yield state
+            } else {
+                yield _dacl
+            }
+        }
         _modify {
+            ensureAbsolute()
             // In a defer so the pointer is re-applied even when the caller throws during the
             // access, which aborts the coroutine and skips any code after the yield.
             defer { Self.unsafeApplyAclState(_dacl, to: _psd.unsafeRawPtr, type: .dacl) }
@@ -282,9 +339,21 @@ extension WindowsAbsoluteSecurityDescriptor {
     }
 
     /// The SACL state.
+    ///
+    /// Reading never copies the ACL. Any modifying access, even one that leaves the ACL as it was, converts a
+    /// self-relative descriptor to absolute and clears
+    /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/saclDefaulted``.
     public var sacl: WindowsRawAclState {
-        _read { yield _sacl }
+        _read {
+            if isSelfRelative {
+                let state = Self.unsafeBorrowedAclState(view.sacl)
+                yield state
+            } else {
+                yield _sacl
+            }
+        }
         _modify {
+            ensureAbsolute()
             defer { Self.unsafeApplyAclState(_sacl, to: _psd.unsafeRawPtr, type: .sacl) }
             yield &_sacl
         }
@@ -296,23 +365,36 @@ extension WindowsAbsoluteSecurityDescriptor {
     /// A label with ``WindowsACEFlags/inheritOnly`` only applies to child items, so Windows treats the
     /// item itself as unlabeled.
     public var mandatoryLabel: WindowsMandatoryLabel? {
-        guard let sacl = _sacl.value else { return nil }
-        return .init(firstIn: sacl)
+        view.mandatoryLabel
     }
 
     /// The owner SID, if present.
+    ///
+    /// Setting it converts a self-relative descriptor to absolute and clears
+    /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/ownerDefaulted``.
+    ///
+    /// - Note: Each read from a self-relative descriptor allocates a copy of the SID. Use ``view`` to read it without
+    ///         copying.
     public var owner: WindowsSid? {
-        get { _owner }
+        get { isSelfRelative ? view.owner?.detach() : _owner }
         set {
+            ensureAbsolute()
             SetSecurityDescriptorOwner(_psd.unsafeRawPtr, newValue?.psid.unsafeResourcePtr, false)
             _owner = newValue
         }
     }
 
     /// The group SID, if present.
+    ///
+    /// Setting it converts a self-relative descriptor to absolute and clears
+    /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/groupDefaulted``.
+    ///
+    /// - Note: Each read from a self-relative descriptor allocates a copy of the SID. Use ``view`` to read it without
+    ///         copying.
     public var group: WindowsSid? {
-        get { _group }
+        get { isSelfRelative ? view.group?.detach() : _group }
         set {
+            ensureAbsolute()
             SetSecurityDescriptorGroup(_psd.unsafeRawPtr, newValue?.psid.unsafeResourcePtr, false)
             _group = newValue
         }
@@ -334,130 +416,7 @@ extension WindowsAbsoluteSecurityDescriptor {
 
 
 
-extension WindowsAbsoluteSecurityDescriptor {
-
-    package init(converting selfRelativeSd: borrowing WindowsSelfRelativeSecurityDescriptor) throws(LowLevelError) {
-        try self.init(converting: selfRelativeSd.psd)
-    }
-
-
-    package init(converting selfRelativeSdPtr: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>) throws(LowLevelError) {
-        
-        var psd = nil as UnsafeMutablePointer<SECURITY_DESCRIPTOR>?
-        var pdacl = nil as UnsafeMutablePointer<ACL>?
-        var psacl = nil as UnsafeMutablePointer<ACL>?
-        var owner = nil as UnsafeMutablePointer<SID>?
-        var group = nil as UnsafeMutablePointer<SID>?
-
-        var sdSize = 0 as DWORD
-        var daclSize = 0 as DWORD
-        var saclSize = 0 as DWORD
-        var ownerSize = 0 as DWORD
-        var groupSize = 0 as DWORD
-
-        precondition(
-            MakeAbsoluteSD(
-                selfRelativeSdPtr.unsafelyCastedMutableRawPtr, 
-                psd, &sdSize, 
-                pdacl, &daclSize, 
-                psacl, &saclSize, 
-                owner, &ownerSize, 
-                group, &groupSize
-            ) == false,
-            "MakeAbsoluteSD should fail due to insufficient buffer for the first call"
-        )
-
-        let errorCode = GetLastError()
-        guard errorCode == ERROR_INSUFFICIENT_BUFFER else {
-            throw .init(rawSystemCode: errorCode)!
-        }
-
-        // MakeAbsoluteSD reports every size in bytes.
-        psd = UnsafeMutableRawPointer.allocate(byteCount: Int(sdSize), alignment: MemoryLayout<SECURITY_DESCRIPTOR>.alignment).assumingMemoryBound(to: SECURITY_DESCRIPTOR.self)
-
-        if daclSize > 0 {
-            pdacl = UnsafeMutableRawPointer.allocate(byteCount: Int(daclSize), alignment: MemoryLayout<ACL>.alignment).assumingMemoryBound(to: ACL.self)
-        }
-
-        if saclSize > 0 {
-            psacl = UnsafeMutableRawPointer.allocate(byteCount: Int(saclSize), alignment: MemoryLayout<ACL>.alignment).assumingMemoryBound(to: ACL.self)
-        }
-
-        if ownerSize > 0 {
-            owner = UnsafeMutableRawPointer.allocate(byteCount: Int(ownerSize), alignment: MemoryLayout<SID>.alignment).assumingMemoryBound(to: SID.self)
-        }
-
-        if groupSize > 0 {
-            group = UnsafeMutableRawPointer.allocate(byteCount: Int(groupSize), alignment: MemoryLayout<SID>.alignment).assumingMemoryBound(to: SID.self)
-        }
-
-        try execThrowingCFunction {
-            MakeAbsoluteSD(
-                selfRelativeSdPtr.unsafelyCastedMutableRawPtr, 
-                psd!, &sdSize, 
-                pdacl, &daclSize, psacl, &saclSize, 
-                owner, &ownerSize, group, &groupSize
-            )
-        }
-
-        // MakeAbsoluteSD preserves the present bits, so when it hands back no ACL pointer
-        // the control word tells a present-but-null ACL apart from an absent one.
-        let sourceControl = WindowsSecurityDescriptorControl.make(unsafeExtractingFromPSD: selfRelativeSdPtr).control
-
-        let dacl = switch pdacl {
-            case .some(let pdacl): .acl(.init(pacl: .init(owningPointer: pdacl, allocator: .swift)))
-            case .none: sourceControl.contains(.daclPresent) ? .null : .absent
-        } as WindowsRawAclState
-
-        let sacl = switch psacl {
-            case .some(let psacl): .acl(.init(pacl: .init(owningPointer: psacl, allocator: .swift)))
-            case .none: sourceControl.contains(.saclPresent) ? .null : .absent
-        } as WindowsRawAclState
-
-        self.init(
-            psd: .init(owningPointer: psd!, allocator: .swift),
-            dacl: dacl,
-            sacl: sacl,
-            owner: owner.map { .init(psid: .init(owningResource: $0, freeingFunc: { $0.deallocate() })) },
-            group: group.map { .init(psid: .init(owningResource: $0, freeingFunc: { $0.deallocate() })) }
-        )
-
-    }
-
-
-    package init(copying sdPtr: UnsafeUnownedPointer<SECURITY_DESCRIPTOR>) throws(LowLevelError) {
-
-        let view = WindowsSecurityDescriptorView(psd: sdPtr)
-
-        self.init()
-
-        self.dacl = if view.control.contains(.daclPresent) {
-            switch view.dacl?.detach() {
-                case .some(let dacl): .acl(dacl)
-                case .none: .null
-            }
-        } else {
-            .absent
-        }
-
-        self.sacl = if view.control.contains(.saclPresent) {
-            switch view.sacl?.detach() {
-                case .some(let sacl): .acl(sacl)
-                case .none: .null
-            }
-        } else {
-            .absent
-        }
-
-        self.owner = view.owner?.detach()
-        self.group = view.group?.detach()
-
-        self.copyControlBits(from: sdPtr)
-
-        self.preconditionValid()
-
-    }
-
+extension WindowsRawSecurityDescriptor {
 
     package static func makeForCurrentUser(fromPosixPermissions posixPermissions: FilePermissions, forDir: Bool = false) throws(LowLevelError) -> Self {
 

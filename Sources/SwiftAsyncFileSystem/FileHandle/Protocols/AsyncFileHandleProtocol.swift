@@ -222,7 +222,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     @concurrent
     public func securityInfo(
         querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries
-    ) async throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) async throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.securityInfo(querying: members)
         }

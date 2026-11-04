@@ -72,9 +72,9 @@ extension UnsafeSystemHandle {
 
         // Set up security descriptor only when file creation may occur. 
         let sd = if openOptions.willCreate, let creationPermissions {
-            try WindowsAbsoluteSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: creationPermissions)
+            try WindowsRawSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: creationPermissions)
         } else {
-            nil as WindowsAbsoluteSecurityDescriptor?
+            nil as WindowsRawSecurityDescriptor?
         }
         switch sd {
             case .some(let sd): securityAttributes.lpSecurityDescriptor = .init(sd.psd.unsafelyCastedMutableRawPtr)
@@ -137,12 +137,12 @@ extension UnsafeSystemHandle {
     /// - Returns: An ``UnsafeSystemHandle`` representing the opened file handle.
     /// 
     /// This is an overload of the `open(at:openOptions:creationPermissions:)` method that accepts a 
-    /// ``WindowsSecurityDescriptorView`` for specifying creation permissions, which allows for more 
+    /// ``WindowsRawSecurityDescriptor/View`` for specifying creation permissions, which allows for more 
     /// fine-grained control over the security attributes of the created file on Windows platforms.
     public static func open(
         at path: FilePath, 
         openOptions: OpenOptions = .init(), 
-        creationPermissions: WindowsSecurityDescriptorView
+        creationPermissions: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) -> UnsafeSystemHandle {
 
         if openOptions.openFlags & DWORD(FILE_FLAG_OPEN_REPARSE_POINT) != 0
@@ -188,33 +188,12 @@ extension UnsafeSystemHandle {
     /// - Returns: An ``UnsafeSystemHandle`` representing the opened file handle.
     /// 
     /// This is an overload of the `open(at:openOptions:creationPermissions:)` method that accepts a 
-    /// ``WindowsAbsoluteSecurityDescriptor`` for specifying creation permissions, which allows for more 
+    /// ``WindowsRawSecurityDescriptor`` for specifying creation permissions, which allows for more 
     /// fine-grained control over the security attributes of the created file on Windows platforms.
     public static func open(
         at path: FilePath, 
         openOptions: OpenOptions = .init(), 
-        creationPermissions: borrowing WindowsAbsoluteSecurityDescriptor
-    ) throws(LowLevelError) -> UnsafeSystemHandle {
-        return try open(at: path, openOptions: openOptions, creationPermissions: creationPermissions.view)
-    }
-
-
-    /// Opens a file handle at the specified path using the given open options
-    /// 
-    /// - Parameter path: The path to the file to open.
-    /// - Parameter openOptions: The options to use when opening the file.
-    /// - Parameter creationPermissions: The permissions to use when creating the file.
-    ///            Ignored if file creation is not requested.
-    /// 
-    /// - Returns: An ``UnsafeSystemHandle`` representing the opened file handle.
-    /// 
-    /// This is an overload of the `open(at:openOptions:creationPermissions:)` method that accepts a 
-    /// ``WindowsSelfRelativeSecurityDescriptor`` for specifying creation permissions, which allows for more 
-    /// fine-grained control over the security attributes of the created file on Windows platforms.
-    public static func open(
-        at path: FilePath, 
-        openOptions: OpenOptions = .init(), 
-        creationPermissions: borrowing WindowsSelfRelativeSecurityDescriptor
+        creationPermissions: borrowing WindowsRawSecurityDescriptor
     ) throws(LowLevelError) -> UnsafeSystemHandle {
         return try open(at: path, openOptions: openOptions, creationPermissions: creationPermissions.view)
     }

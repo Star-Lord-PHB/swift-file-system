@@ -21,7 +21,7 @@ extension FileSystem {
         ofItemAt path: FilePath,
         querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
-    ) throws(PlatformError) -> WindowsSelfRelativeSecurityDescriptor {
+    ) throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
             try InternalFS.getSecurityInfo(forItemAt: path, flags: members.securityInfoFlags, followSymlink: followSymlink)
         }
