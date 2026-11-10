@@ -164,14 +164,14 @@ extension CopyItemHandler {
                     try copyDarwinExtendedAttrs(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
                 }
                 try writeCachedFileTimes(forHandle: dstMetadataHandle!, cachedAttrs: srcAttrs)
-                try writeCachedPermissions(forHandle: dstMetadataHandle!, cachedAttrs: srcAttrs)
+                try writeCachedOwnershipAndPermissions(forHandle: dstMetadataHandle!, cachedAttrs: srcAttrs)
                 if srcMetadataHandle != nil {
                     try copyDarwinACL(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
                 }
             }
             #else
             try writeCachedFileTimes(forItemAt: dstTmpPath, cachedAttrs: srcAttrs, ignoringErrorIf: { $0.kind == .unsupported })
-            try writeCachedPermissions(forItemAt: dstTmpPath, cachedAttrs: srcAttrs, ignoringErrorIf: { $0.kind == .unsupported })
+            try writeCachedOwnershipAndPermissions(forItemAt: dstTmpPath, cachedAttrs: srcAttrs)
             #endif
         } catch {
             try? InternalFS.unlink(fileAt: dstTmpPath)

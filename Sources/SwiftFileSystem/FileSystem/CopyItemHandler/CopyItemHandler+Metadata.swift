@@ -45,8 +45,29 @@ extension CopyItemHandler {
         /// item has none.
         let extendedAttributes: OpaqueExtendedAttributeList?
         #else
+        /// The mode of the source with its special bits, when ``FileOperationOptions/MetadataCopyOptions/permissions``
+        /// is selected.
         let permission: FilePermissions?
+        /// The owner and group of the source, when ``FileOperationOptions/MetadataCopyOptions/ownership`` is
+        /// selected.
+        let ownership: PosixOwnership?
         #endif
+
+
+        init(basicInfo: FileInfo, membersToWrite: FileOperationOptions.MetadataCopyOptions) {
+            self.basicInfo = basicInfo
+            self.membersToWrite = membersToWrite
+            #if canImport(WinSDK)
+            self.securityDescriptor = nil
+            self.extendedAttributes = nil
+            #else
+            self.permission = nil
+            self.ownership = nil
+            #endif
+            #if os(Linux) || os(Android)
+            self.attributes = nil
+            #endif
+        }
 
 
         #if os(Linux) || os(Android)
@@ -58,6 +79,7 @@ extension CopyItemHandler {
             self.basicInfo = .init(stat: stat)
             self.attributes = membersToWrite.contains(.attributes) ? attributes : nil
             self.permission = membersToWrite.contains(.permissions) ? .init(rawValue: stat.st_mode & 0o7777) : nil
+            self.ownership = membersToWrite.contains(.ownership) ? .init(stat: stat) : nil
             self.membersToWrite = membersToWrite
         }
         #elseif canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
@@ -67,6 +89,7 @@ extension CopyItemHandler {
         ) {
             self.basicInfo = .init(stat: stat)
             self.permission = membersToWrite.contains(.permissions) ? .init(rawValue: stat.st_mode & 0o7777) : nil
+            self.ownership = membersToWrite.contains(.ownership) ? .init(stat: stat) : nil
             self.membersToWrite = membersToWrite
         }
         #elseif canImport(WinSDK)
@@ -89,9 +112,6 @@ extension CopyItemHandler {
 
     #if canImport(WinSDK)
     typealias PlatformPermissions = WindowsRawSecurityDescriptor
-    #else
-    typealias PlatformPermissions = FilePermissions
-    #endif
 
 
     enum ItemFinalPermissions: ~Copyable {
@@ -118,7 +138,6 @@ extension CopyItemHandler {
                 default: return false
             }
         }
-        #if canImport(WinSDK)
         var finalPermissions: WindowsRawSecurityDescriptor.View? {
             @_lifetime(borrow self)
             get {
@@ -134,7 +153,6 @@ extension CopyItemHandler {
                 }
             }
         }
-        #endif
         init(_ permissions: consuming PlatformPermissions?, isFinalized: Bool = false, isInheritanceFinalized: Bool = false, isRecovery: Bool = false) {
             switch consume permissions {
                 case .some(let permissions) where isFinalized: self = .finalized(permissions)
@@ -148,6 +166,7 @@ extension CopyItemHandler {
             }
         }
     }
+    #endif
 
 }
 
@@ -383,42 +402,6 @@ extension CopyItemHandler {
                 }
             case .none:
                 break
-        }
-    }
-    #endif
-
-
-    #if !canImport(WinSDK)
-    mutating func writeCachedPermissions(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
-        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
-    ) throws(RecursiveCopyAbortError) {
-        do {
-            if let permissions = cachedAttrs.permission {
-                try handle.setPosixPermissions(permissions)
-            }
-        } catch where ignorePredicate(error) {
-            // ignored
-        } catch {
-            try errorCollector.handleError(error, operation: .copyPermissions)
-        }
-    }
-
-
-    mutating func writeCachedPermissions(
-        forItemAt path: FilePath,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
-        ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
-    ) throws(RecursiveCopyAbortError) {
-        do {
-            if let permissions = cachedAttrs.permission {
-                try InternalFS.setPosixPermissions(forItemAt: path, permissions: permissions, followSymlink: false)
-            }
-        } catch where ignorePredicate(error) {
-            // ignored
-        } catch {
-            try errorCollector.handleError(error, operation: .copyPermissions)
         }
     }
     #endif

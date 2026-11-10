@@ -274,13 +274,13 @@ extension CopyItemHandler {
         var dirContext: CopyDirContext?
         var itemContext: CopyItemContext?
         var isEmpty: Bool { dirContext == nil && itemContext == nil }
+        #if canImport(WinSDK)
         var dirStackTopHasPermissionsInheritanceFinalized: Bool {
             switch dirContext {
                 case .some(let dirContext): dirContext.stackTopHasPermissionsInheritanceFinalized
                 case .none: true
             }
         }
-        #if canImport(WinSDK)
         var dirStackTopFinalPermissions: WindowsRawSecurityDescriptor.View? {
             switch dirContext {
                 case .some(let dirContext): dirContext.stackTopFinalPermissions

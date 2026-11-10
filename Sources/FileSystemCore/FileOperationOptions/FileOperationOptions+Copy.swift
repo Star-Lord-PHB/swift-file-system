@@ -36,6 +36,28 @@ extension FileOperationOptions {
             self.rawValue = rawValue
         }
         /// Whether to copy the permissions (Posix permissions or Windows DACL) of the source file
+        ///
+        /// On POSIX platforms, the set-user-ID and set-group-ID bits of the source run its programs as its owner and
+        /// group, so the copy only gets them when it gets that owner and group as well: with ``ownership`` selected
+        /// too, and only once the owner and group written to the copy read back as those of the source. Otherwise
+        /// they are left out, which is not reported. The sticky bit goes with the permissions.
+        ///
+        /// A directory may have set-ID bits of its own, which do not come from its source: the set-group-ID a new
+        /// directory inherits from its parent, and those of an existing directory copied into. They are kept unless
+        /// the set-ID bits of the source replace them.
+        ///
+        /// A special bit the system does not let the process set is left out, the other bits being written, and is
+        /// reported with ``RecursiveCopyResult/ItemOperation/copyPermissions``: a set-group-ID for a group the process
+        /// is not in, or a sticky bit on a file of the BSDs. So is an existing directory losing one of its own set-ID
+        /// bits; a new directory losing the one it inherits is not reported. Where the permissions cannot be written at
+        /// all, which is reported as well, a new item keeps those it was created with, and an existing directory those
+        /// it has.
+        ///
+        /// - Attention: With the default ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``
+        ///   strategy, a copy that cannot set some special bit throws once it has finished: for example ``all`` copying
+        ///   a set-group-ID item whose group the process is not in, or ``default`` copying into an existing
+        ///   set-group-ID directory whose group the process is not in, with other permissions than its source. With
+        ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError``, such a file is not copied.
         public static let permissions: MetadataCopyOptions = .init(rawValue: 1 << 0)
         /// Whether to copy the access time of the source file
         private static let accessTime: MetadataCopyOptions = .init(rawValue: 1 << 1)
@@ -55,7 +77,19 @@ extension FileOperationOptions {
         public static let extendedAttributes: MetadataCopyOptions = .init(rawValue: 1 << 5)
         /// Whether to copy the ownership (user and group) of the source file
         ///
-        /// - Note: Ownership is not copied yet, so this option currently has no effect.
+        /// An existing directory copied into gets the owner and group of its source as well. Only what differs is
+        /// written, and the owner and group written are read back.
+        ///
+        /// Giving an item another owner, or a group the process is not in, usually takes privileges. A failure, or an
+        /// owner or group read back that is not the source's (a volume ignoring owners does not fail), is reported
+        /// with ``RecursiveCopyResult/ItemOperation/copyOwnership``, once for each item; unless the error strategy
+        /// aborts there, the item itself is still copied.
+        ///
+        /// With ``permissions`` selected as well, the copy keeps the set-user-ID and set-group-ID bits of its source
+        /// only when it gets the owner and group of the source (see ``permissions``), and a new file or directory stays
+        /// closed to its group and to others until its owner and group are written.
+        ///
+        /// - Note: The ownership is not copied on Windows yet, so this option has no effect there.
         public static let ownership: MetadataCopyOptions = .init(rawValue: 1 << 6)
 
         /// Whether to copy the Darwin ACL of the source file (only applicable on Apple platforms)
@@ -69,6 +103,9 @@ extension FileOperationOptions {
         ///   there.
         public static var timestamps: MetadataCopyOptions { [.accessTime, .modificationTime, .creationTime] }
         /// Every option: ``default`` plus ``ownership``
+        ///
+        /// - Attention: A process gets a ``RecursiveCopyResult/ItemOperation/copyOwnership`` error for each item whose
+        ///   owner or group it may not set, such as the items of another user for a process that is not root.
         public static var all: MetadataCopyOptions { 
             [.permissions, .timestamps, .attributes, .extendedAttributes, .ownership, .darwinACL] 
         }

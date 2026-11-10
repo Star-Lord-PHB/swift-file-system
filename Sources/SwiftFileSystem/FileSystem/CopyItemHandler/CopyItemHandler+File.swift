@@ -170,11 +170,18 @@ extension CopyItemHandler {
                 }
         }
 
+        // Created without special bits, they come after the owner and group. With the owner and group to copy too, the
+        // file stays closed to group and others until then. It starts with the group of its parent or of the process,
+        // which may not be the group the source permissions are meant for, and a handle opened meanwhile keeps its
+        // access
+        let creationPermissions = srcFileAttrs.permission?.intersection(
+            srcFileAttrs.ownership != nil ? .ownerReadWriteExecute : .init(rawValue: 0o777)
+        )
         do {
             let tmpFileResult = try InternalFS.makeTmpFileWithRandomName(
                 baseOn: dstPath, 
                 openOptions: .init(access: .writeOnly, creation: .assertMissing, followSymlink: false), 
-                permissions: srcFileAttrs.permission?.intersection(.init(rawValue: 0o777))
+                permissions: creationPermissions
             )
             tmpDstPath = tmpFileResult.path
             dstHandle = tmpFileResult.takeHandle()
@@ -224,8 +231,9 @@ extension CopyItemHandler {
             #if canImport(Darwin)
             try copyDarwinExtendedAttrs(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
+            // Times before the chown, once the file belongs to someone else we may not set them anymore
             try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
-            try writeCachedPermissions(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+            try writeCachedOwnershipAndPermissions(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
             #if canImport(Darwin)
             try copyDarwinACL(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif

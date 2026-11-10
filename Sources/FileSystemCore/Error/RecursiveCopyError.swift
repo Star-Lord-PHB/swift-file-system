@@ -81,6 +81,7 @@ extension RecursiveCopyResult {
             case copyMetadata
             case copyTimes
             case copyPermissions
+            case copyOwnership
             case copyFlags
             case copyExtendedAttributes
             case copyDarwinACL
@@ -106,6 +107,8 @@ extension RecursiveCopyResult {
         public static var copyTimes: Self { .init(.copyTimes) }
         /// Operation to copy the permissions of the item.
         public static var copyPermissions: Self { .init(.copyPermissions) }
+        /// Operation to copy the owner and group of the item.
+        public static var copyOwnership: Self { .init(.copyOwnership) }
         /// Operation to copy the flags (file attributes) of the item.
         public static var copyFlags: Self { .init(.copyFlags) }
         /// Operation to copy the extended attributes of the item.
@@ -210,6 +213,7 @@ extension RecursiveCopyResult.ItemOperation: CustomStringConvertible {
             case .copyMetadata:             "copyMetadata"
             case .copyTimes:                "copyTimes"
             case .copyPermissions:          "copyPermissions"
+            case .copyOwnership:            "copyOwnership"
             case .copyFlags:                "copyFlags"
             case .copyExtendedAttributes:   "copyExtendedAttributes"
             case .copyDarwinACL:            "copyDarwinACL"
