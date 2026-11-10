@@ -147,6 +147,25 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
     }
 
 
+    @Test(arguments: SrcLinkKind.allCases)
+    func `Preserves a symlink's own times`(srcKind: SrcLinkKind) throws {
+
+        try Support.requireSymlinkCopyAvailable(in: workspace)
+        let link = try makeSrcLink(srcKind)
+        try Support.ageAccessTime(at: link)
+        let linkTimes = try Support.ItemMetadata.Times.capture(at: link)
+        let dst = workspace.path("dst-link")
+
+        try fileSystem.copyItem(at: link, to: dst)
+
+        // The written times are the link's own, set without following it.
+        let dstTimes = try Support.ItemMetadata.Times.capture(at: dst)
+        #expect(dstTimes.access == linkTimes.access)
+        #expect(dstTimes.modification == linkTimes.modification)
+
+    }
+
+
     @Test(
         arguments: [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption],
                    SrcLinkKind.allCases

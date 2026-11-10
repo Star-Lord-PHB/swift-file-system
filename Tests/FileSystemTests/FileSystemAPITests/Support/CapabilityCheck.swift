@@ -395,6 +395,36 @@ extension FileSystemTestSupport {
         }
     }
     #else
+    /// Cancels the test when giving an item the owner and group of the item at `path` would not be
+    /// refused for a lack of permission. Another owner alone does not say so: a process may hold
+    /// `CAP_CHOWN` without being root, and in a user namespace the ids may be unmapped (`EINVAL`).
+    ///
+    /// The check gives a probe file at a fixed path in the workspace the owner and group of the item and
+    /// removes it again; any other failure than these fails the test. Call it at most once per workspace.
+    static func requireOwnerNotAssignable(
+        ofItemAt path: FilePath,
+        in workspace: Workspace,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let ownership = try ItemMetadata.captureSecurity(at: path, sourceLocation: sourceLocation).ownership
+        let probe = try workspace.makeFile(at: "owner-probe", sourceLocation: sourceLocation)
+        let result = probe.withPlatformString { lchown($0, ownership.owner.rawId, ownership.group.rawId) }
+        let error = errno
+        try #require(
+            probe.withPlatformString { unlink($0) } == 0,
+            "Removing the probe file failed with errno \(errno)",
+            sourceLocation: sourceLocation
+        )
+        if result == 0 || error == EINVAL {
+            try Test.cancel(
+                "Giving an item the owner of \(path) is not refused for a lack of permission here (result \(result), errno \(error))",
+                sourceLocation: sourceLocation
+            )
+        }
+        try #require(error == EPERM, "lchown failed with errno \(error)", sourceLocation: sourceLocation)
+    }
+
+
     /// Cancels the test when the process is not subject to POSIX permission checks, so a denial
     /// the test sets up would not take effect: root bypasses the permission bits.
     static func requirePermissionChecksEnforced(

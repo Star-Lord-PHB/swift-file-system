@@ -119,8 +119,8 @@ extension FileSystemAPITests.CopyTests.InodeFlagCopyTests {
 
         // NOTE: Linux-specific pin — symlinks carry no inode flags, and Linux does not
         // support chmod on a symlink either; the copy skips both silently instead of
-        // reporting per-item errors. The times themselves are asserted by the POSIX
-        // permission group's symlink test.
+        // reporting per-item errors. The link's own times are asserted by
+        // `Preserves a symlink's own times` in the Symlink-as-link group.
         let target = try workspace.makeFile(at: "target.txt", contents: "target contents")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
         let dst = workspace.path("dst-link")

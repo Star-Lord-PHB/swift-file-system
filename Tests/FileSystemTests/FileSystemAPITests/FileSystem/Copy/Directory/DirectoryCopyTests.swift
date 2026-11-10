@@ -190,13 +190,23 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyTests {
             }
         }
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let inheritedBit = try FileSystemAPITests.CopyTests.inheritedSetGIDBit(in: workspace.root)
 
         try fileSystem.copyItem(at: src, to: dst)
 
         // NOTE: When running as root the read-only modes do not restrict the copy, but the
         // exact final modes below are still asserted. Populating the destination relies on
-        // the temporary u+rwx window; the committed modes must match the source exactly.
-        try Support.expectTree(at: dst, matches: srcSnapshot, using: .copiedItem)
+        // the temporary u+rwx window; the committed modes must match the source exactly,
+        // except that the new directories also keep the set-GID bit they inherit.
+        var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
+        try expectation.updatePolicies([
+            "": .copiedItem.excluding(.permissions),
+            "sub": .copiedItem.excluding(.permissions),
+        ])
+        try Support.expectTree(at: dst, matches: expectation)
+        let dirPermissions = FilePermissions(rawValue: 0o500).union(inheritedBit)
+        #expect(try Support.ItemMetadata.captureSecurity(at: dst).permissions == dirPermissions)
+        #expect(try Support.ItemMetadata.captureSecurity(at: dst.appending("sub")).permissions == dirPermissions)
 
     }
 
