@@ -54,6 +54,32 @@ extension FileSystemTestSupport {
     }
 
 
+    /// The owner the process token gives the items it creates (`TokenOwner`): the user, or
+    /// Administrators for an elevated token.
+    static func currentTokenOwner(
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsSid {
+        var optionalToken = nil as HANDLE?
+        try #require(
+            OpenProcessToken(GetCurrentProcess(), DWORD(TOKEN_QUERY), &optionalToken),
+            sourceLocation: sourceLocation
+        )
+        let token = try #require(optionalToken, sourceLocation: sourceLocation)
+        defer { CloseHandle(token) }
+        return try withTokenInformation(
+            token: token,
+            informationClass: TokenOwner,
+            sourceLocation: sourceLocation
+        ) { buffer in
+            let tokenOwner = buffer.assumingMemoryBound(to: TOKEN_OWNER.self)
+            return try copyWindowsSid(
+                try #require(tokenOwner.pointee.Owner, sourceLocation: sourceLocation),
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+
     /// The integrity level of the process token, the last sub-authority of its label SID.
     static func callerIntegrityLevel(
         sourceLocation: SourceLocation = #_sourceLocation

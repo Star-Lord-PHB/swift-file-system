@@ -46,12 +46,13 @@ extension AsyncFileSystemAPITests.CopyTests {
     /// Policy for an existing directory whose metadata the copy overwrites in place.
     ///
     /// On Darwin and FreeBSD the copy writes the creation time by lowering the destination's
-    /// birth time, which cannot raise an older value. On Windows the directory keeps its own DACL.
+    /// birth time, which cannot raise an older value. On Windows the directory keeps its whole
+    /// security descriptor, its DACL, owner and group.
     static var overwrittenExistingDirPolicy: FileSystemTestSupport.ItemComparisonPolicy {
         #if canImport(Darwin) || os(FreeBSD)
         .copiedItem.excluding(.creationTime)
         #elseif canImport(WinSDK)
-        .copiedItem.excluding(.permissions)
+        .copiedItem.excluding([.permissions, .ownership])
         #else
         .copiedItem
         #endif

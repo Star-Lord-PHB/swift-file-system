@@ -394,6 +394,83 @@ extension FileSystemTestSupport {
             )
         }
     }
+
+
+    /// Cancels the test when the current token may give an item the owner of any of the items at
+    /// `paths`, as an enabled `SeRestorePrivilege` or an owner group (`SE_GROUP_OWNER`) lets it.
+    ///
+    /// The check creates a probe file at a fixed path in the workspace, opened with `WRITE_OWNER` at
+    /// its creation so that it does not depend on the DACL the workspace gives it, and natively
+    /// writes each distinct owner in turn: a refused owner write changes nothing. Only
+    /// `ERROR_INVALID_OWNER` for all of them lets the test go on; any other failure fails it. The
+    /// probe is deleted on close. Call it at most once per workspace.
+    static func requireOwnerNotAssignable(
+        ofItemsAt paths: [FilePath],
+        in workspace: Workspace,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        var owners = [WindowsSid]()
+        for path in paths {
+            let owner = try ItemMetadata.captureSecurity(at: path, sourceLocation: sourceLocation)
+                .owner.rawId
+            if !owners.contains(owner) {
+                owners.append(owner)
+            }
+        }
+        let probe = workspace.path("owner-probe")
+        let handle = probe.withPlatformString { probePointer in
+            CreateFileW(
+                probePointer,
+                DWORD(WRITE_OWNER) | DWORD(DELETE),
+                0,
+                nil,
+                DWORD(CREATE_NEW),
+                DWORD(FILE_ATTRIBUTE_NORMAL) | DWORD(FILE_FLAG_DELETE_ON_CLOSE),
+                nil
+            )
+        }
+        try #require(
+            handle != INVALID_HANDLE_VALUE,
+            "Creating the probe file failed with error \(GetLastError())",
+            sourceLocation: sourceLocation
+        )
+        defer { CloseHandle(handle) }
+        for owner in owners {
+            let result = owner.withUnsafePSid { ownerPointer in
+                SetSecurityInfo(
+                    handle,
+                    SE_FILE_OBJECT,
+                    DWORD(OWNER_SECURITY_INFORMATION),
+                    ownerPointer,
+                    nil,
+                    nil,
+                    nil
+                )
+            }
+            if result == ERROR_SUCCESS {
+                try Test.cancel(
+                    "The current token may give an item the owner \(owner)",
+                    sourceLocation: sourceLocation
+                )
+            }
+            try #require(
+                result == DWORD(ERROR_INVALID_OWNER),
+                "Writing the owner \(owner) failed with error \(result)",
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+
+    /// Cancels the test when the current token may give an item the owner of the item at `path`,
+    /// as ``requireOwnerNotAssignable(ofItemsAt:in:sourceLocation:)`` checks.
+    static func requireOwnerNotAssignable(
+        ofItemAt path: FilePath,
+        in workspace: Workspace,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        try requireOwnerNotAssignable(ofItemsAt: [path], in: workspace, sourceLocation: sourceLocation)
+    }
     #else
     /// Cancels the test when giving an item the owner and group of the item at `path` would not be
     /// refused for a lack of permission. Another owner alone does not say so: a process may hold

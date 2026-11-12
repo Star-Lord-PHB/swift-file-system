@@ -31,13 +31,13 @@ extension FileSystemAPITests.CopyTests {
     ///
     /// On Darwin and FreeBSD the copy writes the creation time by lowering the destination's
     /// birth time, which cannot raise an older value; the direction semantics get their own
-    /// tests in Metadata/BSD. On Windows the directory keeps its own DACL; Metadata/Windows
-    /// checks that it is left unchanged.
+    /// tests in Metadata/BSD. On Windows the directory keeps its whole security descriptor, its
+    /// DACL, owner and group; Metadata/Windows checks that it is left unchanged.
     static var overwrittenExistingDirPolicy: FileSystemTestSupport.ItemComparisonPolicy {
         #if canImport(Darwin) || os(FreeBSD)
         .copiedItem.excluding(.creationTime)
         #elseif canImport(WinSDK)
-        .copiedItem.excluding(.permissions)
+        .copiedItem.excluding([.permissions, .ownership])
         #else
         .copiedItem
         #endif
@@ -211,6 +211,180 @@ extension FileSystemAPITests.CopyTests {
             owner: .init(rawId: nobodyIDs.uid, platformKind: .user),
             group: .init(rawId: nobodyIDs.gid, platformKind: .group)
         )
+    }
+    #endif
+
+    #if canImport(WinSDK)
+    /// System items of SYSTEM and TrustedInstaller that a test may copy from. A test only ever reads
+    /// them.
+    static let windowsSystemFileCandidates: [FilePath] = [
+        #"C:\Windows\System32\drivers\etc\hosts"#,
+        #"C:\Windows\System32\drivers\etc\services"#,
+        #"C:\Windows\System32\drivers\etc\protocol"#,
+    ]
+    static let windowsSystemDirectoryCandidates: [FilePath] = [
+        #"C:\Windows\System32\drivers\etc"#,
+    ]
+
+
+    /// Returns the first of `candidates` that suits the test, belongs to another owner than the one
+    /// the process gives its own items (`TokenOwner`) and can be read, cancelling the test when there
+    /// is none. The read is checked as the copy opens: a file without backup semantics, a directory
+    /// with them.
+    ///
+    /// The candidates are system items, which a test only ever reads. An owner the process may still
+    /// assign is no reason to skip a candidate here: `requireOwnerNotAssignable` cancels for it.
+    static func requireReadableItemOfAnotherUser(
+        among candidates: [FilePath],
+        where isSuitable: (FilePath) -> Bool = { _ in true },
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> FilePath {
+        let tokenOwner = try FileSystemTestSupport.currentTokenOwner(sourceLocation: sourceLocation)
+        let item = candidates.first { candidate in
+            guard
+                isSuitable(candidate),
+                let security = try? FileSystemTestSupport.ItemMetadata.captureSecurity(at: candidate),
+                security.owner.rawId != tokenOwner
+            else { return false }
+            let attributes = candidate.withPlatformString { GetFileAttributesW($0) }
+            guard attributes != INVALID_FILE_ATTRIBUTES else { return false }
+            let isDirectory = attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
+            let handle = candidate.withPlatformString { candidatePointer in
+                CreateFileW(
+                    candidatePointer,
+                    DWORD(READ_CONTROL) | DWORD(FILE_READ_DATA),
+                    DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                    nil,
+                    DWORD(OPEN_EXISTING),
+                    isDirectory ? DWORD(FILE_FLAG_BACKUP_SEMANTICS) : 0,
+                    nil
+                )
+            }
+            guard let handle, handle != INVALID_HANDLE_VALUE else { return false }
+            CloseHandle(handle)
+            return true
+        }
+        guard let item else {
+            try Test.cancel(
+                "None of \(candidates) is a suitable, readable item of another owner",
+                sourceLocation: sourceLocation
+            )
+        }
+        return item
+    }
+
+
+    /// The owner and group the process gives the items it creates in `directory`, read from a probe
+    /// file created there and removed again. Expected default identities are taken from here rather
+    /// than from the token: over SMB or in a container the token does not tell.
+    static func defaultIdentity(
+        in directory: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> FileSystemTestSupport.ItemMetadata.Security.Ownership {
+        let probe = directory.appending("default-identity-probe-\(UUID().uuidString)")
+        try #require(
+            FileManager.default.createFile(atPath: probe.string, contents: nil),
+            sourceLocation: sourceLocation
+        )
+        defer { try? FileManager.default.removeItem(atPath: probe.string) }
+        return try FileSystemTestSupport.ItemMetadata.captureSecurity(
+            at: probe,
+            sourceLocation: sourceLocation
+        ).ownership
+    }
+
+
+    /// An owner the process may give an item other than the one it gives its new items in `directory`,
+    /// cancelling the test when there is none: the user for an elevated token, an owner group such as
+    /// Administrators in a container, none for a plain user.
+    static func requireAssignableOwner(
+        otherThanDefaultIn directory: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> PlatformIdentity {
+        let defaultOwner = try defaultIdentity(in: directory, sourceLocation: sourceLocation).owner.rawId
+        return try FileSystemTestSupport.requireReplacementOwner(
+            excluding: defaultOwner,
+            sourceLocation: sourceLocation
+        )
+    }
+
+
+    /// Installs on the directory at `path` a protected DACL that grants the current user full control
+    /// of the directory itself only, and gives the items later created in it nothing but the
+    /// inheritable entries of `inheritableEntries`, in SDDL. Restore with
+    /// `restoreEveryoneFullAccess(at:)`.
+    static func restrictNewItems(
+        inDirectoryAt path: FilePath,
+        to inheritableEntries: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let user = try FileSystemTestSupport.currentUserIdentity(sourceLocation: sourceLocation).rawId
+        let dacl = try FileSystemTestSupport.makeWindowsDacl(
+            fromSddl: "D:P(A;;FA;;;\(user.string))\(inheritableEntries)",
+            sourceLocation: sourceLocation
+        )
+        try FileSystemTestSupport.setProtectedNativeWindowsDacl(
+            dacl,
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+    }
+
+
+    /// Gives everyone full access to the directory at `path` through a protected DACL, so that the
+    /// workspace can remove it whatever the test leaves behind; call from a `defer`. The directory is
+    /// opened with `WRITE_DAC` alone, which a fixture denying `READ_CONTROL` still grants. Only the
+    /// directory itself is sure to take it: an item in it whose DACL grants no `WRITE_DAC` keeps its
+    /// own and is removed through the `FILE_DELETE_CHILD` of the directory.
+    ///
+    /// The propagating `SetSecurityInfo` reads the current security descriptor of a directory first,
+    /// which takes `READ_CONTROL`; where it fails, the DACL is written alone through
+    /// `SetKernelObjectSecurity`, without reaching the items in the directory.
+    static func restoreEveryoneFullAccess(at path: FilePath) {
+        let dacl = WindowsRawAcl(entries: [
+            .init(
+                permission: .init(rawValue: DWORD(FILE_ALL_ACCESS)),
+                inheritance: .allSubItems,
+                trustee: .everyone
+            )
+        ])
+        let handle = path.withPlatformString { pathPointer in
+            CreateFileW(
+                pathPointer,
+                DWORD(WRITE_DAC),
+                DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                nil,
+                DWORD(OPEN_EXISTING),
+                DWORD(FILE_FLAG_BACKUP_SEMANTICS) | DWORD(FILE_FLAG_OPEN_REPARSE_POINT),
+                nil
+            )
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return }
+        defer { CloseHandle(handle) }
+        dacl.withUnsafePACL { daclPointer in
+            let result = SetSecurityInfo(
+                handle,
+                SE_FILE_OBJECT,
+                DWORD(DACL_SECURITY_INFORMATION) | DWORD(PROTECTED_DACL_SECURITY_INFORMATION),
+                nil,
+                nil,
+                daclPointer,
+                nil
+            )
+            guard result != ERROR_SUCCESS else { return }
+            var descriptor = SECURITY_DESCRIPTOR()
+            guard
+                InitializeSecurityDescriptor(&descriptor, DWORD(SECURITY_DESCRIPTOR_REVISION)),
+                SetSecurityDescriptorDacl(&descriptor, true, daclPointer, false),
+                SetSecurityDescriptorControl(
+                    &descriptor,
+                    SECURITY_DESCRIPTOR_CONTROL(SE_DACL_PROTECTED),
+                    SECURITY_DESCRIPTOR_CONTROL(SE_DACL_PROTECTED)
+                )
+            else { return }
+            _ = SetKernelObjectSecurity(handle, DWORD(DACL_SECURITY_INFORMATION), &descriptor)
+        }
     }
     #endif
 
