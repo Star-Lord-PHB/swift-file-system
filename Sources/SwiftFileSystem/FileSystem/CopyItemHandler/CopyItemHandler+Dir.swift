@@ -72,6 +72,8 @@ extension CopyItemHandler {
             let relativePath: FilePath
             let srcAttrs: CachedCopySrcItemAttrs
             let permissionsState: DirPermissionsState
+            /// Whether the directory was there before the copy, which keeps its own owner and group.
+            let isExistingDir: Bool
             var contentContext: CopyItemContentContext
 
             /// Closes the handles of the directory on both sides.
@@ -230,7 +232,7 @@ extension CopyItemHandler {
         } else {
             do {
                 let extendedSD = try makeCurrentUserExtendedPermissionsForDirCopy(existingSD.makeAbsolute())
-                try setSecurityDescriptor(forItemAt: path, with: extendedSD.view)
+                try setWindowsDacl(forItemAt: path, with: extendedSD.view)
                 return options.metadataCopyOptions.contains(.permissions)
                     ? .success(.init(finalPermissions: .inheritanceFinalized(existingSD)))
                     : .success(.init(finalPermissions: .recoveryWithInheritanceFinalized(existingSD)))
@@ -264,7 +266,7 @@ extension CopyItemHandler {
         } else {
             do {
                 let extendedSD = try makeCurrentUserExtendedPermissionsForDirCopy(existingSD.makeAbsolute())
-                try setSecurityDescriptor(forItemAt: path, with: extendedSD.view)        
+                try setWindowsDacl(forItemAt: path, with: extendedSD.view)        
                 return .skipped(permissionsState: .init(finalPermissions: .recoveryWithInheritanceFinalized(existingSD)))
             } catch {
                 return .skipped(permissionsState: .init(finalPermissions: .finalized(existingSD)))
@@ -509,7 +511,10 @@ extension CopyItemHandler {
                     )
                 }
                 #if canImport(WinSDK)
-                writeNonFinalizedPermissionsBestEffort(forItemAt: dstAbsolutePath(of: dirRelativePath), state.permissionsState.finalPermissions)
+                setNonFinalizedPermissionsNoReport(
+                    forItemAt: dstAbsolutePath(of: dirRelativePath), 
+                    finalPermissions: state.permissionsState.finalPermissions
+                )
                 #else
                 writeDirOwnershipAndPermissionsBestEffort(
                     forItemAt: dstAbsolutePath(of: dirRelativePath),
@@ -521,56 +526,6 @@ extension CopyItemHandler {
             }
         }
     }
-
-
-    #if canImport(WinSDK)
-    /// Writes back by path, ignoring errors, the permissions of a copied directory that are not in place yet: those
-    /// still to write, or those an existing directory had before they were extended for the copy.
-    fileprivate func writeNonFinalizedPermissionsBestEffort(forItemAt path: FilePath, _ permissions: borrowing ItemFinalPermissions) {
-        func write(_ permissions: borrowing PlatformPermissions) {
-            try? setSecurityDescriptor(forItemAt: path, with: permissions.view)
-        }
-        switch permissions {
-            case .some(let permissions): write(permissions)
-            case .inheritanceFinalized(.some(let permissions)): write(permissions)
-            case .recovery(let permissions): write(permissions)
-            case .recoveryWithInheritanceFinalized(let permissions): write(permissions)
-            default: break
-        }
-    }
-
-
-    fileprivate mutating func writeNonFinalizedPermissions(
-        forHandle handle: borrowing UnsafeSystemHandle, 
-        _ permissions: borrowing ItemFinalPermissions
-    ) throws(RecursiveCopyAbortError) -> Bool {
-        func write(_ permissions: borrowing PlatformPermissions) throws(LowLevelError) {
-            try setSecurityDescriptor(forHandle: handle, with: permissions.view)
-        }
-        switch permissions {
-            case .some(let permissions):
-                do {
-                    try write(permissions)
-                    return true
-                } catch {
-                    try errorCollector.handleError(error, operation: .copyPermissions)
-                }
-            case .inheritanceFinalized(.some(let permissions)): 
-                do {
-                    try write(permissions)
-                    return true
-                } catch {
-                    try errorCollector.handleError(error, operation: .copyPermissions)
-                }
-            case .recovery(let permissions): 
-                return (try? write(permissions)) != nil
-            case .recoveryWithInheritanceFinalized(let permissions): 
-                return (try? write(permissions)) != nil
-            default: return true
-        }
-        return false
-    }
-    #endif
 
 
     /// Commits the copy of a directory whose entries are all copied: writes back the access time of its source, then
@@ -719,7 +674,10 @@ extension CopyItemHandler {
         // An existing directory the copy skips only gets back the permissions it had before the copy.
         let dirIsSkipped = state.isExistingDir && options.existingTarget == .skip
         guard !dirIsSkipped else {
-            writeNonFinalizedPermissionsBestEffort(forItemAt: dstAbsPath, state.permissionsState.finalPermissions)
+            setNonFinalizedPermissionsNoReport(
+                forItemAt: dstAbsPath, 
+                finalPermissions: state.permissionsState.finalPermissions
+            )
             return nil
         }
 
@@ -766,12 +724,19 @@ extension CopyItemHandler {
                 }
             }
 
-            if state.permissionsState.finalPermissions.hasPermissionsToWrite || options.hasMetadataToCopy || !alternateStreams.isEmpty {
+            if state.permissionsState.finalPermissions.hasNonFinalizedPermissions || options.hasMetadataToCopy || !alternateStreams.isEmpty {
                 var requiredAccess = [.readAttributes] as WindowsAccessMask
                 if !options.metadataCopyOptions.isDisjoint(with: [.attributes, .timestamps]) { requiredAccess.insert(.writeAttributes) }
                 var bestEffortAccess = [WindowsAccessMask]()
                 if state.cachedAttrs.extendedAttributes != nil { bestEffortAccess.append(.writeExtendedAttrs) }
-                if state.permissionsState.finalPermissions.hasPermissionsToWrite { bestEffortAccess.append(.writeDAC) }
+                if state.permissionsState.finalPermissions.hasNonFinalizedPermissions { bestEffortAccess.append(.writeDAC) }
+                if state.cachedAttrs.ownership.isNotEmpty, !state.isExistingDir {
+                    if !state.permissionsState.finalPermissions.hasNonFinalizedPermissions {
+                        bestEffortAccess.append(.writeDAC)
+                    }
+                    bestEffortAccess.append(.writeOwner)
+                    bestEffortAccess.append(.readControl)
+                }
                 do {
                     dstHandle = try openHandleBestEffort(
                         forItemAt: dstAbsPath,
@@ -794,7 +759,10 @@ extension CopyItemHandler {
             }
 
         } catch {
-            writeNonFinalizedPermissionsBestEffort(forItemAt: dstAbsPath, state.permissionsState.finalPermissions)
+            setNonFinalizedPermissionsNoReport(
+                forItemAt: dstAbsPath, 
+                finalPermissions: state.permissionsState.finalPermissions
+            )
             throw error
         }
 
@@ -803,6 +771,7 @@ extension CopyItemHandler {
                 relativePath: dirRelativePath,
                 srcAttrs: state.cachedAttrs,
                 permissionsState: state.permissionsState,
+                isExistingDir: state.isExistingDir,
                 contentContext: .init(
                     srcHandle: srcHandle,
                     dstHandle: dstHandle,
@@ -817,13 +786,17 @@ extension CopyItemHandler {
                 dstAbsPath: dstAbsPath,
                 dstHandle: dstHandle,
                 srcAttrs: state.cachedAttrs,
-                finalPermissions: state.permissionsState.finalPermissions
+                finalPermissions: state.permissionsState.finalPermissions,
+                isExistingDir: state.isExistingDir
             )
             do {
                 try dstHandle.close()
             } catch { try errorCollector.handleError(error, operation: .releaseResources) }
         } else {
-            writeNonFinalizedPermissionsBestEffort(forItemAt: dstAbsPath, state.permissionsState.finalPermissions)
+            setNonFinalizedPermissionsNoReport(
+                forItemAt: dstAbsPath, 
+                finalPermissions: state.permissionsState.finalPermissions
+            )
         }
 
         return nil
@@ -846,7 +819,10 @@ extension CopyItemHandler {
         do {
             contentResult = try copyItemContentStep(&pendingDirCommit.contentContext)
         } catch {
-            writeNonFinalizedPermissionsBestEffort(forItemAt: dstAbsPath, pendingDirCommit.permissionsState.finalPermissions)
+            setNonFinalizedPermissionsNoReport(
+                forItemAt: dstAbsPath, 
+                finalPermissions: pendingDirCommit.permissionsState.finalPermissions
+            )
             try? pendingDirCommit.close()
             throw error
         }
@@ -864,7 +840,8 @@ extension CopyItemHandler {
             dstAbsPath: dstAbsPath,
             dstHandle: pendingDirCommit.contentContext.dstHandle,
             srcAttrs: pendingDirCommit.srcAttrs,
-            finalPermissions: pendingDirCommit.permissionsState.finalPermissions
+            finalPermissions: pendingDirCommit.permissionsState.finalPermissions,
+            isExistingDir: pendingDirCommit.isExistingDir
         )
         do {
             try pendingDirCommit.close()
@@ -875,27 +852,33 @@ extension CopyItemHandler {
     }
 
 
-    /// Writes the metadata of a copied directory through `dstHandle`: extended attributes, times, DACL and attributes.
-    /// Permissions that cannot be written through the handle are written back by path, also when an error aborts the
-    /// copy.
+    /// Writes the metadata of a copied directory through `dstHandle`: extended attributes, times, owner, group and DACL,
+    /// and attributes. An error aborting the copy at the extended attributes or times, before the DACL is tried through
+    /// the handle, writes back by path the DACL not final yet. Once the DACL has been tried through the handle, it is not
+    /// written by path any more, whether it took or not. The owner and group are never written by path, and an existing
+    /// directory keeps its own.
     fileprivate mutating func writeDirMetadataWindows(
         dstAbsPath: FilePath,
         dstHandle: borrowing UnsafeSystemHandle,
         srcAttrs: borrowing CachedCopySrcItemAttrs,
-        finalPermissions: borrowing ItemFinalPermissions
+        finalPermissions: borrowing ItemFinalPermissions,
+        isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
 
-        var permissionsRecovered = false
-        defer {
-            // Always try to recover the permissions
-            if !permissionsRecovered {
-                writeNonFinalizedPermissionsBestEffort(forItemAt: dstAbsPath, finalPermissions)
-            }
+        do {
+            try writeCachedExtendedAttributes(forHandle: dstHandle, cachedAttrs: srcAttrs)
+            try writeCachedFileTimes(forHandle: dstHandle, cachedAttrs: srcAttrs)
+        } catch {
+            setNonFinalizedPermissionsNoReport(forItemAt: dstAbsPath, finalPermissions: finalPermissions)
+            throw error
         }
 
-        try writeCachedExtendedAttributes(forHandle: dstHandle, cachedAttrs: srcAttrs)
-        try writeCachedFileTimes(forHandle: dstHandle, cachedAttrs: srcAttrs)
-        permissionsRecovered = try writeNonFinalizedPermissions(forHandle: dstHandle, finalPermissions)
+        try writeCachedOwnershipAndPermissions(
+            forHandle: dstHandle,
+            cachedAttrs: srcAttrs,
+            finalPermissions: finalPermissions,
+            isExistingDir: isExistingDir
+        )
 
         try writeCachedItemFlags(forHandle: dstHandle, cachedAttrs: srcAttrs)
 

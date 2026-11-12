@@ -34,7 +34,14 @@ extension CopyItemHandler {
         #endif 
 
         #if canImport(WinSDK)
+        /// The security descriptor of the source, when ``FileOperationOptions/MetadataCopyOptions/permissions`` is
+        /// selected: what the DACL rules work from. It may hold the owner and group as well, which are never written
+        /// from it.
         let securityDescriptor: WindowsRawSecurityDescriptor?
+        /// The owner and group of the source, when ``FileOperationOptions/MetadataCopyOptions/ownership`` is selected,
+        /// they could be read and the volume of the source stores them. Kept apart from ``securityDescriptor``, whose
+        /// presence tells whether the permissions are copied.
+        let ownership: WindowsOwnership
         var sdView: WindowsRawSecurityDescriptor.View? {
             switch securityDescriptor {
                 case .some(let sd): return sd.view
@@ -59,6 +66,7 @@ extension CopyItemHandler {
             self.membersToWrite = membersToWrite
             #if canImport(WinSDK)
             self.securityDescriptor = nil
+            self.ownership = .init()
             self.extendedAttributes = nil
             #else
             self.permission = nil
@@ -96,11 +104,13 @@ extension CopyItemHandler {
         init(
             info: FileInfo,
             securityDescriptor: consuming WindowsRawSecurityDescriptor?,
+            ownership: WindowsOwnership,
             extendedAttributes: consuming OpaqueExtendedAttributeList?,
             membersToWrite: FileOperationOptions.MetadataCopyOptions
         ) {
             self.basicInfo = info
             self.securityDescriptor = membersToWrite.contains(.permissions) ? securityDescriptor : nil
+            self.ownership = membersToWrite.contains(.ownership) ? ownership : .init()
             self.extendedAttributes = membersToWrite.contains(.extendedAttributes) ? extendedAttributes : nil
             self.membersToWrite = membersToWrite
         }
@@ -108,65 +118,6 @@ extension CopyItemHandler {
 
         // MARK: TODO: add platform specific extended attributes if necessary
     }
-
-
-    #if canImport(WinSDK)
-    typealias PlatformPermissions = WindowsRawSecurityDescriptor
-
-
-    enum ItemFinalPermissions: ~Copyable {
-        case finalized(PlatformPermissions?)
-        case inheritanceFinalized(PlatformPermissions?)
-        case none
-        case some(PlatformPermissions)
-        case recovery(PlatformPermissions)
-        case recoveryWithInheritanceFinalized(PlatformPermissions)
-        var isInheritanceFinalized: Bool {
-            switch self {
-                case .finalized: return true
-                case .inheritanceFinalized: return true
-                case .recoveryWithInheritanceFinalized: return true
-                default: return false
-            }
-        }
-        var hasPermissionsToWrite: Bool {
-            switch self {
-                case .some: return true
-                case .recovery: return true
-                case .inheritanceFinalized(.some): return true
-                case .recoveryWithInheritanceFinalized: return true
-                default: return false
-            }
-        }
-        var finalPermissions: WindowsRawSecurityDescriptor.View? {
-            @_lifetime(borrow self)
-            get {
-                switch self {
-                    case .finalized(.some(let permissions)): return _overrideLifetime(permissions.view, borrowing: self)
-                    case .finalized(.none): return nil
-                    case .inheritanceFinalized(.some(let permissions)): return _overrideLifetime(permissions.view, borrowing: self)
-                    case .inheritanceFinalized(.none): return nil
-                    case .recovery(let permissions): return _overrideLifetime(permissions.view, borrowing: self)
-                    case .recoveryWithInheritanceFinalized(let permissions): return _overrideLifetime(permissions.view, borrowing: self)
-                    case .some(let permissions): return _overrideLifetime(permissions.view, borrowing: self)
-                    case .none: return nil
-                }
-            }
-        }
-        init(_ permissions: consuming PlatformPermissions?, isFinalized: Bool = false, isInheritanceFinalized: Bool = false, isRecovery: Bool = false) {
-            switch consume permissions {
-                case .some(let permissions) where isFinalized: self = .finalized(permissions)
-                case .some(let permissions) where isRecovery && isInheritanceFinalized: self = .recoveryWithInheritanceFinalized(permissions)
-                case .some(let permissions) where isRecovery: self = .recovery(permissions)
-                case .some(let permissions) where isInheritanceFinalized: self = .inheritanceFinalized(permissions)
-                case .some(let permissions): self = .some(permissions)
-                case .none where isFinalized: self = .finalized(nil)
-                case .none where isInheritanceFinalized: self = .inheritanceFinalized(nil)
-                case .none: self = .none
-            }
-        }
-    }
-    #endif
 
 }
 
@@ -185,24 +136,7 @@ extension CopyItemHandler {
         }
         guard let info else { return nil }
 
-        var sdFlags = [] as FileOperationOptions.WindowsSecurityInfoFlags
-        if options.metadataCopyOptions.contains(.permissions) {
-            sdFlags.insert(.dacl)
-        }
-        // if options.metadataCopyOptions.contains(.ownership) {
-        //     sdFlags.insert([.owner, .group])
-        // }
-        let sd = if !sdFlags.isEmpty {
-            try errorCollector.execute(operation: .copyPermissions) {
-                if options.windowsPreserveExactDacl {
-                    try handle.kernelObjectSecurity(sdFlags)
-                } else {
-                    try handle.securityInfo(sdFlags)
-                }
-            }
-        } else {
-            nil as WindowsRawSecurityDescriptor?
-        }
+        let securityResult = try readWindowsSrcSecurityForCopy(forHandle: handle)
 
         // A source on a file system without extended attributes has none; any other failure is reported and the
         // copy goes on without them.
@@ -222,7 +156,8 @@ extension CopyItemHandler {
 
         return .init(
             info: info,
-            securityDescriptor: sd,
+            securityDescriptor: securityResult.sd,
+            ownership: securityResult.ownership,
             extendedAttributes: extendedAttributes,
             membersToWrite: options.metadataCopyOptions
         )
@@ -272,24 +207,7 @@ extension CopyItemHandler {
         }
         guard let info else { return nil }
 
-        var sdFlags = [] as FileOperationOptions.WindowsSecurityInfoFlags
-        if options.metadataCopyOptions.contains(.permissions) {
-            sdFlags.insert(.dacl)
-        }
-        // if options.metadataCopyOptions.contains(.ownership) {
-        //     sdFlags.insert([.owner, .group])
-        // }
-        let sd = if !sdFlags.isEmpty {
-            try errorCollector.execute(operation: .copyPermissions) {
-                if options.windowsPreserveExactDacl {
-                    try InternalFS.getFileSecurity(forItemAt: path, flags: sdFlags, followSymlink: false)
-                } else {
-                    try InternalFS.getSecurityInfo(forItemAt: path, flags: sdFlags, followSymlink: false)
-                }
-            }
-        } else {
-            nil as WindowsRawSecurityDescriptor?
-        }
+        let securityResult = try readWindowsSrcSecurityForCopy(forItemAt: path)
 
         // Reading the extended attributes requires opening the item. A source on a file system without them has
         // none; any other failure is reported and the copy goes on without them.
@@ -318,7 +236,8 @@ extension CopyItemHandler {
 
         return .init(
             info: info,
-            securityDescriptor: sd,
+            securityDescriptor: securityResult.sd,
+            ownership: securityResult.ownership,
             extendedAttributes: extendedAttributes,
             membersToWrite: options.metadataCopyOptions
         )

@@ -396,8 +396,15 @@ extension CopyItemHandler {
             // named streams, the metadata, the cleanup and the rename.
             do {
                 var bestEffortAccess = [WindowsAccessMask]()
-                if finalPermissions.hasPermissionsToWrite { bestEffortAccess.append(.writeDAC) }
+                if finalPermissions.hasNonFinalizedPermissions { bestEffortAccess.append(.writeDAC) }
                 if srcAttrs.extendedAttributes != nil { bestEffortAccess.append(.writeExtendedAttrs) }
+                if srcAttrs.ownership.isNotEmpty {
+                    if !finalPermissions.hasNonFinalizedPermissions {
+                        bestEffortAccess.append(.writeDAC)
+                    }
+                    bestEffortAccess.append(.writeOwner)
+                    bestEffortAccess.append(.readControl)
+                }
                 dstHandle = try openHandleBestEffort(
                     forItemAt: tmpDstPath,
                     requiredAccess: [.readAttributes, .writeAttributes, .delete],
@@ -418,6 +425,7 @@ extension CopyItemHandler {
                 srcSD: srcAttrs.sdView,
                 context: context,
                 forNamedStreamCopy: !alternateStreams.isEmpty,
+                forOwnershipCopy: srcAttrs.ownership.isNotEmpty,
                 encrypted: false
             )
 

@@ -141,7 +141,8 @@ extension CopyItemHandler {
     /// copied, and only the read needing it is reported.
     var windowsSrcBestEffortAccessForCopy: [WindowsAccessMask] {
         var access = [WindowsAccessMask]()
-        if options.metadataCopyOptions.contains(.permissions) { access.append(.readControl) }
+        // The DACL, owner and group come from one read of the security descriptor
+        if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { access.append(.readControl) }
         if options.metadataCopyOptions.contains(.extendedAttributes) { access.append(.readExtentedAttrs) }
         return access
     }

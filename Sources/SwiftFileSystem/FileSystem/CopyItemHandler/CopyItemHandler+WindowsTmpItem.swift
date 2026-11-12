@@ -244,18 +244,23 @@ extension CopyItemHandler {
     /// `makeWindowsTmpItem`, which also requires the access its named streams need when it is `forNamedStreamCopy`.
     ///
     /// Everything else after the creation goes through the creation handle: content (or reparse point), extended
-    /// attributes, times, attributes, cleanup and the final rename. Rights requested at creation are granted
-    /// whatever DACL the new file gets, so the temp file needs no further access through it. An `encrypted` temp
-    /// file is encrypted for the copier alone.
+    /// attributes, times, owner, group and DACL, attributes, cleanup and the final rename. Rights requested at creation
+    /// are granted whatever DACL the new file gets, so the temp file needs no further access through it, except
+    /// `WRITE_DAC` and `WRITE_OWNER`: an effective OWNER RIGHTS entry of the new DACL that does not grant them drops
+    /// them silently, and a file created again without them after a refused creation only gets them through reopens
+    /// its DACL allows. It is opened with `WRITE_OWNER` as well when `forOwnershipCopy`. An `encrypted` temp file is
+    /// encrypted for the copier alone.
     mutating func makeWindowsTmpFileForCopy(
         baseOn dstPath: FilePath,
         srcSD: WindowsRawSecurityDescriptor.View?,
         context: borrowing CopyContext,
         forNamedStreamCopy: Bool,
+        forOwnershipCopy: Bool,
         encrypted: Bool
     ) -> TmpItemCreationResult<InternalFS.TmpFileResult> {
 
-        let tmpFileAccess = [.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask
+        let tmpFileAccess = ([.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask)
+            .union(forOwnershipCopy ? .writeOwner : [])
         let tmpFileOpenFlagsDiff = if encrypted {
             .init(rawInserted: DWORD(FILE_ATTRIBUTE_ENCRYPTED), rawRemoved: DWORD(FILE_ATTRIBUTE_NORMAL))
         } else {

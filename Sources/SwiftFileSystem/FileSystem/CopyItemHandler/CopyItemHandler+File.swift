@@ -337,6 +337,7 @@ extension CopyItemHandler {
             srcSD: srcAttrs.sdView,
             context: context,
             forNamedStreamCopy: !alternateStreams.isEmpty,
+            forOwnershipCopy: srcAttrs.ownership.isNotEmpty,
             encrypted: isEncrypted
         )
 
@@ -398,8 +399,8 @@ extension CopyItemHandler {
     ///
     /// The content goes through ``copyItemContentStep(_:)``: one block of the main stream of a regular file per step,
     /// then one block of the named streams per step, one stream after another. Once none is left, the extended
-    /// attributes, times, DACL and attributes are written, and the temp item is renamed onto its destination through
-    /// its handle. A context just made for a link has no stream being copied yet: the step opens its first named
+    /// attributes, times, owner, group and DACL, and attributes are written, and the temp item is renamed onto its
+    /// destination through its handle. A context just made for a link has no stream being copied yet: the step opens its first named
     /// stream, or completes the link at once when none can be opened.
     fileprivate mutating func copyItemStepWindows(context: consuming CopyItemContext) throws(RecursiveCopyAbortError) -> CopyItemContext? {
 
@@ -423,20 +424,14 @@ extension CopyItemHandler {
         }
 
         do {
-            //// Write the extended attributes, times, permissions and attributes to the temp item if needed.
+            //// Write the extended attributes, times, owner, group and DACL, and attributes to the temp item if needed.
             try writeCachedExtendedAttributes(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
             try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
-            switch context.dstFinalPermissions {
-                case .some(let finalPermissions):
-                    do {
-                        try setSecurityDescriptor(forHandle: context.contentContext.dstHandle, with: finalPermissions.view)
-                    } catch {
-                        try errorCollector.handleError(error, operation: .copyPermissions)
-                    }
-                case .recovery(let finalPermissions):
-                    try? setSecurityDescriptor(forHandle: context.contentContext.dstHandle, with: finalPermissions.view)
-                default: break
-            }
+            try writeCachedOwnershipAndPermissions(
+                forHandle: context.contentContext.dstHandle,
+                cachedAttrs: context.srcAttrs,
+                finalPermissions: context.dstFinalPermissions
+            )
             try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
         } catch {
             cleanTmpItem(handle: context.contentContext.dstHandle)

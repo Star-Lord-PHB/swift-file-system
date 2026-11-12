@@ -77,19 +77,27 @@ extension FileOperationOptions {
         public static let extendedAttributes: MetadataCopyOptions = .init(rawValue: 1 << 5)
         /// Whether to copy the ownership (user and group) of the source file
         ///
-        /// An existing directory copied into gets the owner and group of its source as well. Only what differs is
-        /// written, and the owner and group written are read back.
+        /// Only what differs is written, and the owner and group written are read back. On POSIX platforms, an existing
+        /// directory copied into gets the owner and group of its source as well; on Windows it keeps its own, as it
+        /// keeps its own DACL.
         ///
-        /// Giving an item another owner, or a group the process is not in, usually takes privileges. A failure, or an
-        /// owner or group read back that is not the source's (a volume ignoring owners does not fail), is reported
-        /// with ``RecursiveCopyResult/ItemOperation/copyOwnership``, once for each item; unless the error strategy
-        /// aborts there, the item itself is still copied.
+        /// Giving an item another owner usually takes privileges, and on POSIX platforms so does a group the process is
+        /// not in. On Windows any group can be written, but an owner other than the user of the process, or a group it
+        /// may assign as owner (Administrators for an elevated process), takes `SeRestorePrivilege` enabled, which the
+        /// copy does not do itself. Writing either takes `WRITE_OWNER`, which a new directory or directory link created
+        /// with the DACL it inherits only gets from that DACL or from a privilege the caller enabled, so it may not take
+        /// even its group. A failure, or an owner or group read back that is not the source's (a volume
+        /// ignoring owners does not fail), is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership``, once
+        /// for each item; unless the error strategy aborts there, the item itself is still copied. A Windows volume
+        /// without security descriptors (FAT) has no owner or group to copy from or to, and is not reported.
         ///
-        /// With ``permissions`` selected as well, the copy keeps the set-user-ID and set-group-ID bits of its source
-        /// only when it gets the owner and group of the source (see ``permissions``), and a new file or directory stays
-        /// closed to its group and to others until its owner and group are written.
+        /// On Windows, the group goes with this option alone, not with ``permissions``. The entries of the DACL for
+        /// OWNER RIGHTS apply to the new owner as they did to the old one: when the DACL cannot be written along with
+        /// the owner, the owner is not written.
         ///
-        /// - Note: The ownership is not copied on Windows yet, so this option has no effect there.
+        /// With ``permissions`` selected as well, on POSIX platforms the copy keeps the set-user-ID and set-group-ID
+        /// bits of its source only when it gets the owner and group of the source (see ``permissions``), and a new file
+        /// or directory stays closed to its group and to others until its owner and group are written.
         public static let ownership: MetadataCopyOptions = .init(rawValue: 1 << 6)
 
         /// Whether to copy the Darwin ACL of the source file (only applicable on Apple platforms)
@@ -105,7 +113,9 @@ extension FileOperationOptions {
         /// Every option: ``default`` plus ``ownership``
         ///
         /// - Attention: A process gets a ``RecursiveCopyResult/ItemOperation/copyOwnership`` error for each item whose
-        ///   owner or group it may not set, such as the items of another user for a process that is not root.
+        ///   owner or group it may not set, such as the items of another user for a process that is not root, or on
+        ///   Windows the items of another user, of SYSTEM or of TrustedInstaller for a process without
+        ///   `SeRestorePrivilege` enabled.
         public static var all: MetadataCopyOptions { 
             [.permissions, .timestamps, .attributes, .extendedAttributes, .ownership, .darwinACL] 
         }

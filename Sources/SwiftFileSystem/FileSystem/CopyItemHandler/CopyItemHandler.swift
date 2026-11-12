@@ -31,6 +31,10 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
 
     private var _currentUser: PlatformIdentity? = nil
 
+    #if canImport(WinSDK)
+    private var _srcVolumeStoresAcls: Bool? = nil
+    #endif
+
     var state: State? = .ready
 
     var fileContentCopyBuffer: ByteBuffer?
@@ -95,6 +99,33 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
         _currentUser = user
         return user
     }
+
+
+    #if canImport(WinSDK)
+    /// Whether the volume of the source stores security descriptors, checked once on the source root: the copy enters
+    /// no junction or mount point, so every source item is on that volume. When it cannot be told, it is assumed to
+    /// store them.
+    mutating func windowsSrcVolumeStoresAcls() -> Bool {
+        if let storesAcls = _srcVolumeStoresAcls {
+            return storesAcls
+        }
+        let storesAcls = if let handle = try? UnsafeSystemHandle.open(
+            at: srcAbsolutePath(of: .init()),
+            openOptions: .init(
+                access: .none,
+                followSymlink: false,
+                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                windowsExtraAccess: .readAttributes
+            )
+        ) {
+            windowsVolumeStoresAcls(forHandle: handle)
+        } else {
+            true
+        }
+        _srcVolumeStoresAcls = storesAcls
+        return storesAcls
+    }
+    #endif
 
 
     static func copyItem(

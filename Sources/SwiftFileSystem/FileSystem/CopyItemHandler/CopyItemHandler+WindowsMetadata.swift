@@ -161,7 +161,7 @@ extension CopyItemHandler {
     }
 
 
-    func setSecurityDescriptor(
+    func setWindowsDacl(
         forHandle handle: borrowing UnsafeSystemHandle, 
         with sdView: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
@@ -175,7 +175,7 @@ extension CopyItemHandler {
     }
 
 
-    func setSecurityDescriptor(
+    func setWindowsDacl(
         forItemAt path: FilePath,
         with sdView: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
