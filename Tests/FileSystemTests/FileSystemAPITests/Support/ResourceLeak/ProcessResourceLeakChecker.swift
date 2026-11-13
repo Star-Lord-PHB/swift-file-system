@@ -21,11 +21,22 @@ extension FileSystemTestSupport {
                 return Int64(count)
 
             #elseif os(macOS)
-                let byteCount = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
-                guard byteCount >= 0 else {
+                // Without a buffer `proc_pidinfo` only reports a size covering the descriptor table, which does not
+                // change when a descriptor is opened below its end; the descriptors themselves are listed and counted.
+                // It reports a failure as 0, and a running process always has descriptors open.
+                let entrySize = MemoryLayout<proc_fdinfo>.size
+                let estimatedByteCount = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
+                guard estimatedByteCount > 0 else {
                     throw CountError.unableToReadOpenResourceCount
                 }
-                return Int64(byteCount / Int32(MemoryLayout<proc_fdinfo>.size))
+                let capacity = Int(estimatedByteCount) / entrySize + 64
+                let buffer = UnsafeMutablePointer<proc_fdinfo>.allocate(capacity: capacity)
+                defer { buffer.deallocate() }
+                let byteCount = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, buffer, Int32(capacity * entrySize))
+                guard byteCount > 0 else {
+                    throw CountError.unableToReadOpenResourceCount
+                }
+                return Int64(Int(byteCount) / entrySize)
 
             #elseif canImport(Darwin)
                 // libproc is macOS-only and there is no /proc, so probe every descriptor slot.
