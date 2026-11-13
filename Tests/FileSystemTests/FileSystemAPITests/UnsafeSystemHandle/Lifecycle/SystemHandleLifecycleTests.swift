@@ -87,6 +87,30 @@ extension UnsafeSystemHandleAPITests.LifecycleTests {
     }
 
 
+    #if !canImport(WinSDK)
+    // `fdopendir` rejects the descriptor of a regular file with ENOTDIR on every POSIX libc and
+    // leaves it open, so the stream that consumed the handle must still close it.
+    @Test
+    func `Directory stream over a regular file reports not a directory and releases the handle`() throws {
+
+        let path = try workspace.makeFile(at: "file")
+
+        let handle = try UnsafeSystemHandle.open(at: path)
+        let probe = try Support.SystemHandleProbe(capturing: handle)
+
+        do throws(LowLevelError) {
+            _ = try InternalFS.PosixDirectoryStream(unsafeSystemHandle: handle)
+            Issue.record("Expected the directory stream to fail over a regular file")
+        } catch {
+            #expect(error.kind == .notADirectory)
+        }
+
+        #expect(probe.isReleased)
+
+    }
+    #endif
+
+
     @Test
     func `Duplicate shares the file offset with the original`() throws {
 
