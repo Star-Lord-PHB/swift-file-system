@@ -99,80 +99,50 @@ extension InternalFS {
 
     #if canImport(WinSDK)
 
-    package struct WindowsFindHandle: ~Copyable {
-
-        private var findHandle: WinSDK.HANDLE?
-        package let rootPath: FilePath
-        private(set) var closed: Bool = false
-
-        package init(path: FilePath) {
-            self.findHandle = nil
-            self.rootPath = path
-        }
-
-        deinit {
-            guard closed == false else { return }
-            if let findHandle {
-                FindClose(findHandle)
-            }
-        }
-
-        package mutating func next() throws(LowLevelError) -> WIN32_FIND_DATAW? {
-
-            SetLastError(DWORD(ERROR_SUCCESS))
-
-            var findData = WIN32_FIND_DATAW()
-
-            if let findHandle {
-
-                guard FindNextFileW(findHandle, &findData) else {
-                    let errorCode = GetLastError()
-                    if errorCode == ERROR_NO_MORE_FILES {
-                        return nil
-                    } else {
-                        throw .init(rawSystemCode: errorCode)!
-                    }
-                }
-
-            } else {
-
-                let context = rootPath.appending("*").withPlatformString { cStr in
-                    FindFirstFileExW(cStr, FindExInfoBasic, &findData, FindExSearchNameMatch, nil, DWORD(FIND_FIRST_EX_LARGE_FETCH))
-                }
-                guard let context, context != INVALID_HANDLE_VALUE else {
-                    try LowLevelError.assertError()
-                }
-                findHandle = context
-
-            }
-
-            return findData
-
-        }
-
-        package consuming func close() throws(LowLevelError) {
-
-            SetLastError(DWORD(NO_ERROR))
-            if let findHandle {
-                try execThrowingCFunction {
-                    FindClose(findHandle)
-                }
-            }
-
-            closed = true
-
-        }
-
-    }
-
-
-
     package struct WindowsByHandleDirInfoStream: ~Copyable {
 
-        let handle: UnsafeSystemHandle
+        package struct RawEntry: ~Escapable {
+
+            package let ptr: UnsafeUnownedPointer<_FILE_FULL_DIR_INFO>
+
+            package var path: FilePath {
+                // The name is not NUL-terminated and `FileNameLength` counts bytes
+                let nameLength = Int(ptr.pointer(to: \.FileNameLength).pointee) / MemoryLayout<WCHAR>.size
+                return UnsafeRawPointer(ptr.pointer(to: \.FileName).unsafeRawPtr)
+                    .withMemoryRebound(to: WCHAR.self, capacity: nameLength) { wcharPtr in
+                        withUnsafeTemporaryAllocation(of: WCHAR.self, capacity: nameLength + 1) { buffer in
+                            buffer.baseAddress!.initialize(from: wcharPtr, count: nameLength)
+                            (buffer.baseAddress! + nameLength).initialize(to: 0)
+                            return FilePath(platformString: buffer.baseAddress!)
+                        }
+                    }
+            }
+
+            package var kind: FileKind {
+                let attributes = ptr.pointer(to: \.FileAttributes).pointee
+                let isReparsePoint = attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
+                // For a reparse point `EaSize` holds the tag instead (MS-FSCC, FileFullDirectoryInformation),
+                // which is what `FindFirstFileW` reports as `dwReserved0`
+                return .init(
+                    windowsFileAttributes: attributes,
+                    reparseTag: isReparsePoint ? ptr.pointer(to: \.EaSize).pointee : 0
+                )
+            }
+
+            package var isReparsePoint: Bool {
+                let attributes = ptr.pointer(to: \.FileAttributes).pointee
+                return attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
+            }
+
+        }
+
+        /// The handle the entries are read from: a synchronous directory handle with `FILE_LIST_DIRECTORY`, such as one
+        /// from ``UnsafeSystemHandle/reOpenForDir()``. Its file object holds the enumeration cursor, which this stream
+        /// owns: listing through the handle elsewhere moves the cursor under the stream.
+        package let handle: UnsafeSystemHandle
         private let buffer: UnsafeOwnedMutableRawBufferPointer = .swiftAllocate(
             byteCount: 64 * 1024, 
-            alignment: MemoryLayout<_FILE_ID_EXTD_DIR_INFO>.alignment
+            alignment: MemoryLayout<_FILE_FULL_DIR_INFO>.alignment
         )
         private var currentPtr: UnsafeRawPointer? = nil
 
@@ -184,26 +154,33 @@ extension InternalFS {
             try handle.close()
         }
 
-        package mutating func next() throws(LowLevelError) -> UnsafeUnownedPointer<_FILE_ID_EXTD_DIR_INFO>? {
 
-            let nextOffset = currentPtr?.assumingMemoryBound(to: _FILE_ID_EXTD_DIR_INFO.self).pointee.NextEntryOffset
+        /// Reads the next entry, or returns `nil` at the end of the directory.
+        ///
+        /// The entry's name is returned as a relative path. It is a single component, except for a name that `FilePath`
+        /// parses otherwise, such as `a:b` written to the volume by another system. `isReparsePoint` is set for every
+        /// reparse point, also for one whose tag `kind` does not reflect: a cloud files placeholder directory, for
+        /// instance, has the kind of a directory.
+        ///
+        /// A directory may have no entry at all, not even `.` and `..`: an empty FAT volume root has none.
+        package mutating func next() throws(LowLevelError) -> RawEntry? {
 
-            if let nextOffset, nextOffset > 0 {
+            if let currentPtr, case let nextOffset = currentPtr.load(as: ULONG.self), nextOffset > 0 {
 
-                currentPtr = currentPtr!.advanced(by: Int(nextOffset))
+                self.currentPtr = currentPtr.advanced(by: Int(nextOffset))
 
             } else {
 
-                let infoClass = currentPtr == nil ? FileIdExtdDirectoryRestartInfo : FileIdExtdDirectoryInfo
-                
+                let restarting = currentPtr == nil
                 guard GetFileInformationByHandleEx(
                     handle.unsafeRawHandle, 
-                    infoClass, 
+                    restarting ? FileFullDirectoryRestartInfo : FileFullDirectoryInfo, 
                     buffer.baseAddress!.unsafeRawPtr, 
                     DWORD(buffer.byteCount)
                 ) else {
                     let error = GetLastError()
-                    if error == ERROR_NO_MORE_FILES {
+                    // a scan that finds no entry at all reports STATUS_NO_SUCH_FILE rather than STATUS_NO_MORE_FILES
+                    if error == ERROR_NO_MORE_FILES || (restarting && error == ERROR_FILE_NOT_FOUND) {
                         return nil
                     }
                     throw LowLevelError(rawSystemCode: error)!
@@ -213,14 +190,7 @@ extension InternalFS {
 
             }
 
-            if let currentPtr {
-                return _overrideLifetime(
-                    UnsafeUnownedPointer(unownedPointer: currentPtr.assumingMemoryBound(to: _FILE_ID_EXTD_DIR_INFO.self)),
-                    borrowing: self
-                )
-            }
-
-            return nil
+            return .init(ptr: .init(unownedPointer: currentPtr!.assumingMemoryBound(to: _FILE_FULL_DIR_INFO.self)))
 
         }
 

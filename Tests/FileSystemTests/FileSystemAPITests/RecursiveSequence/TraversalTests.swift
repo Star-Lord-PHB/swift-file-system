@@ -1,3 +1,6 @@
+#if canImport(WinSDK)
+import PlatformCLib
+#endif
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -307,6 +310,51 @@ extension RecursiveSequenceAPITests.TraversalTests {
                 directory,
                 siblingDirectory
             ]
+        )
+
+    }
+
+
+    // Win32 path parsing drops a trailing dot or space from a name; Windows enters a subdirectory by its name relative
+    // to its parent instead of by a path, so the name reaches the file system as listed.
+    @Test(arguments: ["dot.", "space "] as [FilePath.Component])
+    func `Enters a directory whose name ends with a dot or a space`(name: FilePath.Component) throws {
+
+        let path = try workspace.makeDirectory(at: "directory")
+        let directory = path.appending(name)
+        let file = directory.appending("inner")
+
+        #if canImport(WinSDK)
+        // Through `\\?\` paths, which Win32 passes on as they are; the workspace cannot remove such items itself, so
+        // the removal is registered before anything is made
+        func verbatim(_ path: FilePath) -> String { #"\\?\"# + path.string }
+        defer {
+            _ = verbatim(file).withCString(encodedAs: UTF16.self) { DeleteFileW($0) }
+            _ = verbatim(directory).withCString(encodedAs: UTF16.self) { RemoveDirectoryW($0) }
+        }
+        let created = verbatim(directory).withCString(encodedAs: UTF16.self) { CreateDirectoryW($0, nil) }
+        try #require(created, "CreateDirectoryW failed with \(GetLastError())")
+        let fileHandle = verbatim(file).withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, DWORD(GENERIC_WRITE), 0, nil, DWORD(CREATE_NEW), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        try #require(fileHandle != INVALID_HANDLE_VALUE, "CreateFileW failed with \(GetLastError())")
+        CloseHandle(fileHandle)
+        #else
+        try workspace.makeDirectory(at: directory)
+        try workspace.makeFile(at: file)
+        #endif
+
+        let sequence = DirectoryEntryRecursiveSequence(dirAt: path)
+        let contents = try recursiveContents(from: sequence.map(\.self))
+
+        let entryPath = FilePath(root: nil, [name])
+        expectRecursiveDirContents(
+            contents,
+            entries: [
+                try entry(entryPath, type: .directory),
+                try entry(entryPath.appending("inner"), type: .regular)
+            ],
+            leavingDirectories: [entryPath]
         )
 
     }

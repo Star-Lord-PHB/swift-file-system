@@ -105,15 +105,7 @@ extension RecursiveSequenceAPITests.ErrorHandlingTests {
         let error = #expect(throws: PlatformError.self) {
             _ = try iterator.next()
         }
-        #if canImport(WinSDK)
-        // NOTE: FindFirstFile reports ERROR_DIRECTORY for a dangling symlink root, the same native
-        // code as for a regular-file root; the two cases cannot be told apart without an extra
-        // path probe. POSIX opens the root itself with O_DIRECTORY and reports notFound, matching
-        // the direct sequence on both platforms.
-        #expect(error?.kind == .notADirectory)
-        #else
         #expect(error?.kind == .notFound)
-        #endif
         #expect(try iterator.next() == nil)
 
     }
