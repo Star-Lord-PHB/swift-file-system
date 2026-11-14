@@ -5,7 +5,7 @@ import struct FileSystemCore.UnsafeUnownedSystemHandle
 extension UnsafeUnownedSystemHandle {
 
     @concurrent
-    func unsafeTemporaryConvertingToOwning<R: ~Copyable, E: Error>(
+    func withOwnedHandle<R: ~Copyable, E: Error>(
         _ operation: @concurrent (borrowing UnsafeSystemHandle) async throws(E) -> R
     ) async throws(E) -> R {
         let tmpHandle = UnsafeSystemHandle(owningRawHandle: self.unsafeRawHandle)
@@ -29,7 +29,7 @@ extension UnsafeHandleContextView {
     func withUnsafeSystemHandle<R: ~Copyable, E: Error>(
         _ body: @concurrent (borrowing UnsafeSystemHandle) async throws(E) -> R
     ) async throws(E) -> R {
-        try await unownedSystemHandle.unsafeTemporaryConvertingToOwning(body)
+        try await unownedSystemHandle.withOwnedHandle(body)
     }
 
 }

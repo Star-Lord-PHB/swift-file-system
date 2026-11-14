@@ -376,7 +376,11 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                 // Fall back to an explicit no-follow stat of the entry itself, otherwise subdirectories
                 // would never be recognized and therefore never entered.
                 do {
-                    entryType = try stackTopDirHandle!.info(ofDescendantAt: .init(root: nil, components: entryName), followSymlink: false).type
+                    entryType = try InternalFS.getInfo(
+                        forDescendantAt: .init(root: nil, components: entryName), 
+                        inDir: stackTopDirHandle!, 
+                        followSymlink: false
+                    ).type
                 } catch {
                     // a single unresolvable entry must not fail the whole enumeration
                     return .entryError(path, error)

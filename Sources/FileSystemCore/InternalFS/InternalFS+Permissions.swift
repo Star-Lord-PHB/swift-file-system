@@ -303,6 +303,37 @@ extension InternalFS {
         }
     }
 
+
+    package static func setPosixPermissions(
+        forDescendantAt relativePath: FilePath, 
+        inDir dirHandle: UnsafeUnownedSystemHandle, 
+        permissions: FilePermissions, 
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+        do {
+            try execThrowingCFunction {
+                relativePath.withPlatformString { pathPtr in 
+                    fchmodat(dirHandle.unsafeRawHandle, pathPtr, permissions.rawValue, followSymlink ? 0 : AT_SYMLINK_NOFOLLOW)
+                }
+            }
+        } catch let originalError where originalError.kind == .unsupported {
+            #if os(Linux) || os(Android)
+            let handle = try dirHandle.openDescendant(at: relativePath, options: .init(access: .none, followSymlink: followSymlink))
+            if try handle.type() == .symlink { throw originalError }
+            do {
+                try execThrowingCFunction {
+                    chmod("/proc/self/fd/\(handle.unsafeRawHandle)", permissions.rawValue)
+                }
+            } catch where error.kind == .notFound {
+                throw originalError
+            }
+            try handle.close()
+            #else
+            throw originalError
+            #endif
+        }
+    }
+
     #endif
     
     
@@ -383,5 +414,29 @@ extension InternalFS {
         #endif
         
     }
+
+
+    #if !canImport(WinSDK)
+    package static func fchownat(
+        dir dirHandle: UnsafeUnownedSystemHandle, 
+        at path: FilePath, 
+        owner: PlatformIdentity?, 
+        group: PlatformIdentity?, 
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+        if owner == nil && group == nil { return }
+        precondition(owner?.platformKind != .group, "owner identity must be of user kind")
+        precondition(group?.platformKind != .user, "group identity must be of group kind")
+        try execThrowingCFunction {
+            path.withPlatformString { pathPtr in
+                PlatformCLib.fchownat(
+                    dirHandle.unsafeRawHandle, pathPtr,
+                    owner?.rawId ?? .init(bitPattern: -1), group?.rawId ?? .init(bitPattern: -1),
+                    followSymlink ? 0 : AT_SYMLINK_NOFOLLOW
+                )
+            }
+        }
+    }
+    #endif
 
 }

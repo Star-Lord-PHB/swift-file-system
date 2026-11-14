@@ -3,6 +3,32 @@ import PlatformCLib
 
 
 
+#if !canImport(WinSDK)
+extension UnsafeSystemHandle {
+
+    package func fstat() throws(LowLevelError) -> PlatformInteropTypes.Stat {
+
+        var st = PlatformInteropTypes.Stat.PlatformStat()
+
+        #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
+        try execThrowingCFunction {
+            PlatformCLib.fstat(unsafeRawHandle, &st)
+        }
+        #else
+        try execThrowingCFunction {
+            _statx(unsafeRawHandle, "", AT_EMPTY_PATH, &st)
+        }
+        #endif
+
+        return .init(platformStat: st)
+
+    }
+
+}
+#endif
+
+
+
 extension UnsafeSystemHandle {
 
     package func info() throws(LowLevelError) -> FileInfo {
@@ -139,6 +165,20 @@ extension UnsafeSystemHandle {
 
 
 extension UnsafeSystemHandle {
+
+    #if !canImport(WinSDK)
+    private func futimens(_ times: (FileTimeSpec, FileTimeSpec)) throws(LowLevelError) {
+        let platformTimes = (times.0.platformFileTime, times.1.platformFileTime)
+        try execThrowingCFunction {
+            withUnsafePointer(to: platformTimes) { ptr in 
+                ptr.withMemoryRebound(to: timespec.self, capacity: 2) { reboundPtr in 
+                    PlatformCLib.futimens(self.unsafeRawHandle, reboundPtr)
+                }
+            }
+        }
+    }
+    #endif
+
 
     package func setTimes(
         access: FileTimeSpec? = nil, 

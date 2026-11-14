@@ -22,6 +22,26 @@ extension InternalFS {
 
     }
 
+
+    #if !canImport(WinSDK)
+    package static func renameat(
+        existingDirHandle: UnsafeUnownedSystemHandle,
+        existingRelativePath: FilePath,
+        newDirHandle: UnsafeUnownedSystemHandle,
+        newRelativePath: FilePath
+    ) throws(LowLevelError) {
+        try execThrowingCFunction {
+            existingRelativePath.withPlatformString { existingPtr in 
+                newRelativePath.withPlatformString { newPtr in 
+                    PlatformCLib.renameat(
+                        existingDirHandle.unsafeRawHandle, existingPtr, newDirHandle.unsafeRawHandle, newPtr
+                    )
+                }
+            }
+        }
+    }
+    #endif
+
 }
 
 
@@ -125,7 +145,7 @@ extension InternalFS {
             srcPath.withPlatformString { srcPtr in
                 dstPath.withPlatformString { dstPtr in
                     if replace {
-                        renameat(AT_FDCWD, srcPtr, AT_FDCWD, dstPtr)
+                        PlatformCLib.renameat(AT_FDCWD, srcPtr, AT_FDCWD, dstPtr)
                     } else {
                         renameat2(AT_FDCWD, srcPtr, AT_FDCWD, dstPtr, UInt32(RENAME_NOREPLACE))
                     }

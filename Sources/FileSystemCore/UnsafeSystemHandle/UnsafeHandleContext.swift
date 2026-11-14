@@ -102,7 +102,7 @@ public struct UnsafeHandleContextView: ~Escapable {
     public func withUnsafeSystemHandle<R: ~Copyable, E: Error>(
         _ body: (borrowing UnsafeSystemHandle) throws(E) -> R
     ) throws(E) -> R {
-        try unownedSystemHandle.unsafeTemporaryConvertingToOwning(body)
+        try unownedSystemHandle.withOwnedHandle(body)
     }
 
 
@@ -126,7 +126,7 @@ public struct UnsafeHandleContextView: ~Escapable {
         let windowsAccess = self.openOptions?.estimatedMappedWindowsAccess ?? []
 
         if windowsAccess.isSuperset(of: metadataAccess.accessMask) {
-            return try unownedSystemHandle.unsafeTemporaryConvertingToOwning(body)
+            return try unownedSystemHandle.withOwnedHandle(body)
         }
 
         let newHandle = try unownedSystemHandle.reOpen(withAccess: metadataAccess.accessMask)
@@ -134,7 +134,7 @@ public struct UnsafeHandleContextView: ~Escapable {
 
         #else
 
-        return try unownedSystemHandle.unsafeTemporaryConvertingToOwning(body)
+        return try unownedSystemHandle.withOwnedHandle(body)
 
         #endif
 

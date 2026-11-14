@@ -57,6 +57,39 @@ extension InternalFS {
         return .init(platformStat: st)
         
     }
+
+    
+    package static func fstatat(
+        dir dirHandle: UnsafeUnownedSystemHandle, 
+        relativePath: FilePath, 
+        followSymlink: Bool
+    ) throws(LowLevelError) -> PlatformInteropTypes.Stat {
+
+        precondition(relativePath.isRelative, "The path must be relative")
+
+        var st = PlatformInteropTypes.Stat.PlatformStat()
+
+        var flags = 0 as Int32
+        if !followSymlink { flags |= AT_SYMLINK_NOFOLLOW }
+
+        #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
+        try execThrowingCFunction {
+            relativePath.withPlatformString { pathPtr in
+                PlatformCLib.fstatat(dirHandle.unsafeRawHandle, pathPtr, &st, flags)
+            }
+        }
+        #else
+        if relativePath.isEmpty { flags |= AT_EMPTY_PATH }
+        try execThrowingCFunction {
+            relativePath.withPlatformString { pathPtr in
+                _statx(dirHandle.unsafeRawHandle, pathPtr, flags, &st)
+            }
+        }
+        #endif
+
+        return .init(platformStat: st)
+
+    }
     #endif
 
 
@@ -164,6 +197,17 @@ extension InternalFS {
 
     }
 
+
+    #if !canImport(WinSDK)
+    package static func getInfo(
+        forDescendantAt relativePath: FilePath, 
+        inDir dirHandle: UnsafeUnownedSystemHandle, 
+        followSymlink: Bool
+    ) throws(LowLevelError) -> FileInfo {
+        return try .init(stat: fstatat(dir: dirHandle, relativePath: relativePath, followSymlink: followSymlink))
+    }
+    #endif
+
 }
 
 
@@ -218,11 +262,72 @@ extension InternalFS {
             withUnsafePointer(to: platformTimes) { ptr in
                 ptr.withMemoryRebound(to: timespec.self, capacity: 2) { reboundPtr in
                     path.withPlatformString { pathPtr in
-                        utimensat(AT_FDCWD, pathPtr, reboundPtr, followSymlink ? 0 : AT_SYMLINK_NOFOLLOW)
+                        PlatformCLib.utimensat(AT_FDCWD, pathPtr, reboundPtr, followSymlink ? 0 : AT_SYMLINK_NOFOLLOW)
                     }
                 }
             }
         }
+    }
+
+    private static func utimensat(
+        dir dirHandle: UnsafeUnownedSystemHandle, 
+        relativePath: FilePath, 
+        times: (FileTimeSpec, FileTimeSpec), 
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+        let platformTimes = (times.0.platformFileTime, times.1.platformFileTime)
+        try execThrowingCFunction {
+            withUnsafePointer(to: platformTimes) { ptr in
+                ptr.withMemoryRebound(to: timespec.self, capacity: 2) { reboundPtr in
+                    relativePath.withPlatformString { pathPtr in
+                        PlatformCLib.utimensat(dirHandle.unsafeRawHandle, pathPtr, reboundPtr, followSymlink ? 0 : AT_SYMLINK_NOFOLLOW)
+                    }
+                }
+            }
+        }
+    }
+
+    package static func setTimes(
+        forDescendantAt relativePath: FilePath, 
+        inDir dirHandle: UnsafeUnownedSystemHandle, 
+        access: FileTimeSpec?, 
+        modification: FileTimeSpec?, 
+        creation: FileTimeSpec? = nil,
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+        
+        if access == nil && modification == nil && creation == nil { return }
+
+        #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
+
+        // MARK: TODO: on Darwin, use setattrlist to set the three times in one syscall
+
+        let access = access ?? .utimeOmit
+
+        var times = (access, FileTimeSpec(platformFileTime: .init()))
+
+        if let creation {
+            times.1 = creation
+            try self.utimensat(dir: dirHandle, relativePath: relativePath, times: times, followSymlink: followSymlink)
+        }
+
+        guard creation == nil || modification != nil else {
+            // the next call is only necessary when creation time is not set or modification time need to be set
+            return
+        }
+
+        times.1 = modification ?? .utimeOmit
+
+        try self.utimensat(dir: dirHandle, relativePath: relativePath, times: times, followSymlink: followSymlink)
+
+        #else 
+
+        var times = (access ?? .utimeOmit, modification ?? .utimeOmit)
+
+        try self.utimensat(dir: dirHandle, relativePath: relativePath, times: times, followSymlink: followSymlink)
+
+        #endif 
+
     }
     #endif
     
@@ -412,6 +517,21 @@ extension InternalFS {
         #endif 
 
     }
+
+    #if os(FreeBSD) || os(OpenBSD)
+    package static func setAttributes(
+        forDescendantAt relativePath: FilePath, 
+        inDir dirHandle: UnsafeUnownedSystemHandle, 
+        attributes: PlatformFileAttributes, 
+        followSymlink: Bool
+    ) throws(LowLevelError) {    
+        try execThrowingCFunction {
+            relativePath.withPlatformString { pathPtr in 
+                chflagsat(dirHandle.unsafeRawHandle, pathPtr, attributes.rawValue, followSymlink ? 0 : AT_SYMLINK_NOFOLLOW)
+            }
+        }
+    }
+    #endif
 
     #elseif os(Linux) || os(Android)
 

@@ -76,7 +76,7 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
                 entryType = entry.kind
             }
             if entryType == .unknown, let dirHandle = dirStream?.handle {
-                entryType = (try? dirHandle.info(ofDescendantAt: entryName, followSymlink: false).type) ?? .unknown
+                entryType = (try? InternalFS.getInfo(forDescendantAt: entryName, inDir: dirHandle, followSymlink: false).type) ?? .unknown
             }
             if !options.contains(.includeDotEntries) && entryName.lastComponent?.kind != .regular { continue }
             return .init(path: entryName, type: entryType)
