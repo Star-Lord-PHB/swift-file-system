@@ -9,7 +9,8 @@ extension InternalFS {
     #if !canImport(WinSDK)
 
     fileprivate static func fdopendir(for handle: consuming UnsafeSystemHandle) throws(LowLevelError) -> OpaquePointer {
-        guard let dirStream = PlatformCLib.fdopendir(handle.unsafeRawHandle) else {
+        let dirStream = PlatformCLib.fdopendir(handle.unsafeRawHandle)
+        guard let dirStream else {
             try LowLevelError.assertError()
         }
         // The directory stream owns the descriptor from now on
