@@ -19,20 +19,20 @@ extension InternalFS {
     }
 
 
-    fileprivate static func readdir(from dirStream: OpaquePointer) throws(LowLevelError) -> dirent? {
+    fileprivate static func readdir(from dirStream: OpaquePointer) throws(LowLevelError) -> UnsafePointer<dirent>? {
 
         errno = 0
 
         #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
         let dirStream = UnsafeMutablePointer<DIR>(dirStream)
-        #endif 
+        #endif
 
         guard let dirEntryPtr = PlatformCLib.readdir(dirStream) else {
             try LowLevelError.check()
             return nil
         }
 
-        return dirEntryPtr.move()  
+        return .init(dirEntryPtr)
 
     }
 
@@ -62,6 +62,32 @@ extension InternalFS {
 
     package struct PosixDirectoryStream: ~Copyable {
 
+        package struct RawEntry: ~Escapable {
+
+            /// The entry in the stream's buffer, which the next read or closing the stream reuses.
+            package let ptr: UnsafeUnownedPointer<dirent>
+
+            package var name: FilePath.Component {
+                // `d_name` is a NUL-terminated array of `CChar`
+                .init(platformString: UnsafeRawPointer(ptr.pointer(to: \.d_name).unsafeRawPtr).assumingMemoryBound(to: CChar.self))!
+            }
+
+            /// The kind reported by `d_type`, which is `.unknown` on a file system that does not report it.
+            package var kind: FileKind {
+                switch ptr.pointer(to: \.d_type).pointee {
+                    case .init(DT_REG):     .regular
+                    case .init(DT_DIR):     .directory
+                    case .init(DT_LNK):     .symlink
+                    case .init(DT_SOCK):    .socket
+                    case .init(DT_BLK):     .block
+                    case .init(DT_CHR):     .character
+                    case .init(DT_FIFO):    .fifo
+                    default:                .unknown
+                } as FileKind
+            }
+
+        }
+
         private var dirStream: OpaquePointer
 
         package init(unsafeSystemHandle: consuming UnsafeSystemHandle) throws(LowLevelError) {
@@ -73,12 +99,18 @@ extension InternalFS {
             try? closedir(dirStream)
         }
 
-        package var fileDescriptor: CInt {
-            dirfd(of: dirStream)
+        /// The descriptor the entries are read from, which this stream owns. Its file offset is the enumeration
+        /// cursor: listing through the descriptor elsewhere moves the cursor under the stream.
+        package var handle: UnsafeUnownedSystemHandle {
+            @_lifetime(borrow self) get {
+                _overrideLifetime(.init(unsafeRawHandle: dirfd(of: dirStream)), borrowing: self)
+            }
         }
 
-        package mutating func next() throws(LowLevelError) -> dirent? {
-            return try readdir(from: dirStream)
+        /// Reads the next entry, or returns `nil` at the end of the directory.
+        package mutating func next() throws(LowLevelError) -> RawEntry? {
+            guard let entryPtr = try readdir(from: dirStream) else { return nil }
+            return .init(ptr: .init(unownedPointer: entryPtr))
         }
 
         package consuming func close() throws(LowLevelError) {

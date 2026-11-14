@@ -175,6 +175,55 @@ extension RecursiveSequenceAPITests.ErrorHandlingTests.POSIXTraversalErrorTests 
 
     }
 
+
+    // The traversal opens a subdirectory relative to its parent without following a symbolic link, and a directory
+    // open cannot open the link itself. Windows opens a junction in its place as a directory instead; see
+    // `WindowsTraversalTests`.
+    @Test
+    func `Directory replaced by a symbolic link after its entry reports a sub-tree error without listing the link's target`() throws {
+
+        let outside = try workspace.makeFixture(at: "outside", ["secret": .file(contents: "secret")])
+        let path = try workspace.makeFixture(at: "directory", ["sub": ["inner": .file(contents: "inner")]])
+        let subPath = path.appending("sub")
+
+        var iterator = DirectoryEntryRecursiveSequence(dirAt: path).makeIterator()
+        let first = try #require(try iterator.next())
+        guard case .entry(let entry) = first, entry.path == "sub", entry.type == .directory else {
+            Issue.record("Expected the entry of the directory first, got \(first)")
+            return
+        }
+
+        // The iterator opens the directory on the next call: replace it with a link before that
+        try FileManager.default.removeItem(atPath: subPath.string)
+        try workspace.makeSymlink(at: subPath, pointingTo: outside)
+
+        var rest = [DirectoryEntryRecursiveSequenceElement]()
+        while let element = try iterator.next() {
+            rest.append(element)
+        }
+        let log = TraversalLog(elements: rest)
+
+        #if os(Linux) || os(Android)
+        // Before Linux 4.7 the trailing symlink fails with ELOOP ahead of the O_DIRECTORY check.
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let expectedKind = switch (version.majorVersion, version.minorVersion) {
+            case (5..., _), (4, 7...): .notADirectory
+            default: .pathResolutionFailed
+        } as PlatformErrorKind
+        #else
+        let expectedKind = PlatformErrorKind.notADirectory
+        #endif
+
+        try #require(log.subTreeErrors.count == 1, "Expected one sub-tree error, got \(rest)")
+        #expect(log.subTreeErrors[0].path == "sub")
+        #expect(log.subTreeErrors[0].error.kind == expectedKind)
+        #expect(log.entries.isEmpty)
+        #expect(log.cleanLeavingDirectories.isEmpty)
+        #expect(log.leavingDirectoryErrors.isEmpty)
+        #expect(log.entryErrors.isEmpty)
+
+    }
+
 }
 
 #endif

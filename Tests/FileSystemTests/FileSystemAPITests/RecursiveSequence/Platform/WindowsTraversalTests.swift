@@ -31,8 +31,8 @@ extension RecursiveSequenceAPITests {
 
 extension RecursiveSequenceAPITests.WindowsTraversalTests {
 
-    // NOTE: POSIX still opens each subdirectory by its full path and follows a symbolic link that has replaced it,
-    // listing the link's target, until it opens subdirectories relative to the parent's descriptor as well.
+    // A POSIX directory open cannot open a symbolic link itself, so a link in place of the directory reports a sub-tree
+    // error there instead; see `POSIXTraversalErrorTests`.
     @Test
     func `Directory replaced by a junction after its entry is left without listing the junction's target`() throws {
 

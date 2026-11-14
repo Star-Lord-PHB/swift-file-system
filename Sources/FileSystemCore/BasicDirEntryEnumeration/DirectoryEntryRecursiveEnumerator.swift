@@ -36,7 +36,6 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
     #else
 
-    package typealias SystemEntryDataType = dirent
     private typealias DirStream = InternalFS.PosixDirectoryStream
     private var entryStreamStack: UniqueArray<DirStream> = .init()
     private var relativePathStack: FilePath = .init("")
@@ -77,12 +76,12 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             guard !dirStreamStack.isEmpty else { return nil }
             return _overrideLifetime(handle(of: dirStreamStack[dirStreamStack.count - 1]), borrowing: self)
             #else
-            func fileDescriptor(of stream: borrowing InternalFS.PosixDirectoryStream) -> CInt {
-                stream.fileDescriptor
+            @_lifetime(borrow stream)
+            func handle(of stream: borrowing InternalFS.PosixDirectoryStream) -> UnsafeUnownedSystemHandle {
+                stream.handle
             }
             guard !entryStreamStack.isEmpty else { return nil }
-            let descriptor = fileDescriptor(of: entryStreamStack[entryStreamStack.count - 1])
-            return _overrideLifetime(UnsafeUnownedSystemHandle(unsafeRawHandle: descriptor), borrowing: self)
+            return _overrideLifetime(handle(of: entryStreamStack[entryStreamStack.count - 1]), borrowing: self)
             #endif
         }
     }
@@ -221,7 +220,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                         // A reparse point that is still classified as a directory is followed and left to the filter that owns its tag.
                         if !enteringDirIsReparsePoint { openOptions.insert(.openReparsePoint) }
                         let newDirHandle = try dirStreamStack[dirStreamStack.count - 1].handle.reOpen(
-                            at: .init(root: nil, CollectionOfOne(dirName)), 
+                            at: .init(root: nil, components: dirName), 
                             withAccess: [.listDirectory, .readAttributes, .synchronize],
                             openOptions: openOptions
                         )
@@ -279,9 +278,8 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
         while true {
 
-            errno = 0
-
-            var dirent = dirent()
+            let entryName: FilePath.Component
+            var entryType: FileKind
 
             if entryStreamStack.count == relativePathStack.components.count + 1 {
 
@@ -301,13 +299,14 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                 }
 
                 do {
-                    if let entry = try entryStream.next() {
-                        dirent = entry
-                        entryStreamStack.append(entryStream)    // Push it back
+                    if let nextEntry = try entryStream.next() {
+                        entryName = nextEntry.name
+                        entryType = nextEntry.kind
                     } else {
                         // Return back to the parent directory
                         return try leaveDir(closing: entryStream)
                     }
+                    entryStreamStack.append(entryStream)        // Push it back
                 } catch {
                     // if any error occurs, we need to stop traversing this dir and return back to the parent dir
                     // since this is an early return due to error, we also need to include the error in the `leavingDir` element
@@ -335,9 +334,21 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     continue
                 }
 
-                let pathToOpen = rootPath.appending(relativePathStack.components)
-                do {
-                    entryStreamStack.append(try InternalFS.PosixDirectoryStream(unsafeSystemHandle: .openDir(at: pathToOpen)))
+                do throws(LowLevelError) {
+                    let newDirHandle: UnsafeSystemHandle
+                    if let dirName = relativePathStack.lastComponent {
+                        // A subdirectory is opened by its name relative to its parent, without following a symbolic
+                        // link: it is entered because its entry was listed as a directory, and a link that has replaced it
+                        // since then fails to open instead of being followed out of the tree.
+                        newDirHandle = try stackTopDirHandle!.openDescendant(
+                            at: .init(root: nil, components: dirName),
+                            options: .init(access: .readOnly, platformOpenFlagsDiff: .inserted([.posix.directory, .posix.noFollow]))
+                        )
+                    } else {
+                        // The root is opened by its path, so a link at the root is followed
+                        newDirHandle = try .openDir(at: rootPath)
+                    }
+                    entryStreamStack.append(try InternalFS.PosixDirectoryStream(unsafeSystemHandle: newDirHandle))
                 } catch {
                     // fail to enter the subdir
                     if relativePathStack.isEmpty {
@@ -353,35 +364,32 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
             }
 
-            let path = extractPath(from: dirent)
-            let name = path.lastComponent!
+            let path = FilePath(root: nil, relativePathStack.components + CollectionOfOne(entryName))
 
-            if !options.contains(.includeDotEntries) && name.kind != .regular {
+            if !options.contains(.includeDotEntries) && entryName.kind != .regular {
                 // '.' and '..' are dropped anyway; returning early also avoids resolving their type below
                 continue
             }
 
-            var type = extractEntryType(from: dirent)
-
-            if type == .unknown {
+            if entryType == .unknown {
                 // `d_type` is optional in POSIX: some file systems always report `DT_UNKNOWN`.
                 // Fall back to an explicit no-follow stat of the entry itself, otherwise subdirectories
                 // would never be recognized and therefore never entered.
                 do {
-                    type = try InternalFS.type(ofItemAt: rootPath.appending(path.components))
+                    entryType = try stackTopDirHandle!.info(ofDescendantAt: .init(root: nil, components: entryName), followSymlink: false).type
                 } catch {
                     // a single unresolvable entry must not fail the whole enumeration
                     return .entryError(path, error)
                 }
             }
 
-            if type == .directory && (name.kind == .regular) {
+            if entryType == .directory && (entryName.kind == .regular) {
                 // Entering a subdirectory.
                 // Push only the name of the subdir onto the `relativePathStack`, then in the next iteration, the corresponding dir
                 // stream will be opened
-                relativePathStack.append(name)
+                relativePathStack.append(entryName)
             }
-            return DirectoryEntry(path: path, type: type).map { .entry($0) }
+            return DirectoryEntry(path: path, type: entryType).map { .entry($0) }
 
         }
 
@@ -390,36 +398,6 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
         #endif
 
     }
-
-
-    #if !canImport(WinSDK)
-
-    private func extractPath(from systemEntry: borrowing SystemEntryDataType) -> FilePath {
-        let nameLen = withUnsafeBytes(of: systemEntry.d_name) { $0.count }
-        let name = withUnsafePointer(to: systemEntry.d_name) { originalPtr in 
-            originalPtr.withMemoryRebound(to: CChar.self, capacity: nameLen) { pointer in
-                FilePath.Component(platformString: pointer)!
-            }
-        }
-        return FilePath(root: nil, relativePathStack.components + CollectionOfOne(name))
-    }
-
-
-    private func extractEntryType(from systemEntry: borrowing SystemEntryDataType) -> FileKind {
-        return switch systemEntry.d_type {
-            case .init(DT_REG):     .regular
-            case .init(DT_DIR):     .directory
-            case .init(DT_LNK):     .symlink
-            case .init(DT_SOCK):    .socket
-            case .init(DT_BLK):     .block
-            case .init(DT_CHR):     .character
-            case .init(DT_FIFO):    .fifo
-            case .init(DT_UNKNOWN): .unknown
-            default:                .unknown
-        }
-    }
-    
-    #endif 
 
 
     /// Leaves the directory named by `relativePathStack`, whose stream has been popped off the stack: closes the stream

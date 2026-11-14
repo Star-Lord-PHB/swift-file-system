@@ -148,3 +148,88 @@ extension UnsafeUnownedSystemHandle {
     #endif
 
 }
+
+
+
+#if !canImport(WinSDK)
+extension UnsafeSystemHandle {
+
+    package func openDescendant(
+        at relativePath: FilePath, 
+        options: OpenOptions = .init(),
+        creationPermissions: FilePermissions? = nil
+    ) throws(LowLevelError) -> sending UnsafeSystemHandle {
+        return try self.unownedHandle().openDescendant(at: relativePath, options: options, creationPermissions: creationPermissions)
+    }
+
+    package func info(ofDescendantAt relativePath: FilePath, followSymlink: Bool) throws(LowLevelError) -> FileInfo {
+        return try self.unownedHandle().info(ofDescendantAt: relativePath, followSymlink: followSymlink)
+    }
+
+}
+
+
+
+extension UnsafeUnownedSystemHandle {
+
+    /// Posix `openat`, relativePath must be a relative path and `self` must be a directory handle.
+    package func openDescendant(
+        at relativePath: FilePath, 
+        options: UnsafeSystemHandle.OpenOptions = .init(),
+        creationPermissions: FilePermissions? = nil
+    ) throws(LowLevelError) -> sending UnsafeSystemHandle {
+
+        precondition(relativePath.isRelative, "The path must be relative")
+
+        let flags = options.accessModeFlags | options.creationFlags | options.openFlags
+
+        let handle = if options.willCreate {
+            // on Posix, when creating file is requested, there must be a creation permission specified,
+            // if not, use default permission 0o644 (rw-r--r--)
+            relativePath.withPlatformString { strPtr in 
+                openat(unsafeRawHandle, strPtr, flags, (creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]).rawValue)
+            }
+        } else {
+            relativePath.withPlatformString { strPtr in 
+                openat(unsafeRawHandle, strPtr, flags)
+            }
+        }
+        guard handle >= 0 else {
+            try LowLevelError.assertError()
+        }
+
+        return .init(owningRawHandle: handle)
+
+    }
+
+
+    package func info(ofDescendantAt relativePath: FilePath, followSymlink: Bool) throws(LowLevelError) -> FileInfo {
+
+        precondition(relativePath.isRelative, "The path must be relative")
+
+        var st = PlatformInteropTypes.Stat.PlatformStat()
+
+        var flags = 0 as Int32
+        if !followSymlink { flags |= AT_SYMLINK_NOFOLLOW }
+
+        #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
+        try execThrowingCFunction {
+            relativePath.withPlatformString { pathPtr in
+                PlatformCLib.fstatat(unsafeRawHandle, pathPtr, &st, flags)
+            }
+        }
+        #else
+        if relativePath.isEmpty { flags |= AT_EMPTY_PATH }
+        try execThrowingCFunction {
+            relativePath.withPlatformString { pathPtr in
+                _statx(unsafeRawHandle, pathPtr, flags, &st)
+            }
+        }
+        #endif
+
+        return .init(stat: .init(platformStat: st))
+
+    }
+
+}
+#endif

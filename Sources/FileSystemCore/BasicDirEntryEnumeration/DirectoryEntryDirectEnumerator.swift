@@ -9,7 +9,6 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
     private var dirStream: InternalFS.WindowsByHandleDirInfoStream?
     package let rootPath: FilePath
     #else
-    package typealias SystemEntryDataType = dirent
     private var dirStream: InternalFS.PosixDirectoryStream?
     package let rootPath: FilePath
     #endif
@@ -67,59 +66,23 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
         }
         return nil
         #else
-        while let entry = try dirStream?.next() {
-            let path = Self.extractPath(from: entry)
-            var type = Self.extractType(from: entry)
-            if type == .unknown, let dirfd = dirStream?.fileDescriptor {
-                type = (try? Self.type(ofItemAt: path, relativeTo: dirfd)) ?? .unknown
+        while true {
+            let entryName: FilePath
+            var entryType: FileKind
+            do {
+                // The entry borrows the stream, so it is read out before the stream's descriptor is used
+                guard let entry = try dirStream?.next() else { return nil }
+                entryName = .init(root: nil, components: entry.name)
+                entryType = entry.kind
             }
-            if !options.contains(.includeDotEntries) && path.lastComponent?.kind != .regular { continue }
-            return .init(path: path, type: type)
-        }
-        return nil
-        #endif 
-    }
-
-
-    #if !canImport(WinSDK)
-    private static func extractPath(from systemEntry: borrowing SystemEntryDataType) -> FilePath {
-        let nameLen = withUnsafeBytes(of: systemEntry.d_name) { $0.count }
-        return withUnsafePointer(to: systemEntry.d_name) { originalPtr in 
-            originalPtr.withMemoryRebound(to: CChar.self, capacity: nameLen) { pointer in
-                FilePath(platformString: pointer)
+            if entryType == .unknown, let dirHandle = dirStream?.handle {
+                entryType = (try? dirHandle.info(ofDescendantAt: entryName, followSymlink: false).type) ?? .unknown
             }
+            if !options.contains(.includeDotEntries) && entryName.lastComponent?.kind != .regular { continue }
+            return .init(path: entryName, type: entryType)
         }
+        #endif
     }
-
-
-    private static func extractType(from systemEntry: borrowing SystemEntryDataType) -> FileKind {
-        return switch systemEntry.d_type {
-            case .init(DT_REG):     .regular
-            case .init(DT_DIR):     .directory
-            case .init(DT_LNK):     .symlink
-            case .init(DT_SOCK):    .socket
-            case .init(DT_BLK):     .block
-            case .init(DT_CHR):     .character
-            case .init(DT_FIFO):    .fifo
-            default:                .unknown
-        } as FileKind
-    }
-
-
-    private static func type(ofItemAt path: FilePath, relativeTo dirfd: CInt) throws(LowLevelError) -> FileKind {
-
-        var st = stat()
-
-        try execThrowingCFunction {
-            path.withPlatformString { pathPtr in
-                fstatat(dirfd, pathPtr, &st, AT_SYMLINK_NOFOLLOW)
-            }
-        }
-
-        return .init(mode: st.st_mode)
-
-    }
-    #endif
 
 
     private mutating func _clean() throws(LowLevelError) {
