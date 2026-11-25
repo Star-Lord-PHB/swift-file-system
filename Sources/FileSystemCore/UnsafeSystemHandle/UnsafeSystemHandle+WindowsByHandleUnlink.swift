@@ -13,12 +13,24 @@ extension UnsafeSystemHandle {
         return fileSystemFlags & DWORD(FILE_SUPPORTS_POSIX_UNLINK_RENAME) != 0
     }
 
-    package func posixSemanticRename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
+    package func posixSemanticRename(
+        to dstPath: FilePath, 
+        relativeTo dstParentHandle: UnsafeUnownedSystemHandle? = nil, 
+        replace: Bool = false
+    ) throws(LowLevelError) {
 
-        // The NT layer does not resolve working-directory-relative names.
-        let absoluteDstPath = try Self.windowsFullPath(of: dstPath)
+        if dstParentHandle != nil {
+            precondition(dstPath.isRelative, "dstPath must be relative when dstParentHandle is provided")
+        }
 
-        let nameBytes = absoluteDstPath.length * MemoryLayout<WCHAR>.size
+        let pathToUse = if dstParentHandle != nil {
+            dstPath
+        } else {
+            // The NT layer does not resolve working-directory-relative names.
+            try Self.windowsFullPath(of: dstPath)
+        }
+
+        let nameBytes = pathToUse.length * MemoryLayout<WCHAR>.size
         // FILE_RENAME_INFO already reserves one WCHAR, which holds the terminator.
         let infoSize = MemoryLayout<FILE_RENAME_INFO>.size + nameBytes
 
@@ -32,16 +44,20 @@ extension UnsafeSystemHandle {
         let info = infoBuffer.assumingMemoryBound(to: FILE_RENAME_INFO.self)
         info.pointee.Flags = DWORD(FILE_RENAME_FLAG_POSIX_SEMANTICS)
             | (replace ? DWORD(FILE_RENAME_FLAG_REPLACE_IF_EXISTS) : 0)
-        info.pointee.RootDirectory = nil
+        info.pointee.RootDirectory = dstParentHandle?.unsafeRawHandle
         info.pointee.FileNameLength = DWORD(nameBytes)
 
         let nameOffset = MemoryLayout<FILE_RENAME_INFO>.offset(of: \.FileName)!
-        absoluteDstPath.withPlatformString { dstPtr in
+        pathToUse.withPlatformString { dstPtr in
             (infoBuffer + nameOffset).copyMemory(from: dstPtr, byteCount: nameBytes)
         }
 
         try execThrowingCFunction {
-            SetFileInformationByHandle(unsafeRawHandle, FileRenameInfoEx, infoBuffer, DWORD(infoSize))
+            if dstParentHandle != nil {
+                NtRenameFileByHandleEx(unsafeRawHandle, infoBuffer, DWORD(infoSize))
+            } else {
+                SetFileInformationByHandle(unsafeRawHandle, FileRenameInfoEx, infoBuffer, DWORD(infoSize))
+            }
         } onError: { () throws(LowLevelError) in
             let error = LowLevelError.fromLastError()
             switch error?.systemCode {
@@ -79,12 +95,20 @@ extension UnsafeSystemHandle {
     }
 
 
-    private func _rename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
+    private func _rename(
+        to dstPath: FilePath, 
+        relativeTo dstParentHandle: UnsafeUnownedSystemHandle? = nil, 
+        replace: Bool = false
+    ) throws(LowLevelError) {
 
-        // The NT layer does not resolve working-directory-relative names.
-        let absoluteDstPath = try Self.windowsFullPath(of: dstPath)
+        let pathToUse = if dstParentHandle != nil {
+            dstPath
+        } else {
+            // The NT layer does not resolve working-directory-relative names.
+            try Self.windowsFullPath(of: dstPath)
+        }
 
-        let nameBytes = absoluteDstPath.length * MemoryLayout<WCHAR>.size
+        let nameBytes = pathToUse.length * MemoryLayout<WCHAR>.size
         // FILE_RENAME_INFO already reserves one WCHAR, which holds the terminator.
         let infoSize = MemoryLayout<FILE_RENAME_INFO>.size + nameBytes
 
@@ -97,16 +121,20 @@ extension UnsafeSystemHandle {
 
         let info = infoBuffer.assumingMemoryBound(to: FILE_RENAME_INFO.self)
         info.pointee.ReplaceIfExists = replace ? 1 : 0
-        info.pointee.RootDirectory = nil
+        info.pointee.RootDirectory = dstParentHandle?.unsafeRawHandle
         info.pointee.FileNameLength = DWORD(nameBytes)
 
         let nameOffset = MemoryLayout<FILE_RENAME_INFO>.offset(of: \.FileName)!
-        absoluteDstPath.withPlatformString { dstPtr in
+        pathToUse.withPlatformString { dstPtr in
             (infoBuffer + nameOffset).copyMemory(from: dstPtr, byteCount: nameBytes)
         }
 
         try execThrowingCFunction {
-            SetFileInformationByHandle(unsafeRawHandle, FileRenameInfo, infoBuffer, DWORD(infoSize))
+            if dstParentHandle != nil {
+                NtRenameFileByHandle(unsafeRawHandle, infoBuffer, DWORD(infoSize))
+            } else {
+                SetFileInformationByHandle(unsafeRawHandle, FileRenameInfo, infoBuffer, DWORD(infoSize))
+            }
         }
 
     }
@@ -117,24 +145,37 @@ extension UnsafeSystemHandle {
     /// `FileRenameInfo` never replaces an entry carrying the DIRECTORY attribute, so when replacing is
     /// requested such a destination is deleted through its own handle first: an empty directory for a
     /// directory source, a directory symlink or junction for any other source. Unlike
-    /// ``posixSemanticRename(to:replace:)`` this takes several steps, and a deleted destination only goes
-    /// once every other handle to it is closed.
-    package func rename(to dstPath: FilePath, replace: Bool = false) throws(LowLevelError) {
+    /// ``posixSemanticRename(to:relativeTo:replace:)`` this takes several steps, and a deleted destination only goes
+    /// once every other handle to it is closed. With `dstParentHandle`, `dstPath` is a relative path naming the
+    /// destination in that directory.
+    package func rename(
+        to dstPath: FilePath,
+        relativeTo dstParentHandle: UnsafeUnownedSystemHandle? = nil, 
+        replace: Bool = false
+    ) throws(LowLevelError) {
+
+        if dstParentHandle != nil {
+            precondition(dstPath.isRelative, "dstPath must be relative when dstParentHandle is provided")
+        }
 
         // No data or delete access, so neither the entry's DACL nor the share modes of other
         // handles block the inspection.
         func openDstHandle() throws(LowLevelError) -> UnsafeSystemHandle {
-            try UnsafeSystemHandle.open(
-                at: dstPath,
-                openOptions: .init(
-                    access: .none,
-                    creation: .never,
-                    followSymlink: false,
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: .readAttributes,
-                    windowsShareMode: [.read, .write, .delete]
+            if let dstParentHandle {
+                return try dstParentHandle.reOpen(at: dstPath, withAccess: .readAttributes, openOptions: .openReparsePoint)
+            } else {
+                return try UnsafeSystemHandle.open(
+                    at: dstPath,
+                    openOptions: .init(
+                        access: .none,
+                        creation: .never,
+                        followSymlink: false,
+                        platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                        windowsExtraAccess: .readAttributes,
+                        windowsShareMode: [.read, .write, .delete]
+                    )
                 )
-            )
+            }
         }
 
         func unlinkAndClose(_ dstHandle: consuming UnsafeSystemHandle) throws(LowLevelError) {
@@ -145,7 +186,7 @@ extension UnsafeSystemHandle {
         }
 
         do {
-            try _rename(to: dstPath, replace: false)
+            try _rename(to: dstPath, relativeTo: dstParentHandle, replace: false)
             return
         } catch let error where replace && error.kind == .alreadyExists {
             // The existing destination is replaced below.
@@ -157,7 +198,7 @@ extension UnsafeSystemHandle {
 
             if try type() != .directory {
                 do throws(LowLevelError) {
-                    try _rename(to: dstPath, replace: true)
+                    try _rename(to: dstPath, relativeTo: dstParentHandle, replace: true)
                 } catch let error where error.systemCode == .accessDenied {
                     // A destination that cannot be inspected keeps the original error.
                     guard let dstHandle = try? openDstHandle() else { throw error }
@@ -168,7 +209,7 @@ extension UnsafeSystemHandle {
                         let dstKind = try? dstHandle.type(), dstKind != .directory
                     else { throw error }
                     try unlinkAndClose(dstHandle)
-                    try _rename(to: dstPath, replace: true)
+                    try _rename(to: dstPath, relativeTo: dstParentHandle, replace: true)
                 }
                 return
             }
@@ -188,7 +229,7 @@ extension UnsafeSystemHandle {
                 // Only a destination that vanished since the first attempt is ignored.
             }
 
-            try _rename(to: dstPath, replace: true)
+            try _rename(to: dstPath, relativeTo: dstParentHandle, replace: true)
 
         } catch let error where error.systemCode == .accessDenied {
             throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)

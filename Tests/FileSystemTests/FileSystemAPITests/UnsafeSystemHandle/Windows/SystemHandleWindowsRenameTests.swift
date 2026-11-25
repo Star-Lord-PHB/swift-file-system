@@ -9,9 +9,13 @@ import SwiftFileSystem
 
 extension UnsafeSystemHandleAPITests.WindowsTests {
 
-    /// `rename(to:replace:)`, the classic `FileRenameInfo` rename that moves fall back to on volumes
-    /// without POSIX rename semantics. The method does not check the volume itself, so it is called
-    /// directly here; moves on the test volume take the POSIX-semantics path instead.
+    /// `rename(to:relativeTo:replace:)`, the classic `FileRenameInfo` rename that moves and the copy
+    /// fall back to on volumes without POSIX rename semantics. The method does not check the volume
+    /// itself, so it is called directly here; on the test volume moves and the copy take the
+    /// POSIX-semantics path instead. Every case runs with the destination given by its path, as moves
+    /// give it, and as a name relative to a handle of its parent, as the copy gives it. The parent
+    /// handle carries only FILE_READ_ATTRIBUTES and SYNCHRONIZE, so the relative rename takes no right
+    /// from it.
     @Suite("Rename without POSIX semantics")
     struct RenameTests {
 
@@ -44,6 +48,13 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
         case junction
         case emptyDirectory
         case nonEmptyDirectory
+    }
+
+
+    /// How the rename receives its destination.
+    enum Destination: String, CaseIterable {
+        case path
+        case relativeToParent
     }
 
 
@@ -107,15 +118,47 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test(arguments: SourceKind.allCases)
-    func `Rename to a free name moves the item`(kind: SourceKind) throws {
+    /// Renames the item open as `srcHandle` to `dst`, given as `destination` says: by its path, or as
+    /// its last component relative to a handle of its parent that carries attribute access alone.
+    private func rename(
+        _ srcHandle: borrowing UnsafeSystemHandle,
+        to dst: FilePath,
+        replace: Bool,
+        through destination: Destination
+    ) throws(LowLevelError) {
+        switch destination {
+            case .path:
+                try srcHandle.rename(to: dst, replace: replace)
+            case .relativeToParent:
+                let parent = try UnsafeSystemHandle.open(
+                    at: dst.removingLastComponent(),
+                    openOptions: .init(
+                        access: .none,
+                        creation: .never,
+                        platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
+                        windowsExtraAccess: [.readAttributes]
+                    )
+                )
+                // The parent handle closes on its way out of scope: once it lent its unowned view, it
+                // cannot be consumed by an explicit close.
+                try srcHandle.rename(
+                    to: FilePath(root: nil, [dst.lastComponent!]),
+                    relativeTo: parent.unownedHandle(),
+                    replace: replace
+                )
+        }
+    }
+
+
+    @Test(arguments: SourceKind.allCases, Destination.allCases)
+    func `Rename to a free name moves the item`(kind: SourceKind, destination: Destination) throws {
 
         let src = try makeSource(kind)
         let dst = workspace.path("dst")
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
         let srcHandle = try openSource(at: src)
-        try srcHandle.rename(to: dst, replace: false)
+        try rename(srcHandle, to: dst, replace: false, through: destination)
         try srcHandle.close()
 
         var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .unchanged)
@@ -126,10 +169,22 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test(arguments: SourceKind.allCases, TargetKind.allCases)
+    @Test(arguments: [
+        (.file, .file, .path), (.file, .file, .relativeToParent),
+        (.file, .directorySymlink, .path), (.file, .directorySymlink, .relativeToParent),
+        (.file, .junction, .path), (.file, .junction, .relativeToParent),
+        (.file, .emptyDirectory, .path), (.file, .emptyDirectory, .relativeToParent),
+        (.file, .nonEmptyDirectory, .path), (.file, .nonEmptyDirectory, .relativeToParent),
+        (.directory, .file, .path), (.directory, .file, .relativeToParent),
+        (.directory, .directorySymlink, .path), (.directory, .directorySymlink, .relativeToParent),
+        (.directory, .junction, .path), (.directory, .junction, .relativeToParent),
+        (.directory, .emptyDirectory, .path), (.directory, .emptyDirectory, .relativeToParent),
+        (.directory, .nonEmptyDirectory, .path), (.directory, .nonEmptyDirectory, .relativeToParent),
+    ] as [(SourceKind, TargetKind, Destination)])
     func `Without replace an existing destination fails and changes nothing`(
         sourceKind: SourceKind,
-        targetKind: TargetKind
+        targetKind: TargetKind,
+        destination: Destination
     ) throws {
 
         let src = try makeSource(sourceKind)
@@ -139,7 +194,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
 
         let srcHandle = try openSource(at: src)
         let error = #expect(throws: LowLevelError.self) {
-            try srcHandle.rename(to: dst, replace: false)
+            try rename(srcHandle, to: dst, replace: false, through: destination)
         }
         try srcHandle.close()
 
@@ -150,15 +205,15 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test
-    func `A file replaces a file`() throws {
+    @Test(arguments: Destination.allCases)
+    func `A file replaces a file`(destination: Destination) throws {
 
         let src = try makeSource(.file)
         let dst = try makeExistingTarget(.file)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         let srcHandle = try openSource(at: src)
-        try srcHandle.rename(to: dst, replace: true)
+        try rename(srcHandle, to: dst, replace: true, through: destination)
         try srcHandle.close()
 
         try Support.expectItem(at: dst, matches: srcSnapshot, using: replacedItemPolicy)
@@ -169,8 +224,11 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
 
     // `FileRenameInfo` refuses to replace a directory-attributed entry, so the link entry is
     // deleted first; the directory it points to is never touched.
-    @Test(arguments: [.directorySymlink, .junction] as [TargetKind])
-    func `A file replaces a directory link and leaves its target intact`(kind: TargetKind) throws {
+    @Test(arguments: [.directorySymlink, .junction] as [TargetKind], Destination.allCases)
+    func `A file replaces a directory link and leaves its target intact`(
+        kind: TargetKind,
+        destination: Destination
+    ) throws {
 
         let src = try makeSource(.file)
         let dst = try makeExistingTarget(kind)
@@ -179,7 +237,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
         let linkTargetSnapshot = try Support.TreeSnapshot.capture(at: linkTarget)
 
         let srcHandle = try openSource(at: src)
-        try srcHandle.rename(to: dst, replace: true)
+        try rename(srcHandle, to: dst, replace: true, through: destination)
         try srcHandle.close()
 
         try Support.expectItem(at: dst, matches: srcSnapshot, using: replacedItemPolicy)
@@ -189,8 +247,11 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test(arguments: [.emptyDirectory, .nonEmptyDirectory] as [TargetKind])
-    func `A file onto a directory reports the ambiguous kind`(kind: TargetKind) throws {
+    @Test(arguments: [.emptyDirectory, .nonEmptyDirectory] as [TargetKind], Destination.allCases)
+    func `A file onto a directory reports the ambiguous kind`(
+        kind: TargetKind,
+        destination: Destination
+    ) throws {
 
         let src = try makeSource(.file)
         let dst = try makeExistingTarget(kind)
@@ -199,7 +260,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
 
         let srcHandle = try openSource(at: src)
         let error = #expect(throws: LowLevelError.self) {
-            try srcHandle.rename(to: dst, replace: true)
+            try rename(srcHandle, to: dst, replace: true, through: destination)
         }
         try srcHandle.close()
 
@@ -210,15 +271,15 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test
-    func `A directory replaces an empty directory`() throws {
+    @Test(arguments: Destination.allCases)
+    func `A directory replaces an empty directory`(destination: Destination) throws {
 
         let src = try makeSource(.directory)
         let dst = try makeExistingTarget(.emptyDirectory)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
         let srcHandle = try openSource(at: src)
-        try srcHandle.rename(to: dst, replace: true)
+        try rename(srcHandle, to: dst, replace: true, through: destination)
         try srcHandle.close()
 
         var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .unchanged)
@@ -229,8 +290,10 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test
-    func `A directory onto a non-empty directory fails and does not merge`() throws {
+    @Test(arguments: Destination.allCases)
+    func `A directory onto a non-empty directory fails and does not merge`(
+        destination: Destination
+    ) throws {
 
         let src = try makeSource(.directory)
         let dst = try makeExistingTarget(.nonEmptyDirectory)
@@ -239,7 +302,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
 
         let srcHandle = try openSource(at: src)
         let error = #expect(throws: LowLevelError.self) {
-            try srcHandle.rename(to: dst, replace: true)
+            try rename(srcHandle, to: dst, replace: true, through: destination)
         }
         try srcHandle.close()
 
@@ -251,8 +314,8 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
 
 
     // Only an empty directory is deleted for a directory source; a link entry is not replaced.
-    @Test(arguments: [.file, .directorySymlink, .junction] as [TargetKind])
-    func `A directory onto a non-directory fails`(kind: TargetKind) throws {
+    @Test(arguments: [.file, .directorySymlink, .junction] as [TargetKind], Destination.allCases)
+    func `A directory onto a non-directory fails`(kind: TargetKind, destination: Destination) throws {
 
         let src = try makeSource(.directory)
         let dst = try makeExistingTarget(kind)
@@ -261,7 +324,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
 
         let srcHandle = try openSource(at: src)
         let error = #expect(throws: LowLevelError.self) {
-            try srcHandle.rename(to: dst, replace: true)
+            try rename(srcHandle, to: dst, replace: true, through: destination)
         }
         try srcHandle.close()
 
@@ -272,14 +335,17 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
-    @Test(arguments: SourceKind.allCases)
-    func `Renaming onto its own path changes nothing`(kind: SourceKind) throws {
+    @Test(arguments: SourceKind.allCases, Destination.allCases)
+    func `Renaming onto its own path changes nothing`(
+        kind: SourceKind,
+        destination: Destination
+    ) throws {
 
         let src = try makeSource(kind)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
         let srcHandle = try openSource(at: src)
-        try srcHandle.rename(to: src, replace: true)
+        try rename(srcHandle, to: src, replace: true, through: destination)
         try srcHandle.close()
 
         try Support.expectTree(at: src, matches: srcSnapshot, using: .unchanged)
