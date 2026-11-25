@@ -30,8 +30,8 @@ extension FileSystemAPITests.CopyTests {
 
 
 // NOTE: Darwin extended attributes and ACLs (`.extendedAttributes` and `.darwinACL` in
-// `MetadataCopyOptions`) are outside this suite: extended attributes are not covered yet,
-// and the ACL is deliberately left without a test of its own.
+// `MetadataCopyOptions`) are outside this suite: extended attributes have their own suite,
+// "Darwin extended attributes", and the ACL is deliberately left without a test of its own.
 extension FileSystemAPITests.CopyTests.FlagCopyTests {
 
     private func setNativeFlags(

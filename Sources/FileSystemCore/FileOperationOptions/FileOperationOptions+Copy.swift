@@ -73,7 +73,8 @@ extension FileOperationOptions {
         /// Whether to copy the extended attributes of the source file
         ///
         /// On Windows, a directory copied into an existing one replaces the extended attributes of the same name and
-        /// keeps the others.
+        /// keeps the others. On Apple platforms it replaces the whole set: the existing directory loses the extended
+        /// attributes its source does not have.
         public static let extendedAttributes: MetadataCopyOptions = .init(rawValue: 1 << 5)
         /// Whether to copy the ownership (user and group) of the source file
         ///
