@@ -254,17 +254,19 @@ extension CopyItemHandler {
     /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readStatOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeCachedOwnershipAndPermissions(
-        forItemAt path: FilePath,
+        forItemAt resolvedItemName: ResolvedItemName,
         cachedAttrs: borrowing CachedCopySrcItemAttrs
     ) throws(RecursiveCopyAbortError) {
         try writeCachedOwnershipAndPermissions(
             cachedAttrs: cachedAttrs,
-            readStatOperation: { () throws(LowLevelError) in try InternalFS.ulstat(path) },
+            readStatOperation: { () throws(LowLevelError) in 
+                try Self.posixStat(forItemAt: resolvedItemName)
+            },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
-                try InternalFS.chown(forItemAt: path, owner: owner, group: group, followSymlink: false)
+                try Self.chown(forItemAt: resolvedItemName, owner: owner, group: group)
             },
             writeModeOperation: { (mode) throws(LowLevelError) in
-                try InternalFS.setPosixPermissions(forItemAt: path, permissions: mode, followSymlink: false)
+                try Self.chmod(forItemAt: resolvedItemName, with: mode)
             }
         )
     }
@@ -311,7 +313,7 @@ extension CopyItemHandler {
     fileprivate static func writeDirOwnershipAndPermissions(
         srcPermissions: FilePermissions?,
         ownership: PosixOwnership?,
-        dirPermissionsState: DirPermissionsState,
+        dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
         readStatOperation: () throws(LowLevelError) -> PlatformInteropTypes.Stat,
         writeOwnershipOperation: (PlatformIdentity?, PlatformIdentity?) throws(LowLevelError) -> Void,
@@ -441,7 +443,7 @@ extension CopyItemHandler {
     mutating func writeDirOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
         cachedAttrs: borrowing CachedCopySrcItemAttrs,
-        dirPermissionsState: DirPermissionsState,
+        dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
         // Write both before reporting either, so an abort on the owner and group still leaves the final mode in place
@@ -463,18 +465,52 @@ extension CopyItemHandler {
     }
 
 
-    /// Writes by path, without reporting anything, the owner, group and mode of a directory of the copy that an abort
-    /// or a cancellation leaves before its commit, or that cannot be opened at its commit.
+    #if os(Linux) || os(Android)
+    mutating func writeDirOwnershipAndPermissions(
+        forItemAt resolvedItemName: ResolvedItemName,
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        dirPermissionsState: CopyDirContext.DirPermissionsState,
+        isExistingDir: Bool
+    ) throws(RecursiveCopyAbortError) {
+        let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
+            srcPermissions: cachedAttrs.permission,
+            ownership: cachedAttrs.ownership,
+            dirPermissionsState: dirPermissionsState,
+            isExistingDir: isExistingDir,
+            readStatOperation: { () throws(LowLevelError) in 
+                try Self.posixStat(forItemAt: resolvedItemName)
+            },
+            writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
+                try Self.chown(forItemAt: resolvedItemName, owner: owner, group: group)
+            },
+            writeModeOperation: { (mode) throws(LowLevelError) in
+                try Self.chmod(forItemAt: resolvedItemName, with: mode)
+            }
+        )
+        if let ownershipFailure {
+            try errorCollector.handleError(ownershipFailure, operation: .copyOwnership)
+        }
+        if let permissionsFailure {
+            try errorCollector.handleError(permissionsFailure, operation: .copyPermissions)
+        }
+    }
+    #endif
+
+
+    /// Writes through `handle`, without reporting anything, the owner, group and mode of a directory of the copy that
+    /// an abort or a cancellation leaves before its commit writes them. The `forItemAt:` variant writes them by name
+    /// instead: Linux and Android use it relative to the `O_PATH` descriptor they hold (`"."`), for a directory an
+    /// abort leaves on the stack and for one that cannot be reopened for reading at its commit.
     ///
     /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`cachedAttrs.permission` is set),
     /// the commit is gone through as usual, owner and group included
     /// (``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readStatOperation:writeOwnershipOperation:writeModeOperation:)``).
     /// Otherwise, as for a skipped directory, the owner and group are left, and only the owner bits added on entry
     /// are removed.
-    func writeDirOwnershipAndPermissionsBestEffort(
-        forItemAt path: FilePath,
+    static func writeDirOwnershipAndPermissionsBestEffortNoReport(
+        forHandle handle: borrowing UnsafeSystemHandle,
         cachedAttrs: borrowing CachedCopySrcItemAttrs,
-        dirPermissionsState: DirPermissionsState,
+        dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
     ) {
         _ = Self.writeDirOwnershipAndPermissions(
@@ -484,14 +520,78 @@ extension CopyItemHandler {
             ownership: cachedAttrs.permission != nil ? cachedAttrs.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
-            readStatOperation: { () throws(LowLevelError) in try InternalFS.ulstat(path) },
+            readStatOperation: { () throws(LowLevelError) in 
+                try handle.fstat()
+            },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
-                try InternalFS.chown(forItemAt: path, owner: owner, group: group, followSymlink: false)
+                try handle.fchown(owner: owner, group: group)
             },
             writeModeOperation: { (mode) throws(LowLevelError) in
-                try InternalFS.setPosixPermissions(forItemAt: path, permissions: mode, followSymlink: false)
+                try handle.setPosixPermissions(mode)
             }
         )
+    }
+
+
+    static func writeDirOwnershipAndPermissionsBestEffortNoReport(
+        forItemAt resolvedItemName: ResolvedItemName,
+        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        dirPermissionsState: CopyDirContext.DirPermissionsState,
+        isExistingDir: Bool,
+    ) {
+        _ = Self.writeDirOwnershipAndPermissions(
+            srcPermissions: cachedAttrs.permission,
+            // On abort, ownership should be written together if permissions copy is required. Otherwise, we
+            // are just clearing the added owner bits and ownership doesn't have to be written.
+            ownership: cachedAttrs.permission != nil ? cachedAttrs.ownership : nil,
+            dirPermissionsState: dirPermissionsState,
+            isExistingDir: isExistingDir,
+            readStatOperation: { () throws(LowLevelError) in
+                try posixStat(forItemAt: resolvedItemName)
+            },
+            writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
+                try chown(forItemAt: resolvedItemName, owner: owner, group: group)
+            },
+            writeModeOperation: { (mode) throws(LowLevelError) in
+                try chmod(forItemAt: resolvedItemName, with: mode)
+            }
+        )
+    }
+
+}
+
+
+
+extension CopyItemHandler {
+
+    fileprivate static func chown(forItemAt resolvedItemName: ResolvedItemName, owner: PlatformIdentity?, group: PlatformIdentity?) throws(LowLevelError) {
+        if let dirHandle = resolvedItemName.dirHandle {
+            try InternalFS.fchownat(dir: dirHandle, at: resolvedItemName.path, owner: owner, group: group, followSymlink: false)
+        } else {
+            try InternalFS.chown(forItemAt: resolvedItemName.path, owner: owner, group: group, followSymlink: false)
+        }
+    }
+
+
+    static func chmod(forItemAt resolvedItemName: ResolvedItemName, with mode: FilePermissions) throws(LowLevelError) {
+        if let dirHandle = resolvedItemName.dirHandle {
+            try InternalFS.setPosixPermissions(forDescendantAt: resolvedItemName.path, inDir: dirHandle, permissions: mode, followSymlink: false)
+        } else {
+            try InternalFS.setPosixPermissions(forItemAt: resolvedItemName.path, permissions: mode, followSymlink: false)
+        }
+    }
+
+
+    static func getGroups() throws(LowLevelError) -> [gid_t] {
+        let count = getgroups(0, nil)
+        guard count >= 0 else {
+            try LowLevelError.assertError()
+        }
+        var groups = [gid_t](repeating: 0, count: Int(count))
+        guard getgroups(count, &groups) >= 0 else {
+            try LowLevelError.assertError()
+        }
+        return groups
     }
 
 }

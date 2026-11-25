@@ -17,8 +17,10 @@ import PlatformCLib
 // Only the members that differ from the current ones are written, all in one call, which either takes as a whole or
 // changes nothing. A failure is retried without the owner (group and final DACL together), then with the group and
 // the final DACL apart, so that an owner the process may not assign costs neither the group nor the DACL. Writing the
-// owner and group takes `WRITE_OWNER`: the creation handle of a temp file is opened with it, a directory gets it best
-// effort when it is opened for its commit, from its DACL. The copy enables no privilege.
+// owner and group takes `WRITE_OWNER`, which the creation handle of a temp file or a new directory asks for: the
+// creation grants it whatever DACL the item gets, except under an inheritable OWNER RIGHTS entry withholding it, which
+// takes it away silently. Where the volume refuses it outright (a mounted VHD, to a non-administrator), the creation
+// is retried without it. The copy enables no privilege.
 //
 // The owner and group are left alone on a volume without security descriptors (FAT), either side, and on an existing
 // directory the copy merges into, which keeps its whole security descriptor as it keeps its DACL.
@@ -127,7 +129,7 @@ extension CopyItemHandler {
     }
 
 
-    /// Reads what the copy needs from the security descriptor of a source item through `readOperation`, in one read: the
+    /// Reads what the copy needs from the security descriptor of a source item in one read: the
     /// DACL with ``FileOperationOptions/MetadataCopyOptions/permissions``, the owner and group with
     /// ``FileOperationOptions/MetadataCopyOptions/ownership``. Returns the descriptor read, `nil` when nothing is to be
     /// read or the read fails, and the owner and group of the source to write, neither when they are not to be copied,
@@ -137,8 +139,8 @@ extension CopyItemHandler {
     /// without security descriptors has no owner and group to read or report: what such a volume gives (Everyone for
     /// both) is not the identity of the item. A member missing from the descriptor is reported as `.unsupported`, once,
     /// and the other one is still written.
-    fileprivate mutating func readWindowsSrcSecurityForCopy(
-        readOperation: (FileOperationOptions.WindowsSecurityInfoFlags) throws(LowLevelError) -> WindowsRawSecurityDescriptor
+    mutating func readWindowsSrcSecurityForCopy(
+        forHandle handle: borrowing UnsafeSystemHandle
     ) throws(RecursiveCopyAbortError) -> WindowsSecurityResult {
 
         let permissionCopyRequired = options.metadataCopyOptions.contains(.permissions)
@@ -151,7 +153,11 @@ extension CopyItemHandler {
 
         let sd: WindowsRawSecurityDescriptor
         do {
-            sd = try readOperation(flags)
+            if options.windowsPreserveExactDacl {
+                sd = try handle.kernelObjectSecurity(flags)
+            } else {
+                sd = try handle.securityInfo(flags)
+            }
         } catch {
             // One read for both options, so each one reports it
             if permissionCopyRequired {
@@ -178,36 +184,10 @@ extension CopyItemHandler {
     }
 
 
-    mutating func readWindowsSrcSecurityForCopy(
-        forHandle handle: borrowing UnsafeSystemHandle
-    ) throws(RecursiveCopyAbortError) -> WindowsSecurityResult {
-        let readsExactDacl = options.windowsPreserveExactDacl
-        return try readWindowsSrcSecurityForCopy { flags throws(LowLevelError) in
-            if readsExactDacl {
-                try handle.kernelObjectSecurity(flags)
-            } else {
-                try handle.securityInfo(flags)
-            }
-        }
-    }
-
-
-    mutating func readWindowsSrcSecurityForCopy(forItemAt path: FilePath) throws(RecursiveCopyAbortError) -> WindowsSecurityResult {
-        let readsExactDacl = options.windowsPreserveExactDacl
-        return try readWindowsSrcSecurityForCopy { flags throws(LowLevelError) in
-            if readsExactDacl {
-                try InternalFS.getFileSecurity(forItemAt: path, flags: flags, followSymlink: false)
-            } else {
-                try InternalFS.getSecurityInfo(forItemAt: path, flags: flags, followSymlink: false)
-            }
-        }
-    }
-
-
     /// Whether the volume behind `handle` stores security descriptors (`FILE_PERSISTENT_ACLS`). FAT32 and exFAT do not:
     /// they give every item Everyone as its owner and group and no DACL, and take any write without effect. When it
     /// cannot be told, the volume is assumed to store them, and the writes and reads back tell.
-    func windowsVolumeStoresAcls(forHandle handle: borrowing UnsafeSystemHandle) -> Bool {
+    static func windowsVolumeStoresAcls(forHandle handle: borrowing UnsafeSystemHandle) -> Bool {
         var fileSystemFlags = 0 as DWORD
         guard GetVolumeInformationByHandleW(handle.unsafeRawHandle, nil, 0, nil, nil, &fileSystemFlags, nil, 0) else {
             return true
@@ -219,16 +199,16 @@ extension CopyItemHandler {
 
 
 
-// MARK: - Owner, group and DACL
+// MARK: - Write Owner, group and DACL
 
 extension CopyItemHandler {
 
     /// Writes the owner, group and DACL of the item behind `handle`, then reports what does not take: the owner and
     /// group of `cachedAttrs`, and the DACL `finalPermissions` still holds.
     ///
-    /// Once the DACL has been tried through the handle, it is not written by path any more, whether it took or not and
-    /// whether a report aborts the copy: the handle was opened with `WRITE_DAC` at creation, or best effort with backup
-    /// intent, so a write by path would have no more access, and would write the same DACL.
+    /// Once the DACL has been tried through the handle, it is not written again, whether it took or not and whether a
+    /// report aborts the copy: the handle is the one the item was created with, or the one an existing directory was
+    /// opened or widened with.
     ///
     /// The owner and group are not written when they are not to be copied or not known, on an existing directory, and on
     /// a volume without security descriptors. Otherwise:
@@ -261,7 +241,7 @@ extension CopyItemHandler {
         guard 
             srcOwnership.isNotEmpty,
             !isExistingDir,
-            windowsVolumeStoresAcls(forHandle: handle)
+            Self.windowsVolumeStoresAcls(forHandle: handle)
         else {
             try writeNonFinalizedPermissions(forHandle: handle, finalPermissions)
             return
@@ -289,7 +269,7 @@ extension CopyItemHandler {
             return
         }
 
-        let (ownershipFailure, permissionsFailure) = writeOwnershipAndPermissionsBestEffort(
+        let (ownershipFailure, permissionsFailure) = Self.writeOwnershipAndPermissionsBestEffort(
             forHandle: handle, 
             owner: ownerToWrite, group: groupToWrite,
             finalPermissions: finalPermissions, 
@@ -334,7 +314,7 @@ extension CopyItemHandler {
     /// of ``writeCachedOwnershipAndPermissions(forHandle:cachedAttrs:finalPermissions:isExistingDir:)`` describes.
     /// Returns the failure of the owner (that of the first write) or else of the group (that of the last write with it),
     /// and that of the final DACL (that of the last write with it).
-    fileprivate func writeOwnershipAndPermissionsBestEffort(
+    fileprivate static func writeOwnershipAndPermissionsBestEffort(
         forHandle handle: borrowing UnsafeSystemHandle,
         owner: WindowsSid?,
         group: WindowsSid?,
@@ -411,7 +391,7 @@ extension CopyItemHandler {
             return
         }
         do {
-            try setWindowsDacl(forHandle: handle, with: permissions)
+            try Self.setWindowsDacl(forHandle: handle, with: permissions)
         } catch {
             if !finalPermissions.isRecovery {
                 try errorCollector.handleError(error, operation: .copyPermissions)
@@ -420,22 +400,23 @@ extension CopyItemHandler {
     }
 
 
-    /// Writes back by path, ignoring errors, the DACL `finalPermissions` still holds: the one a directory of the copy is
-    /// still to get, or the one an existing directory had before the copy widened it. Only for a directory whose DACL
-    /// has not been tried through a handle of it.
-    func setNonFinalizedPermissionsNoReport(
-        forItemAt path: FilePath, 
+    /// Writes through `handle`, ignoring errors, the DACL `finalPermissions` still holds: the one a directory of the copy
+    /// is still to get, or the one an existing directory had before the copy widened it. Only for a directory whose DACL
+    /// its commit does not try: a skipped existing directory, and one an abort or a cancellation leaves before its
+    /// commit writes the DACL.
+    static func writeNonFinalizedPermissionsNoReport(
+        forHandle handle: borrowing UnsafeSystemHandle, 
         finalPermissions: borrowing ItemFinalPermissions
     ) {
         guard let permissions = finalPermissions.nonFinalizedPermissions else { return }
-        try? setWindowsDacl(forItemAt: path, with: permissions)
+        try? Self.setWindowsDacl(forHandle: handle, with: permissions)
     }
 
 
     /// Writes `owner`, `group` and the DACL of `sd` through `handle` in one call, leaving out the `nil` members. The
     /// owner and group `sd` may have are not written. A DACL marked auto-inherited is written with
     /// `SE_DACL_AUTO_INHERIT_REQ`, as without the owner and group.
-    fileprivate func writeWindowsSecurity(
+    fileprivate static func writeWindowsSecurity(
         forHandle handle: borrowing UnsafeSystemHandle,
         owner: WindowsSid?,
         group: WindowsSid?,
@@ -476,7 +457,7 @@ extension CopyItemHandler {
 
 
 
-// MARK: - OWNER RIGHTS entries
+// MARK: - OWNER RIGHTS entries helpers
 
 extension CopyItemHandler {
 
@@ -540,6 +521,55 @@ extension CopyItemHandler {
         let originalEntries = Self.ownerRightsEntries(inDaclOf: sd)
         guard !originalEntries.isEmpty else { return true }
         return originalEntries == Self.ownerRightsEntries(inDaclOf: readBack)
+    }
+
+}
+
+
+
+// MARK: - Helpers
+extension CopyItemHandler {
+
+    static func setWindowsDacl(
+        forHandle handle: borrowing UnsafeSystemHandle, 
+        with sdView: WindowsRawSecurityDescriptor.View
+    ) throws(LowLevelError) {
+        var tmpSD = sdView.tempAbsoluteView
+        if tmpSD.control.contains(.daclAutoInherited) {
+            tmpSD.control.insert(.daclAutoInheritReq)
+        }
+        try tmpSD.withSdView { view throws(LowLevelError) in
+            try handle.setKernelObjectSecurity(.dacl, descriptor: view)
+        }
+    }
+
+
+    static func effectiveAccessMaskForCurrentProcess(whenAccessing securityDescriptor: borrowing WindowsRawSecurityDescriptor) throws(LowLevelError) -> WindowsAccessMask {
+        return try InternalPlatformAPI.effectiveAccessMaskForCurrentProcess(whenAccessing: securityDescriptor.view)
+    }
+
+
+    /// Whether the DACL of `sd` has an entry that applies to the item itself (not inherit-only) other than a plain
+    /// allow or deny entry, on which Authz may find access sufficient that the kernel denies: it evaluates the
+    /// conditions of callback entries without the resource attributes of the SACL, and, given no object type list,
+    /// skips a deny object entry naming an object type, which the kernel applies to the whole item. The kernel has to
+    /// judge those. Any other type counts as well, in doubt (conditions Authz judges alike, compound entries): it only
+    /// costs the kernel's check, an open of an existing directory, or the placeholder path for an item being created
+    /// and its subtree, one more DACL write per item.
+    static func daclHasEntriesAuthzMayMisjudge(_ sd: borrowing WindowsRawSecurityDescriptor) -> Bool {
+        guard let dacl = sd.view.dacl.value else { return false }
+        return dacl.first(where: { ace in
+            !ace.flags.contains(.inheritOnly) && ace.type != .accessAllowed && ace.type != .accessDenied
+        }) != nil
+    }
+
+
+    @_lifetime(borrow sd)
+    static func makeOptionalSDView(_ sd: borrowing WindowsRawSecurityDescriptor?) -> WindowsRawSecurityDescriptor.View? {
+        return switch sd {
+            case .some(let sd): sd.view
+            case .none: nil
+        }
     }
 
 }

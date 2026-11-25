@@ -118,7 +118,7 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
                 windowsExtraAccess: .readAttributes
             )
         ) {
-            windowsVolumeStoresAcls(forHandle: handle)
+            Self.windowsVolumeStoresAcls(forHandle: handle)
         } else {
             true
         }
@@ -229,7 +229,7 @@ extension CopyItemHandler {
                         try errorCollector.handleErrorAndAbort(error, operation: .getSrcMetadata)
                     }
                 }
-                guard let srcAttrs = try cacheItemAttrsForCopy(forItemAt: .init()) else {
+                guard let srcAttrs = try cacheItemAttrsForCopy(forItemAt: resolveItemName(.copyRoot, relativeTo: .src(nil))) else {
                     try errorCollector.abort()
                 }
 
@@ -239,11 +239,11 @@ extension CopyItemHandler {
 
                 switch type {
                     case .regular: 
-                        try startCopyFile(itemRelativePath: .init(), srcAttrs: srcAttrs, context: &context)
+                        try startCopyFile(itemName: .copyRoot, srcAttrs: srcAttrs, context: &context)
                     case .directory: 
                         try startCopyDirectoryRecursive(srcAttrs: srcAttrs, context: &context)
                     case .symlink:
-                        try copySymlink(itemRelativePath: .init(), srcAttrs: srcAttrs, context: &context)
+                        try copySymlink(itemName: .copyRoot, srcAttrs: srcAttrs, context: &context)
                     default: 
                         try errorCollector.handleErrorAndAbort(.init(kind: .unsupported), operation: .copyContents)
                 }
@@ -305,6 +305,18 @@ extension CopyItemHandler {
         var dirContext: CopyDirContext?
         var itemContext: CopyItemContext?
         var isEmpty: Bool { dirContext == nil && itemContext == nil }
+        var dirStackTopSrcDirHandle: UnsafeUnownedSystemHandle? {
+            switch dirContext {
+                case .some(let dirContext): dirContext.stackTopSrcDirHandle
+                case .none: nil
+            }
+        }
+        var dirStackTopDstDirHandle: UnsafeUnownedSystemHandle? {
+            switch dirContext {
+                case .some(let dirContext): dirContext.stackTopDstDirHandle
+                case .none: nil
+            }
+        }
         #if canImport(WinSDK)
         var dirStackTopHasPermissionsInheritanceFinalized: Bool {
             switch dirContext {
@@ -445,7 +457,7 @@ extension CopyItemHandler {
                 throw error
             } catch {
                 preconditionFailure(
-                    "Unexpected error type \(type(of: error)) thrown from copy operation \(operation()) for item at \(currentItemRelativePath): \(error)"
+                    "Unexpected error type \(Swift.type(of: error)) thrown from copy operation \(operation()) for item at \(currentItemRelativePath): \(error)"
                 )
             }
         }
@@ -463,7 +475,7 @@ extension CopyItemHandler {
                 throw error
             } catch {
                 preconditionFailure(
-                    "Unexpected error type \(type(of: error)) thrown from copy operation \(operation()) for item at \(currentItemRelativePath): \(error)"
+                    "Unexpected error type \(Swift.type(of: error)) thrown from copy operation \(operation()) for item at \(currentItemRelativePath): \(error)"
                 )
             }
         }

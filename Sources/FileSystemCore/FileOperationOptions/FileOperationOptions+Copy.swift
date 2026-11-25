@@ -85,8 +85,9 @@ extension FileOperationOptions {
         /// Giving an item another owner usually takes privileges, and on POSIX platforms so does a group the process is
         /// not in. On Windows any group can be written, but an owner other than the user of the process, or a group it
         /// may assign as owner (Administrators for an elevated process), takes `SeRestorePrivilege` enabled, which the
-        /// copy does not do itself. Writing either takes `WRITE_OWNER`, which a new directory or directory link created
-        /// with the DACL it inherits only gets from that DACL or from a privilege the caller enabled, so it may not take
+        /// copy does not do itself. Writing either takes `WRITE_OWNER`, which the copy asks for when it creates an item:
+        /// an inheritable OWNER RIGHTS entry of the destination directory that does not grant it takes it away from the
+        /// new item, and a volume may refuse it (a mounted VHD, to a non-administrator), so such an item may not take
         /// even its group. A failure, or an owner or group read back that is not the source's (a volume
         /// ignoring owners does not fail), is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership``, once
         /// for each item; unless the error strategy aborts there, the item itself is still copied. A Windows volume

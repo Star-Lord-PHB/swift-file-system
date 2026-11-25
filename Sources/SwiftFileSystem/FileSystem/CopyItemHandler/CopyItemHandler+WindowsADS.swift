@@ -56,7 +56,7 @@ extension CopyItemHandler {
     /// data stream of a file. The handle needs no particular access right.
     ///
     /// A file system without named streams fails with kind `.unsupported`.
-    func getWindowsAlternateDataStreams(
+    fileprivate static func getWindowsAlternateDataStreams(
         forHandle handle: borrowing UnsafeSystemHandle
     ) throws(LowLevelError) -> [WindowsAlternateDataStream] {
 
@@ -127,7 +127,7 @@ extension CopyItemHandler {
 
     /// Whether the file system behind `handle` has named streams. When it cannot be told, it is assumed to have
     /// them, and any stream that cannot be created is reported.
-    func windowsVolumeSupportsNamedStreams(forHandle handle: borrowing UnsafeSystemHandle) -> Bool {
+    static func windowsVolumeSupportsNamedStreams(forHandle handle: borrowing UnsafeSystemHandle) -> Bool {
         var fileSystemFlags = 0 as DWORD
         guard GetVolumeInformationByHandleW(handle.unsafeRawHandle, nil, 0, nil, nil, &fileSystemFlags, nil, 0) else {
             return true
@@ -146,7 +146,7 @@ extension CopyItemHandler {
         guard options.windowsCopyAlternateDataStreams else { return [] }
 
         do {
-            return try getWindowsAlternateDataStreams(forHandle: handle)
+            return try Self.getWindowsAlternateDataStreams(forHandle: handle)
         } catch where error.kind == .unsupported {
             // A source on a file system without named streams has none.
             return []

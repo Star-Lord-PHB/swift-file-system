@@ -11,9 +11,9 @@ extension CopyItemHandler {
     /// streams. What the item is comes from `srcAttrs.type`.
     struct CopyItemContext: ~Copyable {
 
-        let dstAbsPath: FilePath
+        let itemName: ItemName
         #if !canImport(WinSDK)
-        let dstTmpAbsPath: FilePath
+        let dstItemTmpName: DstTmpItemName
         #endif
 
         let srcAttrs: CachedCopySrcItemAttrs
@@ -68,7 +68,7 @@ extension CopyItemHandler {
     
 
     mutating func startCopyFile(
-        itemRelativePath: FilePath,
+        itemName: ItemName,
         srcAttrs: consuming CachedCopySrcItemAttrs? = nil,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
@@ -77,8 +77,6 @@ extension CopyItemHandler {
 
         try checkCancellationRequest()
 
-        let path = srcAbsolutePath(of: itemRelativePath)
-
         #if canImport(WinSDK)
         // Only metadata access: the content is read through a reopen once the target check has passed. Share modes
         // do not apply to such an open, so a source another process keeps from readers can still be skipped. The
@@ -86,20 +84,27 @@ extension CopyItemHandler {
         // the failure reported.
         let srcHandle: UnsafeSystemHandle
         do {
-            srcHandle = try openHandleBestEffort(
-                forItemAt: path,
-                requiredAccess: .readAttributes,
-                bestEffortAccess: windowsSrcBestEffortAccessForCopy
+            var bestEffortAccess = [WindowsAccessMask]()
+            if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { bestEffortAccess.append(.readControl) }
+            if options.metadataCopyOptions.contains(.extendedAttributes) { bestEffortAccess.append(.readExtentedAttrs) }
+            srcHandle = try Self.openHandleBestEffort(
+                forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), 
+                requiredAccess: .readAttributes, 
+                bestEffortAccess: bestEffortAccess,
+                followSymlink: false
             )
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)
             return
         }
         #else
-        let srcHandle = try errorCollector.execute(operation: .copyContents) {
-            try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly, followSymlink: false))
+        let srcHandle: UnsafeSystemHandle
+        do {
+            srcHandle = try Self.openHandle(for: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), access: .readOnly)
+        } catch {
+            try errorCollector.handleError(error, operation: .copyContents)
+            return
         }
-        guard let srcHandle else { return }
         #endif
         let srcCachedAttrs = switch consume srcAttrs {
             case .some(let srcAttrs): srcAttrs
@@ -108,9 +113,9 @@ extension CopyItemHandler {
         guard let srcCachedAttrs else { return }
 
         #if canImport(WinSDK)
-        try startCopyFileWindows(from: srcHandle, itemRelativePath: itemRelativePath, srcAttrs: srcCachedAttrs, context: &context)
+        try startCopyFileWindows(from: srcHandle, itemName: itemName, srcAttrs: srcCachedAttrs, context: &context)
         #else
-        try startCopyFilePosix(from: srcHandle, itemRelativePath: itemRelativePath, srcFileAttrs: srcCachedAttrs, context: &context)
+        try startCopyFilePosix(from: srcHandle, itemName: itemName, srcFileAttrs: srcCachedAttrs, context: &context)
         #endif
 
     }
@@ -120,9 +125,9 @@ extension CopyItemHandler {
         precondition(context.itemContext != nil, "There is no item copy in progress")
         let itemContext = context.itemContext.take()!
         #if canImport(WinSDK)
-        context.itemContext = try copyItemStepWindows(context: itemContext)
+        context.itemContext = try copyItemStepWindows(context: itemContext, stackTopDstDirHandle: context.dirStackTopDstDirHandle)
         #else
-        context.itemContext = try copyItemStepPosix(context: itemContext)
+        context.itemContext = try copyItemStepPosix(context: itemContext, stackTopDstDirHandle: context.dirStackTopDstDirHandle)
         #endif
     }
 
@@ -135,19 +140,22 @@ extension CopyItemHandler {
 
     fileprivate mutating func startCopyFilePosix(
         from srcHandle: consuming UnsafeSystemHandle,
-        itemRelativePath: FilePath,
+        itemName: ItemName,
         srcFileAttrs: consuming CachedCopySrcItemAttrs,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
-        assert(srcFileAttrs.type == .regular, "srcFileAttrs must represent a regular file")
-
-        let dstPath = dstAbsolutePath(of: itemRelativePath)
+        guard srcFileAttrs.type == .regular else {
+            try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
+            return
+        }
 
         let dstHandle: UnsafeSystemHandle
-        let tmpDstPath: FilePath
+        let tmpDstName: DstTmpItemName
 
-        let dstFileType = Result { () throws(LowLevelError) in try InternalFS.type(ofItemAt: dstPath) }
+        let dstFileType = Result { () throws(LowLevelError) in 
+            try Self.type(of: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)))
+        }
 
         switch (dstFileType, options.existingTarget) {
             case (.success(_), .error): 
@@ -164,7 +172,7 @@ extension CopyItemHandler {
             case (.success(_), .overwrite):
                 break
             case (.failure(let error), _):
-                if dstPath.lastComponent == nil {
+                if itemName.isCopyRoot, dstAbsolutePath(of: "").isEmpty {
                     try errorCollector.handleError(error, operation: .copyContents)
                     return
                 }
@@ -178,21 +186,20 @@ extension CopyItemHandler {
             srcFileAttrs.ownership != nil ? .ownerReadWriteExecute : .init(rawValue: 0o777)
         )
         do {
-            let tmpFileResult = try InternalFS.makeTmpFileWithRandomName(
-                baseOn: dstPath, 
-                openOptions: .init(access: .writeOnly, creation: .assertMissing, followSymlink: false), 
+            let tmpFileResult = try Self.makeTmpFile(
+                baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)), 
                 permissions: creationPermissions
             )
-            tmpDstPath = tmpFileResult.path
-            dstHandle = tmpFileResult.takeHandle()
+            tmpDstName = tmpFileResult.tmpItemName
+            dstHandle = tmpFileResult.result
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)
             return
         }
 
         context.itemContext = .init(
-            dstAbsPath: dstPath,
-            dstTmpAbsPath: tmpDstPath,
+            itemName: itemName,
+            dstItemTmpName: tmpDstName,
             srcAttrs: srcFileAttrs,
             contentContext: .init(srcHandle: srcHandle, dstHandle: dstHandle)
         )
@@ -201,20 +208,24 @@ extension CopyItemHandler {
 
 
     fileprivate mutating func copyItemStepPosix(
-        context: consuming CopyItemContext
+        context: consuming CopyItemContext,
+        stackTopDstDirHandle: UnsafeUnownedSystemHandle?
     ) throws(RecursiveCopyAbortError) -> CopyItemContext? {
+
+        let resolvedTmpItemName = resolveItemName(context.dstItemTmpName, dstParentDirHandle: stackTopDstDirHandle)
+        let resolvedDstItemName = resolveItemName(context.itemName, relativeTo: .dst(stackTopDstDirHandle))
 
         let contentResult: ContentStepResult
         do {
             contentResult = try copyItemContentStep(&context.contentContext)
         } catch {
-            try? InternalFS.unlink(fileAt: context.dstTmpAbsPath)
+            try? Self.unlinkItem(at: resolvedTmpItemName)
             throw error
         }
 
         switch contentResult {
             case .failure(let error):
-                try? InternalFS.unlink(fileAt: context.dstTmpAbsPath)
+                try? Self.unlinkItem(at: resolvedTmpItemName)
                 try errorCollector.handleError(error, operation: .copyContents)
                 return nil
             case .paused:
@@ -238,16 +249,16 @@ extension CopyItemHandler {
             try copyDarwinACL(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
         } catch {
-            try? InternalFS.unlink(fileAt: context.dstTmpAbsPath)  // error of this operation is ignored
+            try? Self.unlinkItem(at: resolvedTmpItemName)
             throw error
         }
 
-        switch renameFile(at: context.dstTmpAbsPath, to: context.dstAbsPath, replace: options.existingTarget == .overwrite) {
+        switch Self.renameTmpFile(at: resolvedTmpItemName, to: resolvedDstItemName, replace: options.existingTarget == .overwrite) {
             case .success: break
             case .srcNotDeleted(let error):
                 try errorCollector.handleError(error, operation: .releaseResources)
             case .failure(let error):
-                try? InternalFS.unlink(fileAt: context.dstTmpAbsPath)
+                try? Self.unlinkItem(at: resolvedTmpItemName)
                 if !(error.kind == .alreadyExists && options.existingTarget == .skip) {
                     try errorCollector.handleError(error, operation: .copyContents)
                 }
@@ -273,16 +284,19 @@ extension CopyItemHandler {
 
     fileprivate mutating func startCopyFileWindows(
         from srcHandle: consuming UnsafeSystemHandle,
-        itemRelativePath: FilePath,
+        itemName: ItemName,
         srcAttrs: consuming CachedCopySrcItemAttrs,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
-        assert(srcAttrs.type == .regular, "srcAttrs must represent a regular file")
+        guard srcAttrs.type == .regular else {
+            try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
+            return
+        }
 
-        let dstPath = dstAbsolutePath(of: itemRelativePath)
-
-        let dstFileType = Result { () throws(LowLevelError) in try InternalFS.type(ofItemAt: dstPath) }
+        let dstFileType = Result { () throws(LowLevelError) in 
+            try Self.type(of: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)))
+        }
 
         switch (options.existingTarget, dstFileType) {
             case (.error, .success(_)):
@@ -299,7 +313,7 @@ extension CopyItemHandler {
             case (.overwrite, .success(_)):
                 break
             case (_, .failure(let error)):
-                if dstPath.lastComponent == nil {
+                if itemName.isCopyRoot, dstAbsolutePath(of: "").isEmpty {
                     try errorCollector.handleError(error, operation: .copyContents)
                     return
                 }
@@ -333,7 +347,7 @@ extension CopyItemHandler {
         var alternateStreams = try listWindowsAlternateDataStreamsForCopy(forHandle: srcHandle)
 
         let creationResult = makeWindowsTmpFileForCopy(
-            baseOn: dstPath,
+            baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
             srcSD: srcAttrs.sdView,
             context: context,
             forNamedStreamCopy: !alternateStreams.isEmpty,
@@ -345,14 +359,14 @@ extension CopyItemHandler {
         let dstHandle: UnsafeSystemHandle
 
         switch consume creationResult {
-            case .success(let creationResult, let permissions, let permissionCopyError):
-                dstHandle = creationResult.takeHandle()
+            case .success(let handle, let permissions, let permissionCopyError):
+                dstHandle = handle
                 finalPermissions = permissions
                 if let permissionCopyError {
                     do {
                         try errorCollector.handleError(permissionCopyError, operation: .copyPermissions)
                     } catch {
-                        cleanTmpItem(handle: dstHandle)
+                        Self.unlinkItem(handle: dstHandle)
                         throw error
                     }
                 }
@@ -369,18 +383,18 @@ extension CopyItemHandler {
                     throw .init(kind: .unsupported)
                 }
             } catch {
-                cleanTmpItem(handle: dstHandle)
+                Self.unlinkItem(handle: dstHandle)
                 try errorCollector.handleError(error, operation: .copyContents)
                 return
             }
         }
 
-        if !alternateStreams.isEmpty, !windowsVolumeSupportsNamedStreams(forHandle: dstHandle) {
+        if !alternateStreams.isEmpty, !Self.windowsVolumeSupportsNamedStreams(forHandle: dstHandle) {
             alternateStreams = []
         }
 
         context.itemContext = .init(
-            dstAbsPath: dstPath,
+            itemName: itemName,
             srcAttrs: srcAttrs,
             dstFinalPermissions: finalPermissions,
             contentContext: .init(
@@ -402,7 +416,10 @@ extension CopyItemHandler {
     /// attributes, times, owner, group and DACL, and attributes are written, and the temp item is renamed onto its
     /// destination through its handle. A context just made for a link has no stream being copied yet: the step opens its first named
     /// stream, or completes the link at once when none can be opened.
-    fileprivate mutating func copyItemStepWindows(context: consuming CopyItemContext) throws(RecursiveCopyAbortError) -> CopyItemContext? {
+    fileprivate mutating func copyItemStepWindows(
+        context: consuming CopyItemContext,
+        stackTopDstDirHandle: UnsafeUnownedSystemHandle?
+    ) throws(RecursiveCopyAbortError) -> CopyItemContext? {
 
         let contentResult: ContentStepResult
         do {
@@ -434,20 +451,25 @@ extension CopyItemHandler {
             )
             try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
         } catch {
-            cleanTmpItem(handle: context.contentContext.dstHandle)
+            Self.unlinkItem(handle: context.contentContext.dstHandle)
             try? context.close(restoringSrcAccessTime: options.preserveSrcAccessTime)
             throw error
         }
 
         do {
             //// Rename the item to the destination with the handle of its temp item
+            let resolvedDstItemName = resolveItemName(context.itemName, relativeTo: .dst(stackTopDstDirHandle))
             if context.contentContext.dstHandle.volumeSupportPosixUnlinkRename() {
-                try context.contentContext.dstHandle.posixSemanticRename(to: context.dstAbsPath, replace: options.existingTarget == .overwrite)
+                try context.contentContext.dstHandle.posixSemanticRename(
+                    to: resolvedDstItemName.path, relativeTo: resolvedDstItemName.dirHandle, replace: options.existingTarget == .overwrite
+                )
             } else {
-                try context.contentContext.dstHandle.rename(to: context.dstAbsPath, replace: options.existingTarget == .overwrite)
+                try context.contentContext.dstHandle.rename(
+                    to: resolvedDstItemName.path, relativeTo: resolvedDstItemName.dirHandle, replace: options.existingTarget == .overwrite
+                )
             }
         } catch {
-            cleanTmpItem(handle: context.contentContext.dstHandle)
+            Self.unlinkItem(handle: context.contentContext.dstHandle)
             try? context.close(restoringSrcAccessTime: options.preserveSrcAccessTime)
             if !(error.kind == .alreadyExists && options.existingTarget == .skip) {
                 try errorCollector.handleError(error, operation: .copyContents)
@@ -468,7 +490,7 @@ extension CopyItemHandler {
     /// it, without writing back the access time of the source. The content step has closed any named stream and
     /// deleted what was written of it.
     fileprivate func discardCopyItemWindows(context: consuming CopyItemContext) {
-        cleanTmpItem(handle: context.contentContext.dstHandle)
+        Self.unlinkItem(handle: context.contentContext.dstHandle)
         try? context.close(restoringSrcAccessTime: false)
     }
 
