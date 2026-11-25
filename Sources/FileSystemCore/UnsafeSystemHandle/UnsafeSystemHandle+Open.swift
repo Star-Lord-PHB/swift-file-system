@@ -245,7 +245,7 @@ extension UnsafeSystemHandle {
 
 #if canImport(WinSDK)
 /// The create options of `NtCreateFile` (the open options of `NtOpenFile`), as taken by
-/// ``UnsafeSystemHandle/reOpen(at:withAccess:openOptions:creation:truncate:shareMode:)``.
+/// ``UnsafeSystemHandle/reOpen(at:withAccess:openOptions:attributes:creation:truncate:shareMode:creationPermissions:)``.
 package struct WindowsNtOpenFlags: OptionSet, Sendable {
 
     package let rawValue: ULONG
@@ -290,12 +290,71 @@ extension UnsafeSystemHandle {
 
 
     #if canImport(WinSDK)
+    package static func ntCreateFileWrapped(
+        handle: UnsafeUnownedSystemHandle?,
+        path: FilePath,
+        access: WindowsAccessMask,
+        openOptions: WindowsNtOpenFlags = [],
+        attributes: PlatformFileAttributes = .windows.isNormal,
+        creation: FileOperationOptions.CreateFile = .never,
+        truncate: Bool = false,
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creationPermissions: WindowsRawSecurityDescriptor.View? = nil
+    ) throws(LowLevelError) -> sending UnsafeSystemHandle {
+        nonisolated(unsafe) let handle = try path.withPlatformStringTypedThrow { relativeName throws(LowLevelError) in
+            var ntPath = UNICODE_STRING_COMPAT()
+            InitUnicodeString(&ntPath, relativeName)
+            return try ntCreateFileWrapped(
+                handle: handle, path: &ntPath, access: access, openOptions: openOptions, attributes: attributes,
+                creation: creation, truncate: truncate, shareMode: shareMode, creationPermissions: creationPermissions
+            )
+        }
+        return handle
+    }
+
+
+    package static func ntCreateFileWrapped(
+        handle: UnsafeUnownedSystemHandle?,
+        path: PUNICODE_STRING_COMPAT,
+        access: WindowsAccessMask,
+        openOptions: WindowsNtOpenFlags = [],
+        attributes: PlatformFileAttributes = .windows.isNormal,
+        creation: FileOperationOptions.CreateFile = .never,
+        truncate: Bool = false,
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creationPermissions: WindowsRawSecurityDescriptor.View? = nil
+    ) throws(LowLevelError) -> sending UnsafeSystemHandle {
+        
+        let createDisposition = switch (creation, truncate) {
+            case (.never, false):           ULONG(FILE_OPEN)
+            case (.never, true):            ULONG(FILE_OVERWRITE)
+            case (.createIfMissing, false): ULONG(FILE_OPEN_IF)
+            case (.createIfMissing, true):  ULONG(FILE_OVERWRITE_IF)
+            case (.assertMissing, _):       ULONG(FILE_CREATE)
+        }
+
+        let newHandle = NtCreateFileWrapped(
+            handle?.unsafeRawHandle, path, access.rawValue, shareMode.rawValue, attributes.rawValue, 
+            createDisposition, openOptions.rawValue, creationPermissions?.psd.unsafelyCastedMutableRawPtr
+        )
+
+        guard let newHandle, newHandle != INVALID_HANDLE_VALUE else {
+            try LowLevelError.assertError()
+        }
+
+        // This new handle is completely independent of the original one, so we can safely send it
+        nonisolated(unsafe) let reOpenHandle = UnsafeSystemHandle(owningRawHandle: newHandle)
+        return reOpenHandle
+
+    }
+
+
     /// Opens `relativePath` relative to this handle as an independent handle with exactly the given access.
     ///
     /// An empty path reopens the object itself, a stream for a stream handle. Relative to a directory, the path names
     /// an entry of it; relative to a file or a directory, a name of the form `:name:$DATA` (or `:name`) names an
     /// alternate data stream of that item. Relative to a symbolic link, `openOptions` must contain
-    /// `.openReparsePoint`, or the path resolves through the link. See `ReOpenHandle` in CFileSystem for the details.
+    /// `.openReparsePoint`, or the path resolves through the link. See `NtCreateFileWrapped` in CFileSystem for the details.
     ///
     /// With `truncate`, an existing stream is emptied as it is opened (`FILE_OVERWRITE` / `FILE_OVERWRITE_IF`), in
     /// the same operation: an open that fails neither creates nor empties anything. It has no effect with
@@ -304,22 +363,29 @@ extension UnsafeSystemHandle {
     /// only `FILE_ATTRIBUTE_ARCHIVE` is set, as any write sets it. Emptying the unnamed data stream also deletes every
     /// named stream and extended attribute of the item, and with `.openReparsePoint` removes the reparse point of a
     /// link, which becomes an empty regular file. The unnamed data stream of a hidden or system item cannot be emptied
-    /// this way: the reopen passes `FILE_ATTRIBUTE_NORMAL`, so the open is denied.
+    /// this way with the default `attributes`, `FILE_ATTRIBUTE_NORMAL`: the open is denied.
+    ///
+    /// `creationPermissions` is the security descriptor given to an item the open creates; an open of an existing
+    /// item ignores it.
     package func reOpen(
         at relativePath: FilePath = FilePath(),
         withAccess access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
+        attributes: PlatformFileAttributes = .windows.isNormal,
         creation: FileOperationOptions.CreateFile = .never,
         truncate: Bool = false,
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete]
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         return try self.unownedHandle().reOpen(
             at: relativePath,
             withAccess: access,
             openOptions: openOptions,
+            attributes: attributes,
             creation: creation,
             truncate: truncate,
-            shareMode: shareMode
+            shareMode: shareMode,
+            creationPermissions: creationPermissions
         )
     }
     #endif
@@ -360,31 +426,23 @@ extension UnsafeUnownedSystemHandle {
         at relativePath: FilePath = FilePath(),
         withAccess access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
+        attributes: PlatformFileAttributes = .windows.isNormal,
         creation: FileOperationOptions.CreateFile = .never,
         truncate: Bool = false,
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete]
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
-
-        let createDisposition = switch (creation, truncate) {
-            case (.never, false):           ULONG(FILE_OPEN)
-            case (.never, true):            ULONG(FILE_OVERWRITE)
-            case (.createIfMissing, false): ULONG(FILE_OPEN_IF)
-            case (.createIfMissing, true):  ULONG(FILE_OVERWRITE_IF)
-            case (.assertMissing, _):       ULONG(FILE_CREATE)
-        }
-
-        let newHandle = relativePath.withPlatformString { relativeName in
-            ReOpenHandle(unsafeRawHandle, relativeName, access.rawValue, shareMode.rawValue, createDisposition, openOptions.rawValue)
-        }
-
-        guard let newHandle, newHandle != INVALID_HANDLE_VALUE else {
-            try LowLevelError.assertError()
-        }
-
-        // This new handle is completely independent of the original one, so we can safely send it
-        nonisolated(unsafe) let reOpenHandle = UnsafeSystemHandle(owningRawHandle: newHandle)
-        return reOpenHandle
-
+        return try UnsafeSystemHandle.ntCreateFileWrapped(
+            handle: self,
+            path: relativePath,
+            access: access,
+            openOptions: openOptions,
+            attributes: attributes,
+            creation: creation,
+            truncate: truncate,
+            shareMode: shareMode,
+            creationPermissions: creationPermissions
+        )
     }
     #endif
 

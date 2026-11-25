@@ -99,9 +99,9 @@ extension FileHandleAPITests.DirectoryTests.WindowsListingTests {
         defer { restoreFullAccess(at: path) }
         try Support.requireListingDenied(at: path)
 
-        // Each listing reopens the directory through the handle (`ReOpenHandle`), which runs a fresh
-        // access check, so a deny ACE installed after open is observed even though the handle
-        // itself stays valid.
+        // Each listing reopens the directory through the handle (`reOpenForDir()`, over
+        // `NtCreateFileWrapped`), which runs a fresh access check, so a deny ACE installed after
+        // open is observed even though the handle itself stays valid.
         let error = #expect(throws: PlatformError.self) {
             _ = try handle.entries()
         }
