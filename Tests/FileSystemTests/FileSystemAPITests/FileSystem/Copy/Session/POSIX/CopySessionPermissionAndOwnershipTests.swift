@@ -14,7 +14,8 @@ extension FileSystemAPITests.CopyTests {
 
     /// The owner, group and mode of the items of a copy between its steps. Until its metadata is written, a new item
     /// has no bits beyond the mode it is created with, and an existing directory keeps its own. A directory left by a
-    /// cancellation, or that cannot be opened at its commit, is written by path.
+    /// cancellation, or made unreadable while its entries are copied, is still written through the descriptor the copy
+    /// holds to it.
     @Suite("Session permissions and ownership")
     struct CopySessionPermissionAndOwnershipTests {
 
@@ -290,14 +291,25 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
     }
 
 
-    // With the permissions, the commit goes on by path, the owner and group included. Without them, only the owner
-    // bits added on entry are taken back, and none were: the directory was made with them.
-    @Test(arguments: [.all, [.ownership]] as [FileOperationOptions.MetadataCopyOptions])
-    func `A directory that cannot be opened at its commit is reported once and gets the group and mode of its source only when permissions are copied`(
+    // Darwin and BSD commit a directory through the descriptor they opened for it before its entries, so all the
+    // options are written there. Linux commits through a descriptor it opens for reading from its `O_PATH` one,
+    // which an unreadable directory grants only to a process that bypasses permission checks; the inode flags need
+    // such a descriptor, so the options there leave the attributes out.
+    #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
+    static let unreadableDirectoryCopyOptions = [.all, [.ownership]] as [FileOperationOptions.MetadataCopyOptions]
+    #else
+    static let unreadableDirectoryCopyOptions = [
+        [.ownership, .permissions, .timestamps],
+        [.ownership],
+    ] as [FileOperationOptions.MetadataCopyOptions]
+    #endif
+
+
+    @Test(arguments: unreadableDirectoryCopyOptions)
+    func `A new directory made unreadable while its entries are copied gets the group of its source, and its mode only when permissions are copied, without a report`(
         metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
     ) throws {
 
-        try Support.requirePermissionChecksEnforced()
         let src = try workspace.makeFixture(
             at: "src",
             [
@@ -311,6 +323,21 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
         try setGroup(group, at: src)
         let srcPermissions = FilePermissions(rawValue: 0o2775)
         try setPermissions(srcPermissions, at: src)
+        #if canImport(Darwin)
+        // With all the options the source also has a flag and an extended attribute, so that the commit has them to
+        // write: it writes the flags only when they differ from those of the copy.
+        let attributeName = "com.example.session"
+        let attributeValue = Array("src value".utf8)
+        if metadataCopyOptions == .all {
+            try #require(
+                src.withPlatformString {
+                    setxattr($0, attributeName, attributeValue, attributeValue.count, 0, XATTR_NOFOLLOW)
+                } == 0
+            )
+            try #require(src.withPlatformString { lchflags($0, UInt32(UF_HIDDEN)) } == 0)
+        }
+        #endif
+        let srcModification = try Times.capture(at: src).modification
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(
             srcRootPath: src,
@@ -320,27 +347,39 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The staged copy of the file is in the directory. Without the read bit the directory cannot be opened, and
-        // the file can still be renamed into it.
+        // The staged copy of the file is in the directory. Without the read bit the directory can no longer be opened
+        // for reading, and the file can still be renamed into it.
         try CopyTests.step(&handler) {
             CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
         let unreadablePermissions = FilePermissions(rawValue: 0o300)
         defer { _ = dst.withPlatformString { chmod($0, 0o755) } }
         try setPermissions(unreadablePermissions, at: dst)
-        let dstGroup = try Support.ItemMetadata.captureSecurity(at: dst).group
         try CopyTests.stepToCompletion(&handler)
 
         let report = handler.reportResult().makeItemErrorReport()
-        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyMetadata, .permissionDenied)])
+        #expect(report == nil)
         let dstSecurity = try Support.ItemMetadata.captureSecurity(at: dst)
+        #expect(dstSecurity.group == group)
         if metadataCopyOptions.contains(.permissions) {
-            #expect(dstSecurity.group == group)
             #expect(dstSecurity.permissions == srcPermissions)
         } else {
-            #expect(dstSecurity.group == dstGroup)
             #expect(dstSecurity.permissions == unreadablePermissions)
         }
+        if metadataCopyOptions.contains(.timestamps) {
+            #expect(try Times.capture(at: dst).modification == srcModification)
+        }
+        #if canImport(Darwin)
+        if metadataCopyOptions == .all {
+            #expect(try Support.ItemMetadata.captureAttributes(at: dst).values == .darwin.isHidden)
+            let capacity = 64
+            var value = [UInt8](repeating: 0, count: capacity)
+            let length = dst.withPlatformString {
+                getxattr($0, attributeName, &value, capacity, 0, XATTR_NOFOLLOW)
+            }
+            #expect(Array(value.prefix(max(length, 0))) == attributeValue)
+        }
+        #endif
 
     }
 

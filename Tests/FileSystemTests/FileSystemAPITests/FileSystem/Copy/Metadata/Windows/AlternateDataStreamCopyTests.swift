@@ -329,23 +329,15 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
         let src = try makeSource(kind)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         // Held with data access and no sharing, so that the copy cannot open it.
-        let holder = "\(src.string):small:$DATA".withCString(encodedAs: UTF16.self) { pathPointer in
-            CreateFileW(
-                pathPointer,
-                DWORD(GENERIC_READ),
-                0,
-                nil,
-                DWORD(OPEN_EXISTING),
-                DWORD(FILE_FLAG_BACKUP_SEMANTICS) | DWORD(FILE_FLAG_OPEN_REPARSE_POINT),
-                nil
-            )
-        }
-        let openError = GetLastError()
-        try #require(holder != INVALID_HANDLE_VALUE, "Opening the stream failed with error \(openError)")
+        let holder = try CopyTests.holdWindowsItem(
+            at: FilePath("\(src.string):small:$DATA"),
+            access: DWORD(GENERIC_READ),
+            share: 0
+        )
         let dst = workspace.path("dst")
 
         let result = fileSystem.copyItem(at: src, to: dst, errorStrategy: .collectAndReturn)
-        CloseHandle(holder)
+        holder.release()
 
         let report = result.makeItemErrorReport()
         try CopyTests.expectReport(
@@ -359,6 +351,50 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
         var expectedStreams = Self.sampleStreams
         expectedStreams["small"] = nil
         #expect(try Support.captureWindowsAlternateDataStreams(at: dst) == expectedStreams)
+
+    }
+
+
+    @Test
+    func `A source subdirectory another handle holds without sharing is reported for its contents and still gets its named streams`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "sub": [
+                    "inner.txt": .file(contents: "inner contents")
+                ]
+            ]
+        )
+        let sub = src.appending("sub")
+        try writeStreams(Self.sampleStreams, at: sub)
+        try workspace.stampModificationTime(at: sub)
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        // Held with data access and no sharing, so that the copy cannot enter it. The copy still
+        // reads its metadata and lists its streams through opens without data access, which
+        // sharing does not apply to, and opens the streams themselves, which the holder does not
+        // hold.
+        let holder = try CopyTests.holdWindowsItem(at: sub, access: DWORD(GENERIC_READ), share: 0)
+        let dst = workspace.path("dst")
+
+        let result = fileSystem.copyItem(at: src, to: dst, errorStrategy: .collectAndReturn)
+        holder.release()
+
+        let report = result.makeItemErrorReport()
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [("sub", .copyContents, .unknown)]
+        )
+        #expect(report?.errors.map(\.systemCode) == [.sharingViolation] as [SystemErrorCode?])
+        var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
+        expectation.removeItem(at: "sub/inner.txt")
+        try Support.expectTree(at: dst, matches: expectation)
+        #expect(
+            try Support.captureWindowsAlternateDataStreams(at: dst.appending("sub"))
+                == Self.sampleStreams
+        )
 
     }
 

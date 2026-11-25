@@ -61,6 +61,56 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     }
 
 
+    /// Where the existing directory a merge writes into is: the root of the copy, or `sub` in it, which the copy
+    /// reaches relative to the root.
+    enum DirectoryPosition: String, CaseIterable {
+        case root
+        case nested
+    }
+
+
+    /// Makes a source with `file.txt` in the directory to merge and an existing destination where that directory is
+    /// empty, both at `position`.
+    private func makeMerge(
+        at position: DirectoryPosition
+    ) throws -> (src: FilePath, srcDirectory: FilePath, dst: FilePath, dstDirectory: FilePath) {
+        switch position {
+            case .root:
+                let src = try workspace.makeFixture(
+                    at: "src",
+                    [
+                        "file.txt": .file(contents: "src contents")
+                    ]
+                )
+                let dst = try workspace.makeDirectory(at: "dst")
+                return (src, src, dst, dst)
+            case .nested:
+                let src = try workspace.makeFixture(
+                    at: "src",
+                    [
+                        "sub": [
+                            "file.txt": .file(contents: "src contents")
+                        ]
+                    ]
+                )
+                let dst = try workspace.makeFixture(at: "dst", ["sub": [:]])
+                return (src, src.appending("sub"), dst, dst.appending("sub"))
+        }
+    }
+
+
+    /// `metadataCopyOptions` with each mode that lacks some of the owner bits a merge needs, at each position: no
+    /// write, no read, no search, and none of them.
+    static func mergesLackingOwnerBits(
+        with metadataCopyOptions: [FileOperationOptions.MetadataCopyOptions]
+    ) -> [(FileOperationOptions.MetadataCopyOptions, FilePermissions, DirectoryPosition)] {
+        let modes = [0o555, 0o300, 0o600, 0o000].map { FilePermissions(rawValue: $0) }
+        return metadataCopyOptions.flatMap { options in
+            modes.flatMap { mode in DirectoryPosition.allCases.map { (options, mode, $0) } }
+        }
+    }
+
+
     /// An empty directory of another user that the process can read, and whose owner and group it is refused when
     /// giving them to an item, cancelling the test when there is none. A copy of it has only its root to report.
     /// Debian and Ubuntu have an empty set-GID one, which comes first.
@@ -500,50 +550,55 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     }
 
 
-    @Test
-    func `Ownership alone takes back the owner bits added to a merged read-only directory`() throws {
+    // The copy adds the owner bits it needs to write the entries and takes them back unless it writes the mode of the
+    // source. Its entries are looked for once the directory is searchable again.
+    @Test(arguments: mergesLackingOwnerBits(with: [[.ownership], .all]))
+    func `A merged directory lacking owner bits gets its entries and the group of its source, and its own mode back unless permissions are copied`(
+        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions,
+        dstPermissions: FilePermissions,
+        position: DirectoryPosition
+    ) throws {
 
-        let src = try workspace.makeFixture(
-            at: "src",
-            [
-                "file.txt": .file(contents: "src contents")
-            ]
+        let (src, srcDirectory, dst, dstDirectory) = try makeMerge(at: position)
+        let group = try Support.requireReplacementGroup(excluding: security(of: srcDirectory).group.rawId)
+        try setOwnership(group: group, at: srcDirectory)
+        let srcPermissions = FilePermissions(rawValue: 0o755)
+        try setPermissions(srcPermissions, at: srcDirectory)
+        try setPermissions(dstPermissions, at: dstDirectory)
+        defer { makeRemovable(dstDirectory) }
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .overwrite, metadataCopyOptions: metadataCopyOptions)
         )
-        let group = try Support.requireReplacementGroup(excluding: security(of: src).group.rawId)
-        try setOwnership(group: group, at: src)
-        try setPermissions(.init(rawValue: 0o755), at: src)
-        let dst = try workspace.makeDirectory(at: "dst")
-        try setPermissions(.init(rawValue: 0o555), at: dst)
-        defer { makeRemovable(dst) }
 
-        try fileSystem.copyItem(at: src, to: dst, options: .init(metadataCopyOptions: [.ownership]))
-
-        try Support.expectItemExistNoFollow(at: dst.appending("file.txt"))
-        let dstSecurity = try security(of: dst)
-        #expect(dstSecurity.permissions == .init(rawValue: 0o555))
+        let dstSecurity = try security(of: dstDirectory)
+        let expectedPermissions = metadataCopyOptions.contains(.permissions) ? srcPermissions : dstPermissions
+        #expect(dstSecurity.permissions == expectedPermissions)
         #expect(dstSecurity.group == group)
+        try setPermissions(.init(rawValue: 0o755), at: dstDirectory)
+        try Support.expectItemExistNoFollow(at: dstDirectory.appending("file.txt"))
 
     }
 
 
-    @Test(arguments: [.default, .all] as [FileOperationOptions.MetadataCopyOptions])
-    func `A directory skipped as an existing target keeps its ownership and mode`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
+    // As with an overwrite, the copy adds the owner bits it needs to write the entries and takes them back. Its entries
+    // are looked for once the directory is searchable again.
+    @Test(arguments: mergesLackingOwnerBits(with: [.default, .all]))
+    func `A directory lacking owner bits skipped as an existing target gets its entries and keeps its ownership and mode`(
+        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions,
+        dstPermissions: FilePermissions,
+        position: DirectoryPosition
     ) throws {
 
-        let src = try workspace.makeFixture(
-            at: "src",
-            [
-                "file.txt": .file(contents: "src contents")
-            ]
-        )
-        let group = try Support.requireReplacementGroup(excluding: security(of: src).group.rawId)
-        try setOwnership(group: group, at: src)
-        try setPermissions(.init(rawValue: 0o755), at: src)
-        let dst = try workspace.makeDirectory(at: "dst")
-        try setPermissions(.init(rawValue: 0o555), at: dst)
-        defer { makeRemovable(dst) }
-        let dstSecurity = try security(of: dst)
+        let (src, srcDirectory, dst, dstDirectory) = try makeMerge(at: position)
+        let group = try Support.requireReplacementGroup(excluding: security(of: srcDirectory).group.rawId)
+        try setOwnership(group: group, at: srcDirectory)
+        try setPermissions(.init(rawValue: 0o755), at: srcDirectory)
+        try setPermissions(dstPermissions, at: dstDirectory)
+        defer { makeRemovable(dstDirectory) }
+        let dstSecurity = try security(of: dstDirectory)
 
         try fileSystem.copyItem(
             at: src,
@@ -551,10 +606,55 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
             options: .init(existingTarget: .skip, metadataCopyOptions: metadataCopyOptions)
         )
 
-        try Support.expectItemExistNoFollow(at: dst.appending("file.txt"))
-        #expect(try security(of: dst) == dstSecurity)
+        #expect(try security(of: dstDirectory) == dstSecurity)
+        try setPermissions(.init(rawValue: 0o755), at: dstDirectory)
+        try Support.expectItemExistNoFollow(at: dstDirectory.appending("file.txt"))
 
     }
+
+
+    #if canImport(Darwin) || os(FreeBSD)
+    // The copy can neither open the directory to search it nor add the owner bits, which uchg refuses. It leaves the
+    // directory as it is, including its status-change time, and does not try any entry in it.
+    @Test(arguments: DirectoryPosition.allCases, [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    func `An existing directory that can neither be searched nor be given the owner bits is reported for its contents and keeps its mode and flags`(
+        position: DirectoryPosition,
+        existingTarget: FileOperationOptions.CopyTargetExistOption
+    ) throws {
+
+        try Support.requirePermissionChecksEnforced()
+        let (src, _, dst, dstDirectory) = try makeMerge(at: position)
+        try setPermissions(.init(rawValue: 0o600), at: dstDirectory)
+        let immutable = PlatformFileAttributes.bsd.isUserImmutable.rawValue
+        try #require(dstDirectory.withPlatformString { chflags($0, immutable) } == 0)
+        defer {
+            _ = dstDirectory.withPlatformString { chflags($0, 0) }
+            makeRemovable(dstDirectory)
+        }
+        let dstPermissions = try security(of: dstDirectory).permissions
+        let dstAttributes = try Support.ItemMetadata.captureAttributes(at: dstDirectory)
+        let dstStatusChangeTime = try Support.ItemMetadata.Times.capture(at: dstDirectory).statusChange
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: existingTarget),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        let directoryPath = FilePath(position == .root ? "" : "sub")
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [(directoryPath, .copyContents, .permissionDenied)]
+        )
+        #expect(try security(of: dstDirectory).permissions == dstPermissions)
+        #expect(try Support.ItemMetadata.captureAttributes(at: dstDirectory) == dstAttributes)
+        #expect(try Support.ItemMetadata.Times.capture(at: dstDirectory).statusChange == dstStatusChangeTime)
+
+    }
+    #endif
 
 
     // Darwin clears the bit with the chown, so it has to be written back from the mode read before.

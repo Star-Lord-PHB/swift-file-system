@@ -431,6 +431,94 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
 
     }
 
+
+    @Test
+    func `A new directory whose inherited DACL denies FILE_WRITE_EA gets its extended attributes`() throws {
+
+        let parent = try workspace.makeDirectory(at: "parent")
+        defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
+        let user = try Support.currentUserIdentity().rawId.string
+        // 0x10 is FILE_WRITE_EA.
+        try CopyTests.restrictNewItems(
+            inDirectoryAt: parent,
+            to: "(D;OICIIO;0x10;;;\(user))(A;OICIIO;FA;;;\(user))"
+        )
+        let probe = try workspace.makeDirectory(at: parent.appending("probe"))
+        try Support.requireAccessDenied(.writeExtendedAttrs, at: probe, followSymlink: false)
+        let src = try workspace.makeDirectory(at: "src")
+        try Support.writeWindowsExtendedAttributes(["ALPHA": Data("value".utf8)], at: src)
+        // Writing extended attributes marks a directory for archiving: the source here, and the
+        // copy when the copy writes them to it. The copy leaves ARCHIVE as it finds it, so both
+        // have it. HIDDEN is added to it, so that the copy has attributes to write.
+        try Support.addNativeWindowsAttributes([.windows.isHidden], at: src)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        let dst = parent.appending("dst")
+
+        // The handle that creates the directory asks for FILE_WRITE_EA, which the creation grants
+        // whatever entries the directory inherits.
+        try fileSystem.copyItem(at: src, to: dst)
+
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem.excluding(.permissions))
+        #expect(try Support.captureWindowsExtendedAttributes(at: dst) == ["ALPHA": Data("value".utf8)])
+
+    }
+
+
+    @Test
+    func `Merging into a directory that refuses FILE_WRITE_EA and whose DACL cannot be widened reports its extended attributes`() throws {
+
+        let src = try workspace.makeDirectory(at: "src")
+        try Support.writeWindowsExtendedAttributes(["ALPHA": Data("value".utf8)], at: src)
+        // Writing the extended attributes marked the source for archiving. The copy leaves ARCHIVE
+        // as it finds it, and only a directory it writes extended attributes to gets marked, which
+        // this one, unlike a new directory, is not. HIDDEN replaces the source's ARCHIVE and gives
+        // the copy attributes to write.
+        try Support.setNativeWindowsAttributes(.windows.isHidden, at: src)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        let dst = try workspace.makeDirectory(at: "dst")
+        // The current user gets full access but FILE_WRITE_EA, WRITE_DAC and WRITE_OWNER, and the
+        // OWNER RIGHTS entry takes away the WRITE_DAC the owner has implicitly, so that the copy
+        // cannot widen the DACL either. The user keeps DELETE, which lets the workspace remove the
+        // directory.
+        try Support.setProtectedNativeWindowsDacl(
+            try Support.makeWindowsOwnerRightsDacl(
+                ownerRights: .readControl,
+                currentUserRights: .init(rawValue: 0x1301ef)
+            ),
+            at: dst,
+            followSymlink: false
+        )
+        try Support.requireAccessDenied(.writeExtendedAttrs, at: dst, followSymlink: false)
+        try Support.requireAccessDenied(.writeDAC, at: dst, followSymlink: false)
+        let dstSecurity = try Support.captureWindowsSecuritySnapshot(at: dst)
+
+        let result = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .overwrite),
+            errorStrategy: .collectAndReturn
+        )
+
+        try CopyTests.expectReport(
+            result.makeItemErrorReport(),
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [("", .copyExtendedAttributes, .permissionDenied)]
+        )
+        // The times and the attributes are written all the same, and the DACL stays as it was.
+        try Support.expectItem(
+            at: dst,
+            matches: srcSnapshot,
+            using: CopyTests.overwrittenExistingDirPolicy
+        )
+        #expect(try Support.captureWindowsExtendedAttributes(at: dst) == [:])
+        Support.expectWindowsSecurity(
+            try Support.captureWindowsSecuritySnapshot(at: dst),
+            matches: dstSecurity
+        )
+
+    }
+
 }
 
 #endif

@@ -309,6 +309,11 @@ extension FileSystemAPITests.CopyTests {
     }
 
 
+    /// The Modify rights in SDDL, for the entries of DACL fixtures: everything but `WRITE_DAC`,
+    /// `WRITE_OWNER` and `FILE_DELETE_CHILD`.
+    static let windowsModifyRights = "0x1301bf"
+
+
     /// Installs on the directory at `path` a protected DACL that grants the current user full control
     /// of the directory itself only, and gives the items later created in it nothing but the
     /// inheritable entries of `inheritableEntries`, in SDDL. Restore with
@@ -385,6 +390,87 @@ extension FileSystemAPITests.CopyTests {
             else { return }
             _ = SetKernelObjectSecurity(handle, DWORD(DACL_SECURITY_INFORMATION), &descriptor)
         }
+    }
+
+
+    /// Asserts that the item at `path` has the DACL of `reference`, an item of the same shape created
+    /// natively for the comparison: the same entries, protection and auto-inheritance.
+    static func expectDacl(
+        at path: FilePath,
+        matchesNativeReferenceAt reference: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let actual = try FileSystemTestSupport.ItemMetadata.captureSecurity(
+            at: path,
+            sourceLocation: sourceLocation
+        ).permissions
+        let expected = try FileSystemTestSupport.ItemMetadata.captureSecurity(
+            at: reference,
+            sourceLocation: sourceLocation
+        ).permissions
+        FileSystemTestSupport.expectWindowsAcl(actual.dacl, matches: expected.dacl, sourceLocation: sourceLocation)
+        #expect(actual.isProtected == expected.isProtected, sourceLocation: sourceLocation)
+        #expect(actual.isAutoInherited == expected.isAutoInherited, sourceLocation: sourceLocation)
+    }
+
+
+    /// Opens the item at `path` for `access`, sharing it only as `share` allows, and keeps it open
+    /// until the returned holder is released. The open uses backup semantics, so `path` may name a
+    /// directory, and does not follow a symbolic link; `path` may also be the path form
+    /// `item:name:$DATA` of a named stream.
+    ///
+    /// Sharing only applies between opens with data access or `DELETE`: a holder with
+    /// `FILE_READ_ATTRIBUTES` alone keeps no open out.
+    static func holdWindowsItem(
+        at path: FilePath,
+        access: DWORD,
+        share: DWORD,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> WindowsItemHolder {
+        let handle = path.withPlatformString { pathPointer in
+            CreateFileW(
+                pathPointer,
+                access,
+                share,
+                nil,
+                DWORD(OPEN_EXISTING),
+                DWORD(FILE_FLAG_BACKUP_SEMANTICS) | DWORD(FILE_FLAG_OPEN_REPARSE_POINT),
+                nil
+            )
+        }
+        let error = GetLastError()
+        let heldHandle = try #require(
+            handle == INVALID_HANDLE_VALUE ? nil : handle,
+            "Opening \(path) failed with error \(error)",
+            sourceLocation: sourceLocation
+        )
+        return WindowsItemHolder(handle: heldHandle)
+    }
+
+
+    /// An item held open through a handle of its own; releasing it closes the handle.
+    final class WindowsItemHolder {
+
+        private var handle: HANDLE?
+
+
+        fileprivate init(handle: HANDLE) {
+            self.handle = handle
+        }
+
+
+        func release() {
+            if let handle {
+                CloseHandle(handle)
+            }
+            handle = nil
+        }
+
+
+        deinit {
+            release()
+        }
+
     }
     #endif
 

@@ -346,8 +346,11 @@ extension FileSystemTestSupport {
 
     /// Cancels the test when the current token can still open the item at `path` for `access`
     /// despite the deny ACE installed on it, as a token with enabled backup or restore privileges
-    /// can. The probe opens with backup semantics, as the copy opens sources and destination
-    /// directories; a denial with any other error fails the test.
+    /// can. The probe opens with backup semantics, the most any open of the copy carries: the copy
+    /// opens its roots by path and enters source directories with them, and opens other existing
+    /// items relative to their parent without. It tells nothing about the handle that creates a new
+    /// item, which the copy keeps: the creation grants it what it asks for whatever deny entries the
+    /// item inherits. A denial with any other error fails the test.
     static func requireAccessDenied(
         _ access: WindowsAccessMask,
         at path: FilePath,

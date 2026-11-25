@@ -121,17 +121,49 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
     }
 
 
-    // The target is checked when the file is registered and again by the rename in its last step.
-    @Test(arguments: [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption])
+    /// Whether the file of a copy is the root of the copy or an entry of a directory that is.
+    enum FilePosition: String, CaseIterable {
+        case root
+        case nested
+    }
+
+
+    // The target is checked when the file is registered and again by the rename in its last step, which
+    // for a nested file is relative to the directory the copy holds. The directory of a nested file is
+    // new: with `.error` an existing one would be reported itself, and the file never reached.
+    @Test(
+        arguments: FilePosition.allCases,
+        [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption]
+    )
     func `A target that appears before the last step is handled by the existing-target option`(
+        position: FilePosition,
         option: FileOperationOptions.CopyTargetExistOption
     ) throws {
 
         let chunk = CopyTests.contentCopyChunkSize
-        let src = try workspace.makeLargeFile(at: "src.bin", byteCount: chunk + 1)
-        let container = try workspace.makeDirectory(at: "container")
-        let dst = container.appending("dst.bin")
-        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        let src: FilePath
+        let dst: FilePath
+        // The directory the file is copied into.
+        let container: FilePath
+        // The path of the file relative to the root of the copy, as the report gives it.
+        let fileRelativePath: FilePath
+        switch position {
+            case .root:
+                src = try workspace.makeLargeFile(at: "src.bin", byteCount: chunk + 1)
+                container = try workspace.makeDirectory(at: "container")
+                dst = container.appending("dst.bin")
+                fileRelativePath = ""
+            case .nested:
+                src = try workspace.makeDirectory(at: "src")
+                try workspace.makeLargeFile(at: src.appending("file.bin"), byteCount: chunk + 1)
+                dst = workspace.path("dst")
+                container = dst
+                fileRelativePath = "file.bin"
+        }
+        let target = dst.appending(fileRelativePath.components)
+        let srcSnapshot = try Support.ItemSnapshot.capture(
+            at: src.appending(fileRelativePath.components)
+        )
         var handler = CopyItemHandler(
             srcRootPath: src,
             dstRootPath: dst,
@@ -140,30 +172,34 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The registration, then the first block.
+        // For a nested file the step of its directory, then the registration, then the first block.
+        if position == .nested {
+            #expect(handler.copyStep() == .paused)
+        }
         #expect(handler.copyStep() == .paused)
         #expect(handler.copyStep() == .paused)
-        try workspace.makeFile(at: dst, contents: "appeared contents")
-        let appearedSnapshot = try Support.ItemSnapshot.capture(at: dst)
-        // The second block, then the step that reads the end of the file and finishes.
-        #expect(try CopyTests.stepToCompletion(&handler) == 2)
+        try workspace.makeFile(at: target, contents: "appeared contents")
+        let appearedSnapshot = try Support.ItemSnapshot.capture(at: target)
+        // The second block, the step that reads the end of the file and renames it, and for a nested
+        // file the commit of its directory.
+        #expect(try CopyTests.stepToCompletion(&handler) == (position == .nested ? 3 : 2))
 
         let report = handler.reportResult().makeItemErrorReport()
         switch option {
             case .overwrite:
                 #expect(report == nil)
-                try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
+                try Support.expectItem(at: target, matches: srcSnapshot, using: .copiedItem)
             case .skip:
                 #expect(report == nil)
-                try Support.expectItem(at: dst, matches: appearedSnapshot, using: .unchanged)
+                try Support.expectItem(at: target, matches: appearedSnapshot, using: .unchanged)
             case .error:
                 try CopyTests.expectReport(
                     report,
                     srcRoot: src,
                     dstRoot: dst,
-                    errors: [("", .copyContents, .alreadyExists)]
+                    errors: [(fileRelativePath, .copyContents, .alreadyExists)]
                 )
-                try Support.expectItem(at: dst, matches: appearedSnapshot, using: .unchanged)
+                try Support.expectItem(at: target, matches: appearedSnapshot, using: .unchanged)
         }
         // The staged file is gone either way.
         #expect(try CopyTests.entryCount(of: container) == 1)

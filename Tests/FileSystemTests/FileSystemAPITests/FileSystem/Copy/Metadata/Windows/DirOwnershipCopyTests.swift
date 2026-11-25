@@ -11,9 +11,9 @@ import SwiftFileSystem
 extension FileSystemAPITests.CopyTests {
 
     /// The owner and group the copy gives directories with ``FileOperationOptions/MetadataCopyOptions/ownership``:
-    /// whole trees, where a new directory gets the `WRITE_OWNER` it needs from, a directory whose current security
-    /// descriptor cannot be read, a system directory whose owner may not be assigned, the existing directories of
-    /// `.overwrite` and `.skip`, and an abort.
+    /// whole trees, new directories under a parent whose inheritable entries grant no `WRITE_OWNER` or no
+    /// `READ_CONTROL`, a system directory whose owner may not be assigned, the existing directories of `.overwrite`
+    /// and `.skip`, and an abort.
     @Suite("Windows directory ownership copy")
     struct DirOwnershipCopyTests {
 
@@ -24,8 +24,8 @@ extension FileSystemAPITests.CopyTests {
         let workspace: Support.Workspace
 
 
-        // Writing an owner or group takes WRITE_OWNER, which only the DACL gives: the workspace grants it to the
-        // current user rather than relying on what it inherits where it is.
+        // Writing an owner or group through a new open takes WRITE_OWNER, which only the DACL gives: the workspace
+        // grants it to the current user rather than relying on what it inherits where it is.
         init() throws {
             workspace = try Support.Workspace()
             try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
@@ -37,10 +37,12 @@ extension FileSystemAPITests.CopyTests {
 
 
 
-// NOTE: A new directory is created without WRITE_OWNER and reopened for its metadata at its commit, so only its
-// inherited DACL gives it the right. The cases that need it withheld install a parent whose inheritable entry grants
-// the current user Modify; the owner keeps its implicit READ_CONTROL and WRITE_DAC. Owners other than the default one
-// come from `requireAssignableOwner`, which a plain user has none of.
+// NOTE: A new directory keeps the handle that creates it for its metadata, and the creation grants that handle the
+// WRITE_OWNER it asks for whatever DACL the directory inherits, unless an OWNER RIGHTS entry in that DACL does not
+// grant it: then the creation silently drops it. The cases that need it withheld install a parent whose inheritable
+// entry grants OWNER RIGHTS Modify; those granting the current user Modify show that a new directory has WRITE_OWNER
+// that no later open of it gets. Owners other than the default one come from `requireAssignableOwner`, which a plain
+// user has none of.
 extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
 
     enum NewDirSource: String, CaseIterable {
@@ -60,10 +62,6 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         /// Unrestricted, and the source has a named stream: the metadata is written at the deferred commit.
         case unrestrictedWithSourceStream
     }
-
-
-    /// Modify, which leaves out WRITE_DAC and WRITE_OWNER.
-    private static let modifyRights = "0x1301bf"
 
 
     private func security(
@@ -108,17 +106,17 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
     }
 
 
-    /// Makes `parent` a directory whose new items inherit only an entry granting the current user Modify, and a probe
-    /// directory in it, requiring that the probe cannot be opened for WRITE_OWNER. Restore the parent with
-    /// `restoreEveryoneFullAccess(at:)`.
+    /// Makes `parent` a directory whose new items inherit only an entry granting Modify to `trustee`, a SID in SDDL,
+    /// and a probe directory in it, requiring that the probe cannot be opened for WRITE_OWNER. Restore the parent
+    /// with `restoreEveryoneFullAccess(at:)`.
     private func makeParentWithoutWriteOwner(
+        grantingModifyTo trustee: String,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> (parent: FilePath, probe: FilePath) {
         let parent = try workspace.makeDirectory(at: "parent", sourceLocation: sourceLocation)
-        let user = try Support.currentUserIdentity(sourceLocation: sourceLocation).rawId.string
         try CopyTests.restrictNewItems(
             inDirectoryAt: parent,
-            to: "(A;OICIIO;\(Self.modifyRights);;;\(user))",
+            to: "(A;OICIIO;\(CopyTests.windowsModifyRights);;;\(trustee))",
             sourceLocation: sourceLocation
         )
         let probe = try workspace.makeDirectory(at: parent.appending("probe"), sourceLocation: sourceLocation)
@@ -220,57 +218,45 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
     }
 
 
-    @Test
-    func `A new directory without WRITE_OWNER from its inherited DACL keeps its default group and is reported for its ownership`() throws {
+    @Test(arguments: [
+        ([.ownership], .plain),
+        (.all, .explicitEntry),
+        (.all, .namedStream),
+    ] as [(FileOperationOptions.MetadataCopyOptions, NewDirSource)])
+    func `A new directory takes the group of its source under a parent whose inheritable entry grants only Modify`(
+        metadata: FileOperationOptions.MetadataCopyOptions,
+        source: NewDirSource
+    ) throws {
 
-        let (parent, probe) = try makeParentWithoutWriteOwner()
+        let user = try Support.currentUserIdentity().rawId.string
+        let (parent, _) = try makeParentWithoutWriteOwner(grantingModifyTo: user)
         defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
         let src = try workspace.makeDirectory(at: "src")
         let file = try workspace.makeFile(at: src.appending("file.txt"), contents: "contents")
+        switch source {
+            case .plain: break
+            case .explicitEntry: try addExplicitEntry(at: src)
+            case .namedStream: try Support.writeWindowsAlternateDataStream("stream", contents: Data([1, 2, 3]), at: src)
+        }
         let group = try moveToAnotherGroup(src, file)
         let dst = parent.appending("dst")
 
+        // No OWNER RIGHTS entry withholds WRITE_OWNER from the handles that create the directory and the file, whatever
+        // else their DACL grants
         let report = fileSystem.copyItem(
             at: src,
             to: dst,
-            options: .init(metadataCopyOptions: [.ownership]),
+            options: .init(metadataCopyOptions: metadata),
             errorStrategy: .collectAndReturn
         ).makeItemErrorReport()
 
-        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyOwnership, .permissionDenied)])
-        #expect(report?.errors.map(\.systemCode) == [.accessDenied] as [SystemErrorCode?])
-        #expect(try security(of: dst).group == security(of: probe).group)
-        // A file gets WRITE_OWNER from the handle that creates it, whatever its DACL
-        #expect(try security(of: dst.appending("file.txt")).group == group)
-
-    }
-
-
-    @Test
-    func `A new directory link without WRITE_OWNER from its inherited DACL keeps its default group and is reported for its ownership`() throws {
-
-        try Support.requireSymlinkCopyAvailable(in: workspace)
-        let target = try workspace.makeDirectory(at: "target")
-        let parent = try workspace.makeDirectory(at: "parent")
-        let user = try Support.currentUserIdentity().rawId.string
-        try CopyTests.restrictNewItems(inDirectoryAt: parent, to: "(A;OICIIO;\(Self.modifyRights);;;\(user))")
-        defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
-        let probe = try workspace.makeSymlink(at: parent.appending("probe"), pointingTo: target)
-        try Support.requireAccessDenied(.writeOwner, at: probe, followSymlink: false)
-        let src = try workspace.makeSymlink(at: "src", pointingTo: target)
-        _ = try moveToAnotherGroup(src)
-        let dst = parent.appending("dst")
-
-        let report = fileSystem.copyItem(
-            at: src,
-            to: dst,
-            options: .init(metadataCopyOptions: [.ownership]),
-            errorStrategy: .collectAndReturn
-        ).makeItemErrorReport()
-
-        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyOwnership, .permissionDenied)])
-        #expect(report?.errors.map(\.systemCode) == [.accessDenied] as [SystemErrorCode?])
-        #expect(try security(of: dst).group == security(of: probe).group)
+        #expect(report == nil)
+        for copy in [dst, dst.appending("file.txt")] {
+            #expect(try security(of: copy).group == group, "\(copy)")
+        }
+        if source == .namedStream {
+            #expect(try Support.captureWindowsAlternateDataStreams(at: dst) == ["stream": Data([1, 2, 3])])
+        }
 
     }
 
@@ -278,7 +264,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
     @Test
     func `A new directory whose source has the default owner and group is copied without a report under a parent granting no WRITE_OWNER`() throws {
 
-        let (parent, probe) = try makeParentWithoutWriteOwner()
+        let (parent, probe) = try makeParentWithoutWriteOwner(grantingModifyTo: "OW")
         defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
         let src = try workspace.makeDirectory(at: "src")
         try #require(try security(of: src).ownership == security(of: probe).ownership)
@@ -293,25 +279,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
 
 
     @Test
-    func `A new directory whose source has explicit entries takes the group of its source under a parent granting no WRITE_OWNER`() throws {
-
-        let (parent, _) = try makeParentWithoutWriteOwner()
-        defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
-        let src = try workspace.makeDirectory(at: "src")
-        try addExplicitEntry(at: src)
-        let group = try moveToAnotherGroup(src)
-        let dst = parent.appending("dst")
-
-        // Created with the placeholder, which grants its owner, the copier, full control
-        try fileSystem.copyItem(at: src, to: dst, options: .init(metadataCopyOptions: .all))
-
-        #expect(try security(of: dst).group == group)
-
-    }
-
-
-    @Test
-    func `A new directory whose current security descriptor cannot be read keeps its default group despite WRITE_OWNER and is reported for its ownership`() throws {
+    func `A new directory whose inherited DACL grants it no READ_CONTROL takes the group of its source`() throws {
 
         let parent = try workspace.makeDirectory(at: "parent")
         // Modify without READ_CONTROL, plus WRITE_DAC and WRITE_OWNER; OWNER RIGHTS takes the owner's implicit
@@ -321,10 +289,11 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         let probe = try workspace.makeDirectory(at: parent.appending("probe"))
         try Support.requireAccessDenied(.readControl, at: probe, followSymlink: false)
         let src = try workspace.makeDirectory(at: "src")
-        _ = try moveToAnotherGroup(src)
+        let group = try moveToAnotherGroup(src)
         let dst = parent.appending("dst")
-        let defaultGroup = try CopyTests.defaultIdentity(in: workspace.root).group
 
+        // The handle that creates the directory keeps the READ_CONTROL no later open of it gets, and the copy reads the
+        // current security descriptor through it
         let report = fileSystem.copyItem(
             at: src,
             to: dst,
@@ -332,11 +301,10 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
             errorStrategy: .collectAndReturn
         ).makeItemErrorReport()
 
-        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyOwnership, .permissionDenied)])
-        // Neither the copy nor the probe lets its group be read until its DACL, which WRITE_DAC still changes, grants
-        // READ_CONTROL. A new item's group does not depend on its parent
+        #expect(report == nil)
+        // The copy does not let its group be read until its DACL, which WRITE_DAC still changes, grants READ_CONTROL
         CopyTests.restoreEveryoneFullAccess(at: dst)
-        #expect(try security(of: dst).group == defaultGroup)
+        #expect(try security(of: dst).group == group)
 
     }
 
@@ -526,12 +494,14 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
 
 extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
 
-    // Without .permissions the directory is created naturally under the parent, and keeps the inherited DACL denying
-    // it WRITE_OWNER.
+    // Without .permissions the directory is created naturally under the parent, and its creation drops the
+    // WRITE_OWNER that the OWNER RIGHTS entry it inherits does not grant. The file keeps its default identity, which
+    // the copy does not write: in another group, the copy would abort at the file already. The error names the root
+    // of the copy whichever item it comes from.
     @Test
     func `An abort on the ownership of a directory keeps the directory without its attributes`() throws {
 
-        let (parent, probe) = try makeParentWithoutWriteOwner()
+        let (parent, probe) = try makeParentWithoutWriteOwner(grantingModifyTo: "OW")
         defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
         let src = try workspace.makeDirectory(at: "src")
         try workspace.makeFile(at: src.appending("file.txt"), contents: "contents")

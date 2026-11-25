@@ -13,8 +13,9 @@ import FileSystemCore
 extension FileSystemAPITests.CopyTests {
 
     /// White-box tests of the Windows copy session for the owner and group of a new directory, which its commit
-    /// writes after its entries and its named streams: a cancellation or an abort before then leaves the directory
-    /// the identity it was created with, and a commit that cannot open the directory reports it once.
+    /// writes after its entries and its named streams, through the handle that created the directory: a cancellation
+    /// or an abort before then leaves the directory the identity it was created with, and a DACL denying
+    /// `WRITE_OWNER` installed after its creation does not keep the commit from writing them.
     @Suite("Session ownership")
     struct CopySessionWindowsOwnershipTests {
 
@@ -25,8 +26,8 @@ extension FileSystemAPITests.CopyTests {
         let workspace: Support.Workspace
 
 
-        // Writing a group takes WRITE_OWNER, which only the DACL gives: the workspace grants it to the current user
-        // rather than relying on what it inherits where it is.
+        // Writing a group through a new open takes WRITE_OWNER, which only the DACL gives: the workspace grants it to
+        // the current user rather than relying on what it inherits where it is.
         init() throws {
             workspace = try Support.Workspace()
             try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
@@ -169,11 +170,11 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsOwnershipTests {
 
 
     @Test
-    func `A directory that cannot be opened at its commit is reported once for its metadata and keeps its default group`() throws {
+    func `A new directory denied WRITE_OWNER after its creation takes the group of its source without a report`() throws {
 
         let src = try workspace.makeDirectory(at: "src")
         try moveToAnotherGroup(src)
-        let defaultGroup = try CopyTests.defaultIdentity(in: workspace.root).group
+        let group = try security(of: src).group
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(
             srcRootPath: src,
@@ -183,28 +184,23 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsOwnershipTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The commit needs FILE_WRITE_ATTRIBUTES for the times and the attributes, and is denied it once the first
-        // step has created the directory
+        // The first step creates the directory. The DACL installed then denies WRITE_OWNER to any new open of it, not
+        // to the handle that created it, through which the commit writes
         #expect(handler.copyStep() == .paused)
-        try denyEveryone(.writeAttributes, at: dst)
+        try denyEveryone(.writeOwner, at: dst)
         try CopyTests.stepToCompletion(&handler)
 
-        try CopyTests.expectReport(
-            try handler.reportResult().makeItemErrorReport(),
-            srcRoot: src,
-            dstRoot: dst,
-            errors: [("", .copyMetadata, .permissionDenied)]
-        )
-        #expect(try security(of: dst).group == defaultGroup)
+        #expect(handler.errorCollector.errors.value == nil)
+        #expect(try security(of: dst).group == group)
 
     }
 
 
     @Test
-    func `An abort at the extended attributes of a directory leaves it its default group`() throws {
+    func `An abort at the named stream of a new directory leaves it its default group`() throws {
 
         let src = try workspace.makeDirectory(at: "src")
-        try Support.writeWindowsExtendedAttributes(["ALPHA": Data("value".utf8)], at: src)
+        try Support.writeWindowsAlternateDataStream("data", contents: Data("stream contents".utf8), at: src)
         try moveToAnotherGroup(src)
         let defaultGroup = try CopyTests.defaultIdentity(in: workspace.root).group
         let dst = workspace.path("dst")
@@ -216,16 +212,16 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsOwnershipTests {
             errorStrategy: .abortOnError
         )
 
-        // The commit writes the extended attributes before the owner and group, and is denied FILE_WRITE_EA once the
-        // first step has created the directory
+        // The commit copies the named streams before the owner and group. Creating a stream is a new open of the
+        // directory, denied FILE_WRITE_DATA once the first step has created it
         #expect(handler.copyStep() == .paused)
-        try denyEveryone(.writeExtendedAttrs, at: dst)
+        try denyEveryone(.writeData, at: dst)
         try CopyTests.stepToCompletion(&handler)
 
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
         let itemErrors = handler.errorCollector.errors.value
         #expect(itemErrors?.count == 1)
-        #expect(itemErrors?.first.operation == .copyExtendedAttributes)
+        #expect(itemErrors?.first.operation == .copyAlternateDataStreams)
         #expect(itemErrors?.first.kind == .permissionDenied)
         #expect(try security(of: dst).group == defaultGroup)
 

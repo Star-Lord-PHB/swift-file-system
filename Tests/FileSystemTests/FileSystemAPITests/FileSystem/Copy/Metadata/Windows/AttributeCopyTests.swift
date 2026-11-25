@@ -1,5 +1,6 @@
 #if canImport(WinSDK)
 
+import Foundation
 import PlatformCLib
 import SystemPackage
 import Testing
@@ -13,6 +14,7 @@ extension FileSystemAPITests.CopyTests {
     struct AttributeCopyTests {
 
         typealias Support = FileSystemAPITests.Support
+        typealias CopyTests = FileSystemAPITests.CopyTests
 
         let fileSystem = FileSystem()
         let workspace: Support.Workspace
@@ -70,6 +72,37 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
         try fileSystem.copyItem(at: src, to: dst)
 
         try Support.expectTree(at: dst, matches: srcSnapshot, using: .copiedItem)
+
+    }
+
+
+    @Test
+    func `A new directory whose inherited DACL denies FILE_WRITE_ATTRIBUTES gets its attributes and times`() throws {
+
+        let parent = try workspace.makeDirectory(at: "parent")
+        defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
+        let user = try Support.currentUserIdentity().rawId.string
+        // 0x100 is FILE_WRITE_ATTRIBUTES.
+        try CopyTests.restrictNewItems(
+            inDirectoryAt: parent,
+            to: "(D;OICIIO;0x100;;;\(user))(A;OICIIO;FA;;;\(user))"
+        )
+        // Not made by the workspace, which writes the times of what it makes and would need
+        // FILE_WRITE_ATTRIBUTES for it.
+        let probe = parent.appending("probe")
+        try FileManager.default.createDirectory(atPath: probe.string, withIntermediateDirectories: false)
+        try Support.requireAccessDenied(.writeAttributes, at: probe, followSymlink: false)
+        let src = try workspace.makeDirectory(at: "src")
+        try Support.addNativeWindowsAttributes([.windows.isHidden], at: src)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        let dst = parent.appending("dst")
+
+        // The handle that creates the directory asks for FILE_WRITE_ATTRIBUTES, which the creation
+        // grants whatever entries the directory inherits, and the copy writes the times and the
+        // attributes through it.
+        try fileSystem.copyItem(at: src, to: dst)
+
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem.excluding(.permissions))
 
     }
 

@@ -1,5 +1,3 @@
-#if !canImport(WinSDK)
-
 import Foundation
 import SystemPackage
 import Testing
@@ -86,7 +84,11 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
         #expect(itemErrors?.count == 1)
         #expect(itemErrors?.first.itemRelativePath == "file.txt")
         #expect(itemErrors?.first.operation == .copyContents)
+        #if canImport(WinSDK)
+        #expect(itemErrors?.first.kind == .windows.permissionDeniedOrIsADirectory)
+        #else
         #expect(itemErrors?.first.kind == .isADirectory)
+        #endif
         // The destination holds the replaced target and nothing the source lacks: the staged
         // file is gone.
         var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .logicalContents)
@@ -99,10 +101,11 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
     }
 
 
+    #if canImport(WinSDK)
+    // The staged file takes the attributes of its source before it is renamed, and a READONLY
+    // file refuses a plain deletion.
     @Test
-    func `An abort from the file step restores the source directory access time`() throws {
-
-        try Support.requireAccessTimeUpdatesOnRead(in: workspace)
+    func `An abort from the file step removes a read-only staged file`() throws {
 
         let src = try workspace.makeFixture(
             at: "src",
@@ -110,10 +113,58 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
                 "file.txt": .file(contents: "src contents")
             ]
         )
+        let srcFile = src.appending("file.txt")
+        defer { Support.clearNativeWindowsAttributes(at: srcFile) }
+        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: srcFile)
         let dst = try workspace.makeFixture(
             at: "dst",
             [
                 "file.txt": .file(contents: "dst contents")
+            ]
+        )
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: dst,
+            options: .init(existingTarget: .overwrite),
+            cancellationToken: .init(),
+            errorStrategy: .abortOnError
+        )
+
+        // The root directory, then the file registration: the staged copy exists beside the target.
+        try CopyTests.step(&handler) {
+            CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
+        }
+        _ = try replaceWithDirectory(at: dst.appending("file.txt"))
+        try CopyTests.stepToCompletion(&handler)
+        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
+        let itemErrors = handler.errorCollector.errors.value
+        #expect(itemErrors?.count == 1)
+        #expect(itemErrors?.first.itemRelativePath == "file.txt")
+        #expect(itemErrors?.first.operation == .copyContents)
+        #expect(itemErrors?.first.kind == .windows.permissionDeniedOrIsADirectory)
+        // The directory that replaced the target is all that is left: the staged file is gone.
+        #expect(try CopyTests.entryCount(of: dst) == 1)
+
+    }
+    #endif
+
+
+    @Test
+    func `An abort from the file step restores the source directory access time`() throws {
+
+        try Support.requireAccessTimeUpdatesOnRead(in: workspace)
+
+        // Not a .txt file, which the Windows search indexer reads soon after it is made.
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file.bin": .file(contents: "src contents")
+            ]
+        )
+        let dst = try workspace.makeFixture(
+            at: "dst",
+            [
+                "file.bin": .file(contents: "dst contents")
             ]
         )
         try Support.ageAccessTime(at: src)
@@ -130,7 +181,7 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
         try CopyTests.step(&handler) {
             CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
-        _ = try replaceWithDirectory(at: dst.appending("file.txt"))
+        _ = try replaceWithDirectory(at: dst.appending("file.bin"))
         try CopyTests.stepToCompletion(&handler)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
         let srcAfter = try Times.capture(at: src)
@@ -140,5 +191,3 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
     }
 
 }
-
-#endif

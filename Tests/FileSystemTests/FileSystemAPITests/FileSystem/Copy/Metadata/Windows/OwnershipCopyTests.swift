@@ -24,8 +24,8 @@ extension FileSystemAPITests.CopyTests {
         let workspace: Support.Workspace
 
 
-        // Writing an owner or group takes WRITE_OWNER, which only the DACL gives: the workspace grants it to the
-        // current user rather than relying on what it inherits where it is.
+        // Writing an owner or group through a new open takes WRITE_OWNER, which only the DACL gives: the workspace
+        // grants it to the current user rather than relying on what it inherits where it is.
         init() throws {
             workspace = try Support.Workspace()
             try Support.grantWindowsFullControlToCurrentUser(at: workspace.root)
@@ -418,7 +418,8 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         isInCopiedDirectory: Bool
     ) throws {
 
-        // Read by path as the root of the copy, through its handle inside a copied directory
+        // The root of the copy is opened by its path, an item inside a copied directory relative to its parent; the
+        // security descriptor is read through that handle either way
         let parent = try isInCopiedDirectory ? workspace.makeDirectory(at: "src") : workspace.root
         let file = try workspace.makeFile(at: parent.appending("file"), contents: "contents")
         let rights = WindowsAccessMask(rawValue: 0x100089)
@@ -579,16 +580,19 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
     }
 
 
-    @Test
-    func `A file under an OWNER RIGHTS entry without WRITE_OWNER keeps its default group and is reported for its ownership`() throws {
+    @Test(arguments: ItemKind.allCases)
+    func `An item under an OWNER RIGHTS entry without WRITE_OWNER keeps its default group and is reported for its ownership`(
+        kind: ItemKind
+    ) throws {
 
         let parent = try workspace.makeDirectory(at: "parent")
         // Modify, without WRITE_OWNER: the creation handle of the copy silently loses the WRITE_OWNER it asks for
-        try CopyTests.restrictNewItems(inDirectoryAt: parent, to: "(A;OICIIO;0x1301bf;;;OW)")
+        try CopyTests.restrictNewItems(inDirectoryAt: parent, to: "(A;OICIIO;\(CopyTests.windowsModifyRights);;;OW)")
         defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
-        let probe = try workspace.makeFile(at: parent.appending("probe"), contents: "probe")
+        let probe = try makeItem(kind, at: parent.appending("probe"))
         try Support.requireAccessDenied(.writeOwner, at: probe, followSymlink: false)
-        let src = try workspace.makeFile(at: "src", contents: "contents")
+        // As a directory, the source has no entries: one in another group would be reported as well
+        let src = try makeItem(kind, at: "src")
         _ = try moveToAnotherGroup(src)
         let dst = parent.appending("dst")
 
@@ -602,6 +606,79 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyOwnership, .permissionDenied)])
         #expect(report?.errors.map(\.systemCode) == [.accessDenied] as [SystemErrorCode?])
         #expect(try security(of: dst).group == security(of: probe).group)
+
+    }
+
+
+    @Test(arguments: LinkKind.allCases)
+    func `A link under an OWNER RIGHTS entry without WRITE_OWNER keeps its default group and is reported for its ownership`(
+        kind: LinkKind
+    ) throws {
+
+        try Support.requireSymlinkCopyAvailable(in: workspace)
+        let target = switch kind {
+            case .fileLink: try workspace.makeFile(at: "target", contents: "contents")
+            case .directoryLink: try workspace.makeDirectory(at: "target")
+        }
+        let parent = try workspace.makeDirectory(at: "parent")
+        // Modify, without WRITE_OWNER: the copy makes the link from a temporary file or directory, whose creation
+        // handle silently loses the WRITE_OWNER it asks for
+        try CopyTests.restrictNewItems(inDirectoryAt: parent, to: "(A;OICIIO;\(CopyTests.windowsModifyRights);;;OW)")
+        defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
+        let probe = try workspace.makeSymlink(at: parent.appending("probe"), pointingTo: target)
+        try Support.requireAccessDenied(.writeOwner, at: probe, followSymlink: false)
+        let src = try workspace.makeSymlink(at: "src", pointingTo: target)
+        _ = try moveToAnotherGroup(src)
+        let dst = parent.appending("dst")
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(metadataCopyOptions: [.ownership]),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyOwnership, .permissionDenied)])
+        #expect(report?.errors.map(\.systemCode) == [.accessDenied] as [SystemErrorCode?])
+        #expect(try security(of: dst).group == security(of: probe).group)
+
+    }
+
+
+    @Test(arguments: LinkKind.allCases)
+    func `A link under a parent whose inheritable entry grants only Modify takes the group of its source`(
+        kind: LinkKind
+    ) throws {
+
+        try Support.requireSymlinkCopyAvailable(in: workspace)
+        let target = switch kind {
+            case .fileLink: try workspace.makeFile(at: "target", contents: "contents")
+            case .directoryLink: try workspace.makeDirectory(at: "target")
+        }
+        let parent = try workspace.makeDirectory(at: "parent")
+        let user = try Support.currentUserIdentity().rawId.string
+        try CopyTests.restrictNewItems(
+            inDirectoryAt: parent,
+            to: "(A;OICIIO;\(CopyTests.windowsModifyRights);;;\(user))"
+        )
+        defer { CopyTests.restoreEveryoneFullAccess(at: parent) }
+        let probe = try workspace.makeSymlink(at: parent.appending("probe"), pointingTo: target)
+        try Support.requireAccessDenied(.writeOwner, at: probe, followSymlink: false)
+        let src = try workspace.makeSymlink(at: "src", pointingTo: target)
+        let group = try moveToAnotherGroup(src)
+        let dst = parent.appending("dst")
+
+        // Without an OWNER RIGHTS entry, the handle that creates the temporary item of the link gets the WRITE_OWNER
+        // no later open of the link gets
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(metadataCopyOptions: [.ownership]),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        #expect(report == nil)
+        #expect(try security(of: dst).group == group)
 
     }
 

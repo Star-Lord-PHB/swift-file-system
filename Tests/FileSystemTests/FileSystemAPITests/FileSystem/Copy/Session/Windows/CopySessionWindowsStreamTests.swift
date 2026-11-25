@@ -15,8 +15,10 @@ extension FileSystemAPITests.CopyTests {
     /// White-box tests of the Windows copy session for named streams: a stream is copied one block
     /// per step, after the main stream of a file, from the step that registers a link, or from the
     /// step that leaves a subdirectory or ends the enumeration of the root. Also of the commit of a
-    /// directory, which reopens its source to list its streams and opens the copy to write them and
-    /// its metadata.
+    /// directory, which lists the streams of its source through the handle the enumeration entered
+    /// it with, creates each of them on the copy with an open checked against the copy's current
+    /// DACL, and writes the copy's metadata through the handle it has held since it created or
+    /// opened the copy.
     @Suite("Session named streams")
     struct CopySessionWindowsStreamTests {
 
@@ -325,7 +327,7 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
 
 
     @Test
-    func `A subdirectory moved out of the source before its commit is reported and copied`() throws {
+    func `A subdirectory moved out of the source after its entries are copied still gets its named stream`() throws {
 
         let src = try workspace.makeFixture(
             at: "src",
@@ -335,9 +337,12 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
                 ]
             ]
         )
-        // The workspace clock times of the subdirectory show whether its commit writes its
-        // metadata.
-        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let sub = src.appending("sub")
+        try writeStreams(["data": Data("sub stream".utf8)], at: sub)
+        // Back on the workspace clock after the stream, so that the times of the copy show that
+        // its commit writes them after its stream.
+        try workspace.stampModificationTime(at: sub)
+        let subSnapshot = try Support.ItemSnapshot.capture(at: sub)
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(
             srcRootPath: src,
@@ -346,26 +351,22 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
             errorStrategy: .collectAndReturn
         )
 
-        // Once its only entry is copied, the next step leaves the subdirectory and commits it,
-        // which opens the source directory again to list its streams.
+        // Once its only entry is copied, the next step leaves the subdirectory and commits it. The
+        // commit lists the streams of the source through the handle the enumeration entered it
+        // with, which follows the directory where it is moved.
         try CopyTests.step(&handler) { handler in
             try CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasItem: false)
                 && Support.itemExistsNoFollow(at: dst.appending("sub/inner.txt"))
         }
-        try FileManager.default.moveItem(
-            atPath: src.appending("sub").string,
-            toPath: workspace.path("moved").string
-        )
+        try FileManager.default.moveItem(atPath: sub.string, toPath: workspace.path("moved").string)
         try CopyTests.stepToCompletion(&handler)
 
-        try CopyTests.expectReport(
-            try handler.reportResult().makeItemErrorReport(),
-            srcRoot: src,
-            dstRoot: dst,
-            errors: [("sub", .copyAlternateDataStreams, .notFound)]
+        #expect(handler.errorCollector.errors.value == nil)
+        try Support.expectItem(at: dst.appending("sub"), matches: subSnapshot, using: .copiedItem)
+        #expect(
+            try Support.captureWindowsAlternateDataStreams(at: dst.appending("sub"))
+                == ["data": Data("sub stream".utf8)]
         )
-        // The subdirectory still gets the metadata read when it was entered.
-        try Support.expectTree(at: dst, matches: srcSnapshot, using: .copiedItem)
 
     }
 
@@ -408,9 +409,13 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
 
 
     @Test
-    func `A directory that cannot be opened for its commit reports its streams and metadata`() throws {
+    func `A new directory denied FILE_ADD_FILE and FILE_WRITE_ATTRIBUTES after its creation is reported for its named stream and gets its times and attributes`() throws {
 
         let src = try makeSource(.directory, streams: ["data": Data("contents".utf8)])
+        // Writing the stream marked the source for archiving, which nothing does for the copy, as
+        // it gets none. HIDDEN in its place gives the commit attributes to write.
+        try Support.setNativeWindowsAttributes(.windows.isHidden, at: src)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(
             srcRootPath: src,
@@ -419,12 +424,15 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The commit needs FILE_WRITE_ATTRIBUTES for the times and the attributes. Once the copy
-        // has created the directory in its first step, a protected DACL denies it to everyone on
-        // the directory itself and allows everything else.
+        // Once the copy has created the directory in its first step, a protected DACL denies
+        // everyone FILE_ADD_FILE and FILE_WRITE_ATTRIBUTES on the directory itself and allows
+        // everything else. FILE_ADD_FILE is the same bit as FILE_WRITE_DATA, which the open that
+        // creates a named stream asks for and which is checked against that DACL. The times and
+        // the attributes are written through the handle that created the directory, which holds
+        // FILE_WRITE_ATTRIBUTES.
         #expect(handler.copyStep() == .paused)
         let dacl = WindowsRawAcl(entries: [
-            .init(permission: .writeAttributes, accessMode: .denyAccess, trustee: .everyone),
+            .init(permission: [.addFile, .writeAttributes], accessMode: .denyAccess, trustee: .everyone),
             .init(
                 permission: .init(rawValue: DWORD(FILE_ALL_ACCESS)),
                 inheritance: .allSubItems,
@@ -432,18 +440,17 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
             ),
         ])
         try Support.setProtectedNativeWindowsDacl(dacl, at: dst, followSymlink: false)
+        try Support.requireAccessDenied(.writeData, at: dst, followSymlink: false)
         try Support.requireAccessDenied(.writeAttributes, at: dst, followSymlink: false)
         try CopyTests.stepToCompletion(&handler)
 
         try CopyTests.expectReport(
-            try handler.reportResult().makeItemErrorReport(),
+            handler.reportResult().makeItemErrorReport(),
             srcRoot: src,
             dstRoot: dst,
-            errors: [
-                ("", .copyAlternateDataStreams, .permissionDenied),
-                ("", .copyMetadata, .permissionDenied),
-            ]
+            errors: [("", .copyAlternateDataStreams, .permissionDenied)]
         )
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem.excluding(.permissions))
         #expect(try Support.captureWindowsAlternateDataStreamSizes(at: dst) == [:])
 
     }

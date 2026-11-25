@@ -29,10 +29,12 @@ extension FileSystemAPITests.CopyTests {
 
 extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
 
+    /// The kind of the existing item in place of a directory of the source.
     enum TargetKind: String, CaseIterable {
         case file
         case symlink
         case danglingSymlink
+        case directorySymlink
     }
 
 
@@ -45,37 +47,46 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
     }
 
 
-    /// Creates the destination item at `container/dst`, plus whatever the kind needs around it.
-    private func makeExistingTarget(_ kind: TargetKind) throws -> FilePath {
+    /// Creates the existing item of `kind` at `itemPath`, and returns the target of a link that has one, which the copy
+    /// has to leave as it is: a file at `link-target`, or a directory there with an entry of its own; `nil` for the
+    /// other kinds. The entry is no `.txt`, which the Windows Search indexer reads and so moves the access time of.
+    private func makeExistingTarget(_ kind: TargetKind, at itemPath: FilePath) throws -> FilePath? {
         switch kind {
             case .file:
-                return try workspace.makeFile(at: "container/dst", contents: "existing contents")
+                try workspace.makeFile(at: itemPath, contents: "existing contents")
+                return nil
             case .symlink:
-                let dstTarget = try workspace.makeFile(at: "link-target", contents: "target contents")
-                return try workspace.makeSymlink(at: "container/dst", pointingTo: dstTarget)
+                let linkTarget = try workspace.makeFile(at: "link-target", contents: "target contents")
+                try workspace.makeSymlink(at: itemPath, pointingTo: linkTarget)
+                return linkTarget
             case .danglingSymlink:
-                return try workspace.makeSymlink(at: "container/dst", pointingTo: workspace.path("missing"))
+                try workspace.makeSymlink(at: itemPath, pointingTo: workspace.path("missing"))
+                return nil
+            case .directorySymlink:
+                let linkTarget = try workspace.makeFixture(
+                    at: "link-target",
+                    [
+                        "inside.bin": .file(contents: "target contents")
+                    ]
+                )
+                try workspace.makeSymlink(at: itemPath, pointingTo: linkTarget)
+                return linkTarget
         }
     }
 
 
-    /// Expects `container` to be unchanged, except for its own access time: probing the existing
-    /// destination starts with a directory-creation attempt, and on Windows that failed attempt
-    /// pushes the parent directory's access time.
+    /// Expects `container` to be unchanged, except for its own access time. The copy probes the existing destination
+    /// by creating a directory in its place (`NtCreateFile` with `FILE_CREATE`), which fails. On Windows a create
+    /// whose disposition is not `FILE_OPEN` can update the access time of the parent directory whatever its outcome,
+    /// and whether it does depends on the volume: on the test machine it does on C:, where `%TEMP%` is, and not on D:.
     private func expectContainerUnchanged(
+        at container: FilePath,
         matching snapshot: Support.TreeSnapshot,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
         var expectation = Support.TreeExpectation(matching: snapshot, using: .unchanged)
-        try expectation.updatePolicies(
-            ["": .unchanged.excluding(.accessTime)],
-            sourceLocation: sourceLocation
-        )
-        try Support.expectTree(
-            at: workspace.path("container"),
-            matches: expectation,
-            sourceLocation: sourceLocation
-        )
+        try expectation.updatePolicies(["": .unchanged.excluding(.accessTime)], sourceLocation: sourceLocation)
+        try Support.expectTree(at: container, matches: expectation, sourceLocation: sourceLocation)
     }
 
 
@@ -191,8 +202,8 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
     }
 
 
-    @Test
-    func `Skip skips a subtree whose destination is a file`() throws {
+    @Test(arguments: TargetKind.allCases)
+    func `Skip skips a subtree whose destination is a non-directory`(kind: TargetKind) throws {
 
         let src = try workspace.makeFixture(
             at: "src",
@@ -203,14 +214,11 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
                 "sibling.txt": .file(contents: "src sibling"),
             ]
         )
-        let dst = try workspace.makeFixture(
-            at: "dst",
-            [
-                "sub": .file(contents: "dst file")
-            ]
-        )
+        let dst = try workspace.makeDirectory(at: "dst")
+        let linkTarget = try makeExistingTarget(kind, at: dst.appending("sub"))
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
+        let linkTargetSnapshot = try linkTarget.map { try Support.TreeSnapshot.capture(at: $0) }
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .skip))
 
@@ -218,12 +226,19 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
         try expectation.updatePolicies(["": retainedGainingDirPolicy])
         try expectation.add(from: srcSnapshot, items: ["sibling.txt": .copiedItem])
         try Support.expectTree(at: dst, matches: expectation)
+        if let linkTarget, let linkTargetSnapshot {
+            try Support.expectTree(at: linkTarget, matches: linkTargetSnapshot, using: .unchanged)
+        }
 
     }
 
 
-    @Test
-    func `Merge fails when a directory replaces a file`() throws {
+    // The item in the way is checked within the tree, from the one snapshot of the destination: a second snapshot or
+    // comparison of it would read its contents again, which moves its access time.
+    @Test(arguments: TargetKind.allCases)
+    func `Merge reports a directory whose destination is a non-directory and leaves that item unchanged`(
+        kind: TargetKind
+    ) throws {
 
         let src = try workspace.makeFixture(
             at: "src",
@@ -233,25 +248,26 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
                 ]
             ]
         )
-        let dst = try workspace.makeFixture(
-            at: "dst",
-            [
-                "sub": .file(contents: "dst file")
-            ]
-        )
-        let mismatchSnapshot = try Support.ItemSnapshot.capture(at: dst.appending("sub"))
+        let dst = try workspace.makeDirectory(at: "dst")
+        let linkTarget = try makeExistingTarget(kind, at: dst.appending("sub"))
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
+        let linkTargetSnapshot = try linkTarget.map { try Support.TreeSnapshot.capture(at: $0) }
 
-        let error = #expect(throws: PlatformError.self) {
-            try fileSystem.copyItem(
-                at: src,
-                to: dst,
-                options: .init(existingTarget: .overwrite),
-                errorStrategy: .abortOnError
-            )
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .overwrite),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("sub", .copyContents, .notADirectory)])
+        var expectation = Support.TreeExpectation(matching: dstSnapshot, using: .unchanged)
+        expectation.expectRoot(matching: srcSnapshot.root, using: CopyTests.overwrittenExistingDirPolicy)
+        try Support.expectTree(at: dst, matches: expectation)
+        if let linkTarget, let linkTargetSnapshot {
+            try Support.expectTree(at: linkTarget, matches: linkTargetSnapshot, using: .unchanged)
         }
-
-        #expect(error?.kind == .notADirectory)
-        try Support.expectItem(at: dst.appending("sub"), matches: mismatchSnapshot, using: .unchanged)
 
     }
 
@@ -299,12 +315,11 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
                 "file.txt": .file(contents: "src file")
             ]
         )
-        let dst = try makeExistingTarget(kind)
-        let containerSnapshot = try Support.TreeSnapshot.capture(at: workspace.path("container"))
-        var dstTargetSnapshot: Support.ItemSnapshot? = nil
-        if kind == .symlink {
-            dstTargetSnapshot = try Support.ItemSnapshot.capture(at: workspace.path("link-target"))
-        }
+        let container = workspace.path("container")
+        let dst = container.appending("dst")
+        let linkTarget = try makeExistingTarget(kind, at: dst)
+        let containerSnapshot = try Support.TreeSnapshot.capture(at: container)
+        let linkTargetSnapshot = try linkTarget.map { try Support.TreeSnapshot.capture(at: $0) }
 
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.copyItem(
@@ -316,13 +331,9 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
         }
 
         #expect(error?.kind == .notADirectory)
-        try expectContainerUnchanged(matching: containerSnapshot)
-        if let dstTargetSnapshot {
-            try Support.expectItem(
-                at: workspace.path("link-target"),
-                matches: dstTargetSnapshot,
-                using: .unchanged
-            )
+        try expectContainerUnchanged(at: container, matching: containerSnapshot)
+        if let linkTarget, let linkTargetSnapshot {
+            try Support.expectTree(at: linkTarget, matches: linkTargetSnapshot, using: .unchanged)
         }
 
     }
@@ -337,22 +348,17 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
                 "file.txt": .file(contents: "src file")
             ]
         )
-        let dst = try makeExistingTarget(kind)
-        let containerSnapshot = try Support.TreeSnapshot.capture(at: workspace.path("container"))
-        var dstTargetSnapshot: Support.ItemSnapshot? = nil
-        if kind == .symlink {
-            dstTargetSnapshot = try Support.ItemSnapshot.capture(at: workspace.path("link-target"))
-        }
+        let container = workspace.path("container")
+        let dst = container.appending("dst")
+        let linkTarget = try makeExistingTarget(kind, at: dst)
+        let containerSnapshot = try Support.TreeSnapshot.capture(at: container)
+        let linkTargetSnapshot = try linkTarget.map { try Support.TreeSnapshot.capture(at: $0) }
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .skip))
 
-        try expectContainerUnchanged(matching: containerSnapshot)
-        if let dstTargetSnapshot {
-            try Support.expectItem(
-                at: workspace.path("link-target"),
-                matches: dstTargetSnapshot,
-                using: .unchanged
-            )
+        try expectContainerUnchanged(at: container, matching: containerSnapshot)
+        if let linkTarget, let linkTargetSnapshot {
+            try Support.expectTree(at: linkTarget, matches: linkTargetSnapshot, using: .unchanged)
         }
 
     }
@@ -367,12 +373,11 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
                 "file.txt": .file(contents: "src file")
             ]
         )
-        let dst = try makeExistingTarget(kind)
-        let containerSnapshot = try Support.TreeSnapshot.capture(at: workspace.path("container"))
-        var dstTargetSnapshot: Support.ItemSnapshot? = nil
-        if kind == .symlink {
-            dstTargetSnapshot = try Support.ItemSnapshot.capture(at: workspace.path("link-target"))
-        }
+        let container = workspace.path("container")
+        let dst = container.appending("dst")
+        let linkTarget = try makeExistingTarget(kind, at: dst)
+        let containerSnapshot = try Support.TreeSnapshot.capture(at: container)
+        let linkTargetSnapshot = try linkTarget.map { try Support.TreeSnapshot.capture(at: $0) }
 
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.copyItem(
@@ -384,13 +389,9 @@ extension FileSystemAPITests.CopyTests.DirectoryMergeTests {
         }
 
         #expect(error?.kind == .alreadyExists)
-        try expectContainerUnchanged(matching: containerSnapshot)
-        if let dstTargetSnapshot {
-            try Support.expectItem(
-                at: workspace.path("link-target"),
-                matches: dstTargetSnapshot,
-                using: .unchanged
-            )
+        try expectContainerUnchanged(at: container, matching: containerSnapshot)
+        if let linkTarget, let linkTargetSnapshot {
+            try Support.expectTree(at: linkTarget, matches: linkTargetSnapshot, using: .unchanged)
         }
 
     }

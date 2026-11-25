@@ -41,6 +41,52 @@ extension ResourceLifetimeTests {
 
 extension ResourceLifetimeTests.OperationLeakTests {
 
+    /// Makes the directory at `path` unlistable: mode 000 on POSIX; on Windows a protected DACL
+    /// denying everyone FILE_LIST_DIRECTORY on the directory itself and granting full control
+    /// inheritably, so its children stay accessible. Cancels the test when the process is not
+    /// subject to the denial.
+    private func denyListing(
+        of path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(WinSDK)
+        let entries = [
+            .init(permission: .listDirectory, accessMode: .denyAccess, trustee: .everyone),
+            .init(permission: .genericAll, inheritance: .allSubItems, trustee: .everyone),
+        ] as [WindowsExplicitAccess]
+        try Support.setProtectedNativeWindowsDacl(
+            WindowsRawAcl(entries: .init(entries)),
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+        try Support.requireListingDenied(at: path, sourceLocation: sourceLocation)
+        #else
+        try Support.requirePermissionChecksEnforced(sourceLocation: sourceLocation)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path.string)
+        #endif
+    }
+
+
+    /// Undoes `denyListing` on the directory at `path`, which a copy also carries over to the
+    /// directory it makes; call from a `defer` registered before the denial, and before removing
+    /// the copy.
+    private func restoreListing(of path: FilePath) {
+        #if canImport(WinSDK)
+        let entries = [
+            .init(permission: .genericAll, inheritance: .allSubItems, trustee: .everyone)
+        ] as [WindowsExplicitAccess]
+        try? Support.setProtectedNativeWindowsDacl(
+            WindowsRawAcl(entries: .init(entries)),
+            at: path,
+            followSymlink: false
+        )
+        #else
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.string)
+        #endif
+    }
+
+
     @Test
     func `Item creation and removal does not leak resources`() throws {
 
@@ -163,6 +209,96 @@ extension ResourceLifetimeTests.OperationLeakTests {
                     errorStrategy: .abortOnError
                 )
             }
+        }
+
+    }
+
+
+    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    func `Copy merging into an existing tree does not leak resources`(
+        option: FileOperationOptions.CopyTargetExistOption
+    ) throws {
+
+        try Support.requireSymlinkCopyAvailable(in: workspace)
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file.txt": .file(contents: "src file"),
+                "link": .symlink(target: "file.txt"),
+                "sub": [
+                    "nested.txt": .file(contents: "src nested"),
+                    "new.txt": .file(contents: "src new"),
+                    "deeper": [
+                        "deep.txt": .file(contents: "src deep")
+                    ],
+                    "fresh": [
+                        "fresh.txt": .file(contents: "src fresh")
+                    ],
+                ],
+            ]
+        )
+        let dst = workspace.path("dst")
+
+        // The destination is made anew for every copy, so each one merges into existing directories
+        // on two levels and makes a new directory inside one of them.
+        try LeakChecker.expectNoLeak {
+            try workspace.makeFixture(
+                at: "dst",
+                [
+                    "file.txt": .file(contents: "dst file"),
+                    "sub": [
+                        "nested.txt": .file(contents: "dst nested"),
+                        "keep.txt": .file(contents: "dst keep"),
+                        "deeper": [
+                            "deep.txt": .file(contents: "dst deep"),
+                            "keep.txt": .file(contents: "dst deeper keep"),
+                        ],
+                    ],
+                    "only-dst": [
+                        "only.txt": .file(contents: "dst only")
+                    ],
+                ]
+            )
+            try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: option))
+            try fileSystem.removeItem(at: dst)
+        }
+
+    }
+
+
+    @Test
+    func `Copy reporting a sub-tree error does not leak resources`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "a-file": .file(contents: "a"),
+                "locked": [
+                    "inner": .file(contents: "inner contents")
+                ],
+                "z-file": .file(contents: "z"),
+            ]
+        )
+        let locked = src.appending("locked")
+        let dst = workspace.path("dst")
+        // Registered first: on Windows the denial is installed before the check that may cancel
+        // the test.
+        defer { restoreListing(of: locked) }
+        // The directory carries no named stream: on Windows denying FILE_LIST_DIRECTORY also denies
+        // reading its streams, which would take the copy down a second failure path.
+        try denyListing(of: locked)
+
+        try LeakChecker.expectNoLeak {
+            let report = fileSystem.copyItem(at: src, to: dst, errorStrategy: .collectAndReturn).makeItemErrorReport()
+            #expect(
+                report?.errors.contains {
+                    $0.itemRelativePath == "locked"
+                        && $0.operation == .copyContents
+                        && $0.kind == .permissionDenied
+                } == true
+            )
+            restoreListing(of: dst.appending("locked"))
+            try fileSystem.removeItem(at: dst)
         }
 
     }
