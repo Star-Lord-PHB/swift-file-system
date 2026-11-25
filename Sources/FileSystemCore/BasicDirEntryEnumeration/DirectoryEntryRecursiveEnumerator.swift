@@ -24,30 +24,54 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
         }
     }
 
+    package struct DirEntering {
+        package let name: FilePath.Component?
+        #if canImport(WinSDK)
+        package let isReparsePoint: Bool
+        #endif
+    }
+
     #if canImport(WinSDK)
 
     private typealias DirStream = InternalFS.WindowsByHandleDirInfoStream
     private var dirStreamStack: UniqueArray<DirStream> = .init()
     private var relativePathStack: FilePath = .init("")
-    /// Whether the entry of the directory about to be entered, the last component of `relativePathStack`, was a
-    /// reparse point: one whose tag is not a name surrogate, such as a cloud files placeholder, which `FileKind`
-    /// classifies as a directory.
-    private var enteringDirIsReparsePoint: Bool = false
 
     #else
 
     private typealias DirStream = InternalFS.PosixDirectoryStream
-    private var entryStreamStack: UniqueArray<DirStream> = .init()
+    private var dirStreamStack: UniqueArray<DirStream> = .init()
     private var relativePathStack: FilePath = .init("")
 
     #endif
 
     package let rootPath: FilePath
     package let options: FileOperationOptions.DirectoryTraversalOption
+    package let delayStreamClose: Bool
 
     package private(set) var ended: Bool = false
 
+    package private(set) var dirEntering: DirEntering? = nil
+
+    private var _delayedStream: DirStream? = nil
+    package var delayedStreamHandle: UnsafeUnownedSystemHandle? {
+        @_lifetime(borrow self) get {
+            #if canImport(WinSDK)
+            return switch _delayedStream {
+                case .some(let stream): stream.handle.unownedHandle()
+                case .none: nil
+            }
+            #else
+            return switch _delayedStream {
+                case .some(let stream): stream.handle
+                case .none: nil
+            }
+            #endif
+        }
+    }
+
     package var currentDirRelativePath: FilePath { relativePathStack }
+    package var currentDepth: Int { dirStreamStack.count }
 
 
     /// The handle of the directory on top of the stack of opened directories, or `nil` before the first call to
@@ -56,9 +80,9 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
     /// The directory on top of the stack is the one that contains the item named by the element last returned: the
     /// entry itself for `.entry` and `.entryError`, the directory left or failed to enter for `.leavingDir` and
     /// `.subTreeError`. A subdirectory just returned as an entry is opened by the next call, so until then this is
-    /// still the handle of its parent, while ``currentDirRelativePath`` already ends with its name. A path relative to
-    /// this handle therefore names the item of the last element by its name alone, except for the `.` and `..` entries
-    /// of `.includeDotEntries`, which a relative open does not resolve on Windows.
+    /// still the handle of its parent, as ``currentDirRelativePath`` is still the path of its parent (``dirEntering``
+    /// names it). A path relative to this handle therefore names the item of the last element by its name alone,
+    /// except for the `.` and `..` entries of `.includeDotEntries`, which a relative open does not resolve on Windows.
     ///
     /// The handle belongs to the enumerator, which reads the directory's entries through it: use it to open items
     /// relative to the directory or to read the directory's metadata, but do not close it or list entries through it,
@@ -66,8 +90,6 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
     /// `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`; on POSIX it is the descriptor of the directory stream.
     package var stackTopDirHandle: UnsafeUnownedSystemHandle? {
         @_lifetime(borrow self) get {
-            // The stream on top is passed to a function rather than chained through the subscript, which Swift 6.2
-            // rejects with a spurious exclusivity error
             #if canImport(WinSDK)
             @_lifetime(borrow stream)
             func handle(of stream: borrowing InternalFS.WindowsByHandleDirInfoStream) -> UnsafeUnownedSystemHandle {
@@ -80,16 +102,22 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             func handle(of stream: borrowing InternalFS.PosixDirectoryStream) -> UnsafeUnownedSystemHandle {
                 stream.handle
             }
-            guard !entryStreamStack.isEmpty else { return nil }
-            return _overrideLifetime(handle(of: entryStreamStack[entryStreamStack.count - 1]), borrowing: self)
+            guard !dirStreamStack.isEmpty else { return nil }
+            return _overrideLifetime(handle(of: dirStreamStack[dirStreamStack.count - 1]), borrowing: self)
             #endif
         }
     }
 
 
-    package init(path: FilePath, options: FileOperationOptions.DirectoryTraversalOption = []) {
+    package init(path: FilePath, options: FileOperationOptions.DirectoryTraversalOption = [], delayStreamClose: Bool = false) {
         self.rootPath = path
         self.options = options
+        self.delayStreamClose = delayStreamClose
+        #if canImport(WinSDK)
+        self.dirEntering = .init(name: nil, isReparsePoint: true)
+        #else
+        self.dirEntering = .init(name: nil)
+        #endif
     }
 
 
@@ -100,11 +128,88 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             try? stream.close()
         }
         #else 
-        var entryStreamStack = entryStreamStack
-        while let stream = entryStreamStack.popLast() {
+        var dirStreamStack = dirStreamStack
+        while let stream = dirStreamStack.popLast() {
             try? stream.close()
         }
         #endif 
+    }
+
+
+    #if canImport(WinSDK)
+
+    private func openDir(name: FilePath.Component?, isReparsePoint: Bool) throws(LowLevelError) -> UnsafeSystemHandle {
+        if let name {
+            // A subdirectory is opened by its name relative to its parent.
+            var openOptions = [.directoryFile, .synchronousIONonAlert, .openForBackupIntent] as WindowsNtOpenFlags
+            // A plain directory is opened itself without resolving a reparse point: it is entered because its entry
+            // was listed as a directory, and a link or junction that has replaced it since then lists its own entries
+            // instead of being followed out of the tree.
+            // A reparse point that is still classified as a directory is followed and left to the filter that owns its tag.
+            if !isReparsePoint { openOptions.insert(.openReparsePoint) }
+            return try stackTopDirHandle!.reOpen(
+                at: .init(root: nil, components: name), 
+                withAccess: [.listDirectory, .readAttributes, .synchronize],
+                openOptions: openOptions
+            )
+        } else {
+            // The root is opened by its path, so a link at the root is followed, and then reopened as a
+            // listing handle, which fails a non-directory root with `ERROR_DIRECTORY`
+            return try UnsafeSystemHandle.open(
+                at: rootPath,
+                openOptions: .init(access: .none, platformOpenFlagsDiff: .inserted([.windows.backupSemantics]))
+            )
+            .reOpenForDir()
+        }
+    }
+
+    private mutating func registerDirToEnter(name: FilePath.Component?, isReparsePoint: Bool) {
+        dirEntering = .init(name: name, isReparsePoint: isReparsePoint)
+    }
+
+    #else
+    
+    private func openDir(name: FilePath.Component?) throws(LowLevelError) -> UnsafeSystemHandle {
+        if let dirName = name {
+            // A subdirectory is opened by its name relative to its parent, without following a symbolic
+            // link: it is entered because its entry was listed as a directory, and a link that has replaced it
+            // since then fails to open instead of being followed out of the tree.
+            return try self.stackTopDirHandle!.openDescendant(
+                at: .init(root: nil, components: dirName),
+                options: .init(access: .readOnly, platformOpenFlagsDiff: .inserted([.posix.directory, .posix.noFollow]))
+            )
+        } else {
+            // The root is opened by its path, so a link at the root is followed
+            return try UnsafeSystemHandle.openDir(at: rootPath)
+        }
+    }
+
+    private mutating func registerDirToEnter(name: FilePath.Component?) {
+        dirEntering = .init(name: name)
+    }
+
+    #endif
+
+
+    private mutating func enterDir() throws(LowLevelError) {
+        guard let dir = dirEntering.take() else {
+            preconditionFailure("No dir to enter")
+        }
+        let dirName = dir.name
+        #if canImport(WinSDK)
+        try dirStreamStack.append(.init(unsafeSystemHandle: openDir(name: dirName, isReparsePoint: dir.isReparsePoint)))
+        #else
+        try dirStreamStack.append(.init(unsafeSystemHandle: openDir(name: dirName)))
+        #endif
+        if let dirName {
+            relativePathStack.append(dirName)
+        }
+    }
+
+
+    package mutating func closeDelayedClosingStream() throws(LowLevelError) {
+        guard let stream = _delayedStream.take() else { return }
+        try stream.close()
     }
 
 
@@ -129,6 +234,8 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
     private mutating func _next(skipCurrentDir: Bool = false, skipDescendants: Bool = false) throws(LowLevelError) -> Element? {
 
+        _delayedStream = nil
+
         guard !ended else { return nil }
 
         var skipCurrentDir = skipCurrentDir
@@ -140,14 +247,14 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
             let entryName: FilePath
             let entryType: FileKind
-            let entryIsReparsePoint: Bool
+            let entryIsReparsePoint: Bool 
 
-            if dirStreamStack.count == relativePathStack.components.count + 1 {
+            if dirEntering == nil {
 
                 // On Windows, `dirStreamStack` maintains a stack of dir streams corresponding to the current opened directories.
-                // Besides the root dir, each opened subdir has its name stored in `relativePathStack`, while the root dir is represented
-                // by the `rootPath`. So ideally, the num of opened dir streams should be 1 larger than the num of file names in `relativePathStack`.
-                // In this case, the top stream in `dirStreamStack` is the current dir we are traversing.
+                // Besides the root dir, each opened subdir has its name stored in `relativePathStack`, so the num of opened dir
+                // streams is 1 larger than the num of file names in `relativePathStack`, and the top stream in `dirStreamStack`
+                // is the current dir we are traversing.
 
                 // We are not entering a new subdir, so this option is not useful
                 skipDescendants = false
@@ -165,19 +272,21 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     return try leaveDir(closing: dirStream)
                 }
 
+                var nextEntryName: FilePath? = nil
+                var nextEntryType: FileKind? = nil
+                var nextEntryIsReparsePoint: Bool? = nil
                 do {
                     if let nextEntry = try dirStream.next() {
-                        entryName = nextEntry.path
-                        entryType = nextEntry.kind
-                        entryIsReparsePoint = nextEntry.isReparsePoint
-                    } else {
-                        // Return back to the parent directory
-                        return try leaveDir(closing: dirStream)
+                        nextEntryName = nextEntry.path
+                        nextEntryType = nextEntry.kind
+                        nextEntryIsReparsePoint = nextEntry.isReparsePoint   
                     }
-                    dirStreamStack.append(dirStream)        // Push it back
                 } catch {
                     // if any error occurs, we need to stop traversing this dir and return back to the parent dir
                     // since this is an early return due to error, we also need to include the error in the `leavingDir` element
+                    if delayStreamClose {
+                        _delayedStream = .some(dirStream)
+                    }
                     if relativePathStack.isEmpty {
                         // The root dir is never emitted as an entry and its relative path is empty, so it cannot be
                         // named by a `leavingDir` element; failing to read it fails the whole enumeration instead
@@ -189,61 +298,46 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     return .leavingDir(leavingDirPath, error)
                 }
 
+                if let nextEntryName, let nextEntryType, let nextEntryIsReparsePoint {
+                    entryName = nextEntryName
+                    entryType = nextEntryType
+                    entryIsReparsePoint = nextEntryIsReparsePoint
+                    dirStreamStack.append(dirStream)        // Push it back
+                } else {
+                    // Return back to the parent directory
+                    return try leaveDir(closing: dirStream)
+                }
+
             } else {
 
-                assert(
-                    dirStreamStack.count == relativePathStack.components.count, 
-                    "The number of dir streams and dir names in the stack should be equal when entering a new subdir"
-                )
+                // The dir registered in `dirEntering` is entered: its dir stream is opened (the root dir, which has no name, by
+                // its path, a subdir relative to the top stream) and pushed onto `dirStreamStack`, and a subdir's name onto
+                // `relativePathStack`.
 
-                // However, if the num of opened dir streams is equal to the num of file names in `relativePathStack`, the iterator is trying to
-                // enter a new subdir, whose file name is the top file name in `relativePathStack`, but the corresponding dir stream has not been
-                // opened yet. In this case, we open a new dir stream for this subdir and push it onto `dirStreamStack`.
+                let dirNameEntering = switch dirEntering {
+                    case .some(let dir): dir.name
+                    case .none: preconditionFailure("No dir to enter")
+                }
 
                 if skipCurrentDir || skipDescendants {
                     // Skipping a dir before its contents have been accessed at all means "do not enter it", so
                     // no `leavingDir` element is emitted for it (unlike the early-leave case in the branch above).
-                    if relativePathStack.isEmpty { return nil }
-                    relativePathStack.removeLastComponent()
+                    dirEntering = nil
+                    if dirNameEntering == nil { return nil }
                     skipDescendants = false
                     continue
                 }
 
                 do throws(LowLevelError) {
-                    let newDirStream: InternalFS.WindowsByHandleDirInfoStream
-                    if let dirName = relativePathStack.lastComponent {
-                        // A subdirectory is opened by its name relative to its parent.
-                        var openOptions = [.directoryFile, .synchronousIONonAlert, .openForBackupIntent] as WindowsNtOpenFlags
-                        // A plain directory is opened itself without resolving a reparse point: it is entered because its entry
-                        // was listed as a directory, and a link or junction that has replaced it since then lists its own entries
-                        // instead of being followed out of the tree.
-                        // A reparse point that is still classified as a directory is followed and left to the filter that owns its tag.
-                        if !enteringDirIsReparsePoint { openOptions.insert(.openReparsePoint) }
-                        let newDirHandle = try dirStreamStack[dirStreamStack.count - 1].handle.reOpen(
-                            at: .init(root: nil, components: dirName), 
-                            withAccess: [.listDirectory, .readAttributes, .synchronize],
-                            openOptions: openOptions
-                        )
-                        newDirStream = .init(unsafeSystemHandle: newDirHandle)
-                    } else {
-                        // The root is opened by its path, so a link at the root is followed, and then reopened as a
-                        // listing handle, which fails a non-directory root with `ERROR_DIRECTORY`
-                        let rootHandle = try UnsafeSystemHandle.open(
-                            at: rootPath,
-                            openOptions: .init(access: .none, platformOpenFlagsDiff: .inserted([.windows.backupSemantics]))
-                        )
-                        newDirStream = .init(unsafeSystemHandle: try rootHandle.reOpenForDir())
-                    }
-                    dirStreamStack.append(newDirStream)
+                    try enterDir()
                 } catch {
                     // fail to enter the subdir
-                    if relativePathStack.isEmpty {
+                    guard let dirNameEntering else {
+                        precondition(self.relativePathStack.isEmpty, "current relative path stack should be empty when entering root dir")
                         // the current dir is the root dir, in this case we just stop and fail the entire enumeration
                         throw error
                     }
-                    let failedDirPath = FilePath(root: nil, relativePathStack.components)
-                    relativePathStack.removeLastComponent()
-                    return .subTreeError(failedDirPath, error)
+                    return .subTreeError(relativePathStack.appending(dirNameEntering), error)
                 }
 
                 continue
@@ -264,10 +358,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
             if entryType == .directory && (name.kind == .regular) {
                 // Entering a subdirectory.
-                // Push only the name of the subdir onto the `relativePathStack`, then in the next iteration, the corresponding dir
-                // stream will be opened
-                relativePathStack.append(name)
-                enteringDirIsReparsePoint = entryIsReparsePoint
+                registerDirToEnter(name: name, isReparsePoint: entryIsReparsePoint)
             }
 
             return DirectoryEntry(path: path, type: entryType).map { .entry($0) }
@@ -281,12 +372,12 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             let entryName: FilePath.Component
             var entryType: FileKind
 
-            if entryStreamStack.count == relativePathStack.components.count + 1 {
+            if dirEntering == nil {
 
                 // We are not entering a new subdir, so this option is not useful
                 skipDescendants = false
 
-                guard var entryStream = entryStreamStack.popLast() else { return nil }
+                guard var entryStream = dirStreamStack.popLast() else { return nil }
 
                 if skipCurrentDir {
                     // Skipping a dir that is already being read means leaving it early, so a `leavingDir` element
@@ -298,18 +389,19 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     return try leaveDir(closing: entryStream)
                 }
 
+                var nextEntryName: FilePath.Component? = nil
+                var nextEntryType: FileKind? = nil
                 do {
                     if let nextEntry = try entryStream.next() {
-                        entryName = nextEntry.name
-                        entryType = nextEntry.kind
-                    } else {
-                        // Return back to the parent directory
-                        return try leaveDir(closing: entryStream)
+                        nextEntryName = nextEntry.name
+                        nextEntryType = nextEntry.kind
                     }
-                    entryStreamStack.append(entryStream)        // Push it back
                 } catch {
                     // if any error occurs, we need to stop traversing this dir and return back to the parent dir
                     // since this is an early return due to error, we also need to include the error in the `leavingDir` element
+                    if delayStreamClose {
+                        _delayedStream = .some(entryStream)
+                    }
                     if relativePathStack.isEmpty {
                         // The root dir is never emitted as an entry and its relative path is empty, so it cannot be
                         // named by a `leavingDir` element; failing to read it fails the whole enumeration instead
@@ -321,43 +413,43 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     return .leavingDir(leavingDirPath, error)
                 }
 
+                if let nextEntryName, let nextEntryType {
+                    entryName = nextEntryName
+                    entryType = nextEntryType
+                    dirStreamStack.append(entryStream)        // Push it back
+                } else {
+                    // Return back to the parent directory
+                    return try leaveDir(closing: entryStream)
+                }
+
             } else {
 
                 // Entering a new subdir
 
+                let dirNameEntering = switch dirEntering {
+                    case .some(let dir): dir.name
+                    case .none: preconditionFailure("No dir to enter")
+                }
+
                 if skipCurrentDir || skipDescendants {
                     // Skipping a dir before its contents have been accessed at all means "do not enter it", so
                     // no `leavingDir` element is emitted for it (unlike the early-leave case in the branch above).
-                    if relativePathStack.isEmpty { return nil }
-                    relativePathStack.removeLastComponent()
+                    dirEntering = nil
+                    if dirNameEntering == nil { return nil }
                     skipDescendants = false
                     continue
                 }
 
                 do throws(LowLevelError) {
-                    let newDirHandle: UnsafeSystemHandle
-                    if let dirName = relativePathStack.lastComponent {
-                        // A subdirectory is opened by its name relative to its parent, without following a symbolic
-                        // link: it is entered because its entry was listed as a directory, and a link that has replaced it
-                        // since then fails to open instead of being followed out of the tree.
-                        newDirHandle = try stackTopDirHandle!.openDescendant(
-                            at: .init(root: nil, components: dirName),
-                            options: .init(access: .readOnly, platformOpenFlagsDiff: .inserted([.posix.directory, .posix.noFollow]))
-                        )
-                    } else {
-                        // The root is opened by its path, so a link at the root is followed
-                        newDirHandle = try .openDir(at: rootPath)
-                    }
-                    entryStreamStack.append(try InternalFS.PosixDirectoryStream(unsafeSystemHandle: newDirHandle))
+                    try enterDir()
                 } catch {
                     // fail to enter the subdir
-                    if relativePathStack.isEmpty {
+                    guard let dirNameEntering else {
+                        precondition(self.relativePathStack.isEmpty, "current relative path stack should be empty when entering root dir")
                         // the current dir is the root dir, in this case we just stop and fail the entire enumeration
                         throw error
                     }
-                    let failedDirPath = FilePath(root: nil, relativePathStack.components)
-                    relativePathStack.removeLastComponent()
-                    return .subTreeError(failedDirPath, error)
+                    return .subTreeError(relativePathStack.appending(dirNameEntering), error)
                 }
 
                 continue
@@ -389,9 +481,9 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
             if entryType == .directory && (entryName.kind == .regular) {
                 // Entering a subdirectory.
-                // Push only the name of the subdir onto the `relativePathStack`, then in the next iteration, the corresponding dir
-                // stream will be opened
-                relativePathStack.append(entryName)
+                // Only register the subdir in `dirEntering`: the next call opens its dir stream and pushes its name onto
+                // `relativePathStack`, unless it is skipped first
+                registerDirToEnter(name: entryName)
             }
             return DirectoryEntry(path: path, type: entryType).map { .entry($0) }
 
@@ -404,13 +496,18 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
     }
 
 
-    /// Leaves the directory named by `relativePathStack`, whose stream has been popped off the stack: closes the stream
-    /// and returns the `.leavingDir` element, carrying the failure to close it if any. Leaving the root ends the
-    /// enumeration instead, and a failure to close its stream is thrown.
+    /// Leaves the directory named by `relativePathStack`, whose stream has been popped off the stack: closes the stream,
+    /// or keeps it for ``closeDelayedClosingStream()`` with `delayStreamClose`, and returns the `.leavingDir` element,
+    /// carrying the failure to close it if any. Leaving the root ends the enumeration instead, and a failure to close
+    /// its stream is thrown.
     private mutating func leaveDir(closing stream: consuming DirStream) throws(LowLevelError) -> Element? {
         let closeError: LowLevelError?
         do {
-            try stream.close()
+            if delayStreamClose {
+                _delayedStream = .some(stream)
+            } else {
+                try stream.close()
+            }
             closeError = nil
         } catch {
             closeError = error
@@ -447,11 +544,11 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
         defer {
             // if any error occurs during closing the dir streams, we still need to continue closing the remaining ones,
             // and in this case, we ignore any further errors
-            while let stream = entryStreamStack.popLast() {
+            while let stream = dirStreamStack.popLast() {
                 try? stream.close()
             }
         }
-        while let stream = entryStreamStack.popLast() {
+        while let stream = dirStreamStack.popLast() {
             try stream.close()
         }
 

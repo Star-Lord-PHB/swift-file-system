@@ -53,7 +53,7 @@ extension DirectoryEntryRecursiveSequence {
         /// without emitting a ``DirectoryEntryRecursiveSequenceElement/leavingDir(_:_:)`` element. Otherwise, this 
         /// method has no effect
         public mutating func skipDescendants() {
-            if !enumerator.currentDirRelativePath.isEmpty {
+            if enumerator.dirEntering?.name != nil {
                 skipDescendantsRequested = true
             }
         }
