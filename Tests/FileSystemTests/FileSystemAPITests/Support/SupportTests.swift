@@ -165,6 +165,26 @@ struct FileSystemTestSupportTests {
     }
 
     @Test
+    func `waitForFileTimeClock makes the next time write stamp a later status-change time`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let path = try workspace.makeFile(at: "file.bin", contents: "contents")
+        let before = try Support.ItemMetadata.Times.capture(at: path)
+
+        try Support.waitForFileTimeClock(toPass: before.statusChange)
+        // A modification time, which every platform stamps a status-change time for writing.
+        try Support.writeTimes(
+            creation: nil,
+            access: nil,
+            modification: before.modification.adding(seconds: 1),
+            at: path
+        )
+
+        #expect(try Support.ItemMetadata.Times.capture(at: path).statusChange > before.statusChange)
+
+    }
+
+    @Test
     func `Workspace gives new items and missing parents clock times in creation order`() throws {
 
         let workspace = try Support.Workspace(keepArtifacts: false)

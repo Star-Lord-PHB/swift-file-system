@@ -424,9 +424,13 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
     @Test(arguments: ItemKind.allCases)
     func `preserveSrcAccessTime keeps the access time of an item with streams`(kind: ItemKind) throws {
 
-        // NOTE: The copy reads streams asynchronously, which may not push the access time on NTFS,
-        // so for a file or a link the test may hold without the write-back. Listing a directory
-        // does push it.
+        // NOTE: On a local volume nothing the copy does to a file or a link moves its access time:
+        // opening its data or a stream, the asynchronous reads of the main and named streams, and
+        // listing streams through `FileStreamInfo` (whether reading the reparse data of a link
+        // does is unmeasured). For those kinds this holds without a write-back, which "Session
+        // named streams" pins by moving the access time between two steps. Listing a directory
+        // moves it, so the directory kind checks the write-back of its commit. Over SMB the open
+        // of the data and the reads move it too.
         try Support.requireAccessTimeUpdatesOnRead(in: workspace)
         let src = try makeSource(kind)
         try Support.ageAccessTime(at: src)

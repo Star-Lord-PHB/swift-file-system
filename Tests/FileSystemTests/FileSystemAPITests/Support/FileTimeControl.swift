@@ -64,12 +64,51 @@ extension FileSystemTestSupport {
         return after > before
     }
 
+
+    /// Waits until the clock that stamps file times has passed `timestamp`, so that the next write
+    /// to an item's metadata stamps a status-change time later than `timestamp`.
+    ///
+    /// Windows advances that clock once per clock interrupt (1–15.6 ms) and Linux once per
+    /// scheduler tick (4 ms at 250 Hz) where the file system does not use fine-grained timestamps.
+    /// A write in the same tick as the one that stamped `timestamp` stamps the same value, so a
+    /// test that tells through an unchanged status-change time that something was not written
+    /// waits first. Fails when the clock has not passed `timestamp` within a second.
+    static func waitForFileTimeClock(
+        toPass timestamp: ItemMetadata.Timestamp,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let deadline = currentFileTimeClock().adding(seconds: 1)
+        while true {
+            let now = currentFileTimeClock()
+            if now > timestamp { return }
+            try #require(
+                now < deadline,
+                "The file time clock did not pass \(timestamp) within a second",
+                sourceLocation: sourceLocation
+            )
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+    }
+
 }
 
 
 
 #if !canImport(WinSDK)
 extension FileSystemTestSupport {
+
+    /// The present time of the clock that stamps file times: the coarse real-time clock on Linux,
+    /// which the kernel reads for a file time unless the file system uses fine-grained
+    /// timestamps, and the real-time clock elsewhere.
+    fileprivate static func currentFileTimeClock() -> ItemMetadata.Timestamp {
+        var now = timespec()
+        #if os(Linux) || os(Android)
+        clock_gettime(CLOCK_REALTIME_COARSE, &now)
+        #else
+        clock_gettime(CLOCK_REALTIME, &now)
+        #endif
+        return .init(platformTime: now)
+    }
 
     #if canImport(Darwin) || os(FreeBSD)
     /// Lowers the birth time of the item at `path` to `target` while keeping
@@ -193,6 +232,17 @@ extension FileSystemTestSupport {
 
 #if canImport(WinSDK)
 extension FileSystemTestSupport {
+
+    /// The present time of the clock that stamps file times, the system time, which advances once
+    /// per clock interrupt.
+    fileprivate static func currentFileTimeClock() -> ItemMetadata.Timestamp {
+        var now = FILETIME()
+        GetSystemTimeAsFileTime(&now)
+        var ticks = LARGE_INTEGER()
+        ticks.QuadPart = Int64(now.dwHighDateTime) << 32 | Int64(now.dwLowDateTime)
+        return .init(platformTime: ticks)
+    }
+
 
     /// Sets the creation time of the item at `path` to `target` while keeping its
     /// other times.

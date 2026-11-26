@@ -25,6 +25,7 @@ extension FileSystemAPITests.CopyTests {
 
         typealias Support = FileSystemAPITests.Support
         typealias CopyTests = FileSystemAPITests.CopyTests
+        typealias Times = FileSystemTestSupport.ItemMetadata.Times
 
         let workspace: Support.Workspace
 
@@ -327,6 +328,84 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
         #expect(
             try Support.captureWindowsAlternateDataStreams(at: src) == ["data": Self.twoBlockContents]
         )
+
+    }
+
+
+    // The access time of the source is moved away from the value the copy cached in its first
+    // step, so it shows whether the cancelled copy writes that value back whether or not its reads
+    // move it. A link is moved itself.
+    @Test(arguments: ItemKind.allCases)
+    func `Cancelling mid-stream writes the cached source access time back`(kind: ItemKind) throws {
+
+        let src = try makeSource(kind, streams: ["data": Self.twoBlockContents])
+        let container = try workspace.makeDirectory(at: "container")
+        let dst = container.appending("dst")
+        let before = try Times.capture(at: src)
+        let token = CancellationToken()
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: dst,
+            options: .init(preserveSrcAccessTime: true),
+            cancellationToken: token,
+            errorStrategy: .collectAndReturn
+        )
+
+        // One block of the stream is written, as in the test above.
+        try CopyTests.step(&handler) { _ in
+            guard let item = try onlyEntry(of: container) else { return false }
+            return try Support.captureWindowsAlternateDataStreamSizes(at: item)["data"] != nil
+        }
+        try #require(handler.copyStep() == .paused)
+        try Support.writeTimes(
+            creation: nil,
+            access: before.access.adding(seconds: -86_400),
+            modification: nil,
+            at: src
+        )
+        token.cancel()
+        #expect(handler.copyStep() == .completed)
+        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: true))
+        #expect(handler.errorCollector.errors.value == nil)
+        #expect(try Times.capture(at: src).access == before.access)
+
+    }
+
+
+    // Its commit reads nothing of the source before it opens a stream, but goes through a duplicate
+    // of the handle that listed it, which has read the directory.
+    @Test
+    func `Cancelling a directory's commit before it opens a stream writes the cached source access time back`() throws {
+
+        let src = try makeSource(.directory, streams: ["data": Self.twoBlockContents])
+        let dst = workspace.path("dst")
+        let before = try Times.capture(at: src)
+        let token = CancellationToken()
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: dst,
+            options: .init(preserveSrcAccessTime: true),
+            cancellationToken: token,
+            errorStrategy: .collectAndReturn
+        )
+
+        // The first step caches the times of the root, and the second ends its enumeration and
+        // stores its commit. Moved away from the cached value, the access time shows whether
+        // closing the commit writes it back.
+        try #require(handler.copyStep() == .paused)
+        try #require(handler.copyStep() == .paused)
+        try #require(try Support.captureWindowsAlternateDataStreamSizes(at: dst) == [:])
+        try Support.writeTimes(
+            creation: nil,
+            access: before.access.adding(seconds: -86_400),
+            modification: nil,
+            at: src
+        )
+        token.cancel()
+        #expect(handler.copyStep() == .completed)
+        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: true))
+        #expect(handler.errorCollector.errors.value == nil)
+        #expect(try Times.capture(at: src).access == before.access)
 
     }
 

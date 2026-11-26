@@ -10,8 +10,8 @@ import FileSystemCore
 extension FileSystemAPITests.CopyTests {
 
     /// An abort raised inside a file step cleans up the same way as one raised in a directory
-    /// step: the staged file goes, and the directories still on the stack get their source
-    /// access times back.
+    /// step: the staged file goes, the source file it read gets its access time back, and so do
+    /// the source directories still on the stack.
     @Suite("Session abort")
     struct CopySessionAbortTests {
 
@@ -150,7 +150,7 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
 
 
     @Test
-    func `An abort from the file step restores the source directory access time`() throws {
+    func `An abort from the file step restores the access times of the source file and its directory`() throws {
 
         try Support.requireAccessTimeUpdatesOnRead(in: workspace)
 
@@ -169,6 +169,8 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
         )
         try Support.ageAccessTime(at: src)
         let srcBefore = try Times.capture(at: src)
+        let srcFile = src.appending("file.bin")
+        let srcFileBefore = try Times.capture(at: srcFile)
         var handler = CopyItemHandler(
             srcRootPath: src,
             dstRootPath: dst,
@@ -181,12 +183,21 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
         try CopyTests.step(&handler) {
             CopyTests.sessionState(of: $0) == .copying(hasDirectory: true, hasItem: true)
         }
+        // The registration cached the times of the file. Moved away from them, its access time
+        // shows whether the abort writes them back, whether or not the reads of the copy move it.
+        try Support.writeTimes(
+            creation: nil,
+            access: srcFileBefore.access.adding(seconds: -86_400),
+            modification: nil,
+            at: srcFile
+        )
         _ = try replaceWithDirectory(at: dst.appending("file.bin"))
         try CopyTests.stepToCompletion(&handler)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
         let srcAfter = try Times.capture(at: src)
         #expect(srcAfter.access == srcBefore.access)
         #expect(srcAfter.modification == srcBefore.modification)
+        #expect(try Times.capture(at: srcFile).access == srcFileBefore.access)
 
     }
 

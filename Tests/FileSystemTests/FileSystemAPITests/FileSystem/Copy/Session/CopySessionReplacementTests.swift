@@ -19,6 +19,7 @@ extension FileSystemAPITests.CopyTests {
 
         typealias Support = FileSystemAPITests.Support
         typealias CopyTests = FileSystemAPITests.CopyTests
+        typealias Times = FileSystemTestSupport.ItemMetadata.Times
 
         let workspace: Support.Workspace
 
@@ -336,6 +337,61 @@ extension FileSystemAPITests.CopyTests.CopySessionReplacementTests {
         try Support.expectTree(at: dst, matches: expectation)
         #expect(try CopyTests.entryCount(of: dst.appending("sub")) == 0)
         try Support.expectTree(at: target, matches: targetSnapshot, using: .unchanged)
+
+    }
+
+
+    /// What a source subdirectory is replaced by.
+    enum SubdirectoryReplacement: String, CaseIterable {
+        case directory
+        case directoryLink
+    }
+
+
+    // The access time of the subdirectory is cached as its parent lists it, and goes back only to the
+    // item it was cached from. A directory put in its place is entered and listed, and so is a junction
+    // on Windows; POSIX fails to open a link as a directory and never enters it.
+    @Test(arguments: SubdirectoryReplacement.allCases)
+    func `A source subdirectory replaced before it is entered does not get the access time cached for the original`(
+        replacement: SubdirectoryReplacement
+    ) throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "sub": [
+                    "inner.bin": .file(contents: "inner contents")
+                ]
+            ]
+        )
+        let target = try workspace.makeDirectory(at: "target")
+        let srcSub = src.appending("sub")
+        // Aged, the access time of the original is one its replacement, made later, cannot have.
+        try Support.ageAccessTime(at: srcSub)
+        let originalBefore = try Times.capture(at: srcSub)
+        let dst = workspace.path("dst")
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: dst,
+            options: .init(preserveSrcAccessTime: true),
+            cancellationToken: .init(),
+            errorStrategy: .collectAndReturn
+        )
+
+        // The step that makes the copy of the subdirectory enters it only in the next one.
+        try CopyTests.step(&handler) { _ in
+            try Support.itemExistsNoFollow(at: dst.appending("sub"))
+        }
+        switch replacement {
+            case .directory:
+                try FileManager.default.moveItem(atPath: srcSub.string, toPath: workspace.path("moved").string)
+                try workspace.makeFixture(at: srcSub, ["other.bin": .file(contents: "other contents")])
+            case .directoryLink:
+                try replaceWithDirectoryLink(at: srcSub, pointingTo: target)
+        }
+        try CopyTests.stepToCompletion(&handler)
+
+        #expect(try Times.capture(at: srcSub).access != originalBefore.access)
 
     }
 
