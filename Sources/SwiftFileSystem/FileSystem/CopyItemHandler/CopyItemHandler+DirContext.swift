@@ -61,9 +61,9 @@ extension CopyItemHandler {
                 }
             }
 
-            fileprivate mutating func removeTopAndPerform<R: ~Copyable, E: Error>(
-                _ action: (_ dirName: ItemName, _ state: consuming DirState) throws(E) -> R
-            ) throws(E) -> R {
+            fileprivate mutating func removeTopAndPerform(
+                _ action: (_ dirName: ItemName, _ state: consuming DirState) throws(RecursiveCopyAbortError) -> PendingDirCommit?
+            ) throws(RecursiveCopyAbortError) -> PendingDirCommit? {
                 assert(isNotEmpty, "Internal error: Unexpected empty dirStack when removing top")
                 let state = stateStack.removeLast()
                 defer { currDirRelativePath.removeLastComponent() }
@@ -80,11 +80,23 @@ extension CopyItemHandler {
             let permissionsState: DirPermissionsState
             /// Whether the directory was there before the copy, which keeps its own owner and group.
             let isExistingDir: Bool
+            /// Whether closing the commit writes back the access time cached for the source, once the source has been
+            /// read (`contentContext.srcContentRead`): a named stream of it opened, or, for a commit through a duplicate
+            /// of the enumeration handle, the enumeration, which read the directory through the same file object. Set
+            /// by ``removeTopAndPerform(_:)`` from ``CopyDirContext/restoresSrcAccessTime``, as is the latter kind of
+            /// read.
+            var restoresSrcAccessTime: Bool = false
             var contentContext: CopyItemContentContext
 
-            /// Closes the handles of the directory on both sides.
+            /// Closes the handles of the directory on both sides, writing back the access time cached for the source
+            /// when `restoresSrcAccessTime` asks for it and the copy has read the source.
             consuming func close() throws(LowLevelError) {
-                try contentContext.close()
+                let shouldRestoreSrcAccessTime = restoresSrcAccessTime && contentContext.srcContentRead
+                try CopyItemHandler.closeSrcHandle(
+                    contentContext.srcHandle,
+                    restoringAccessTimeWith: shouldRestoreSrcAccessTime ? srcAttrs.basicInfo : nil
+                )
+                try contentContext.dstHandle.close()
             }
         }
 
@@ -117,6 +129,9 @@ extension CopyItemHandler {
 
         private var dirStack: DstDirStack = .init()
         private var enumerator: DirectoryEntryRecursiveEnumerator
+        /// Whether removing a directory the enumerator entered from the stack writes back the access time cached for
+        /// its source (`preserveSrcAccessTime`), see ``removeTopAndPerform(_:)``.
+        let restoresSrcAccessTime: Bool
         /// Don't enter the dir ready to be entered. Only effective when previously yielded entry is a directory.
         var skipDescendants: Bool = false
         /// The commit of the directory last left, while its named streams are copied: no entry is enumerated meanwhile.
@@ -128,8 +143,9 @@ extension CopyItemHandler {
         var isStackNotEmpty: Bool { !isStackEmpty }
         var currentDirRelativePath: FilePath { dirStack.currDirRelativePath }
 
-        init(enumerator: consuming DirectoryEntryRecursiveEnumerator) {
+        init(enumerator: consuming DirectoryEntryRecursiveEnumerator, restoresSrcAccessTime: Bool) {
             self.enumerator = enumerator
+            self.restoresSrcAccessTime = restoresSrcAccessTime
         }
 
         /// The handle of the src directory on top of the stack, with value provided by the src enumerator.
@@ -225,11 +241,29 @@ extension CopyItemHandler {
         }
 
 
-        mutating func removeTopAndPerform<R: ~Copyable, E: Error>(
-            _ action: (_ dirName: ItemName, _ srcHandleState: SrcHandleState, _ state: consuming DirState) throws(E) -> R
-        ) throws(E) -> R {
+        /// Removes the directory on top of the stack and performs `action` on it, given its name, the handle state of
+        /// its source and its state: the commit of its copy. The commit `action` returns, while named streams of the
+        /// directory are left to copy, is stored in `pendingDirCommit`, which must be empty, with its
+        /// `restoresSrcAccessTime` set from that of the context.
+        ///
+        /// With `restoresSrcAccessTime`, the access time cached for the source of a directory the enumerator entered,
+        /// and so read, is written back once `action` is done, whether it throws or not, through
+        /// ``CopyItemHandler/restoreSrcAccessTime(forHandle:srcBasicInfo:)``: only when the source is still the
+        /// directory it was cached from and its access time has moved since. A directory yet to be entered, or that
+        /// failed to be, has not been read by the enumerator and is left as it is: a commit through a handle of its own
+        /// writes back what reading its named streams did when it is closed.
+        ///
+        /// On POSIX the time is written through the enumeration handle, before it is closed. On Windows it is written
+        /// once the enumeration handle is closed, through a reopen taken before, as for the source of a file: unless
+        /// the returned commit holds a duplicate of it, which is then the last handle of the file object that read the
+        /// directory. The commit is marked as having read its source (`srcContentRead`) and writes the time back itself
+        /// when it is closed: once its named streams are copied, or on the cancellation or abort that stops them.
+        mutating func removeTopAndPerform(
+            _ action: (_ dirName: ItemName, _ srcHandleState: SrcHandleState, _ state: consuming DirState) throws(RecursiveCopyAbortError) -> PendingDirCommit?
+        ) throws(RecursiveCopyAbortError) {
 
             precondition(dirStack.isNotEmpty, "Internal error: Unexpected empty dirAttrsStack when removing top")
+            precondition(pendingDirCommit == nil, "Internal error: Unexpected pending directory commit when removing top")
 
             if srcEnteringDir {
                 // A src dir is yielded but not entered (after getting a .entry(dir)) or failed to enter (after getting a .subTreeError)
@@ -244,18 +278,10 @@ extension CopyItemHandler {
                 precondition(enumerator.currentDepth == dirStack.currentDepth)
             }
 
-            func perform(_ dirStack: inout DstDirStack, _ enumerator: borrowing DirectoryEntryRecursiveEnumerator) throws(E) -> R {
-                let stackTopSrcDirHandle = switch (srcEnteringDir, enumerator.delayedStreamHandle, enumerator.stackTopDirHandle) {
-                    case (true, _, .some(let handle)): .parentHandle(handle)
-                    case (true, _, .none): .none
-                    case (false, .some(let handle), _): .handle(handle)
-                    case (false, .none, .some(let handle)): .handle(handle)
-                    case (false, .none, .none): .none
-                } as SrcHandleState
-                return try dirStack.removeTopAndPerform { (dirName, state) throws(E) in
-                    return try action(dirName, stackTopSrcDirHandle, state)
-                }
-            }
+            // The cached info of the source dir being popped, assigned by the closure given to
+            // `dirStack.removeTopAndPerform` below before it calls `action`: nothing before it throws, so the defer
+            // always finds it set.
+            var srcBasicInfo: FileInfo!
 
             defer {
                 if !srcEnteringDir, enumerator.delayedStreamHandle == nil {
@@ -268,10 +294,63 @@ extension CopyItemHandler {
                     }
                 }
                 srcEnteringDir = false
+                // Here the src dir is either left (with handle in `delayedStreamHandle`) or never entered (no handle)
+                #if canImport(WinSDK)
+                // A pending commit has named streams of the directory left to copy, whose reads may move its access
+                // time again (over SMB opening one does), so the time is written back after them, by the commit when
+                // it is closed. That also covers what the enumeration read: a commit made through the enumeration
+                // handle holds a duplicate of it, the last handle of the file object that read the directory once the
+                // enumeration handle is closed below.
+                let srcTimesHandle = if restoresSrcAccessTime, pendingDirCommit == nil, let handle = enumerator.delayedStreamHandle {
+                    try? CopyItemHandler.reOpenHandleBestEffort(
+                        handle,
+                        requiredAccess: .writeAttributes,
+                        bestEffortAccess: [.readAttributes],
+                        options: .openReparsePoint
+                    )
+                } else {
+                    nil as UnsafeSystemHandle?
+                }
                 try? enumerator.closeDelayedClosingStream()
+                if let srcTimesHandle {
+                    CopyItemHandler.restoreSrcAccessTime(forHandle: srcTimesHandle, srcBasicInfo: srcBasicInfo)
+                }
+                #else
+                // POSIX never creates a PendingDirCommit (`_commitDirCopy` returns `nil`), so it is not checked here
+                if restoresSrcAccessTime, let handle = enumerator.delayedStreamHandle {
+                    handle.withOwnedHandle { ownedHandle in
+                        CopyItemHandler.restoreSrcAccessTime(forHandle: ownedHandle, srcBasicInfo: srcBasicInfo)
+                    }
+                }
+                try? enumerator.closeDelayedClosingStream()
+                #endif
             }
 
-            return try perform(&dirStack, enumerator)
+            try { (enumerator) throws(RecursiveCopyAbortError) in
+
+                let srcDirHandleState = switch (srcEnteringDir, enumerator.delayedStreamHandle, enumerator.stackTopDirHandle) {
+                    case (true, _, .some(let handle)): .parentHandle(handle)
+                    case (true, _, .none): .none
+                    case (false, .some(let handle), _): .handle(handle)
+                    case (false, .none, .some(let handle)): .handle(handle)
+                    case (false, .none, .none): .none
+                } as SrcHandleState
+
+                let commit = try dirStack.removeTopAndPerform { (dirName, state) throws(RecursiveCopyAbortError) in
+                    srcBasicInfo = state.cachedAttrs.basicInfo
+                    return try action(dirName, srcDirHandleState, state)
+                }
+                guard var commit else { return }
+
+                if case .handle = srcDirHandleState {
+                    // The src dir is already entered and read
+                    commit.contentContext.srcContentRead = true
+                }
+                commit.restoresSrcAccessTime = restoresSrcAccessTime
+
+                self.pendingDirCommit = .some(commit)
+
+            }(self.enumerator)
 
         }
 

@@ -54,11 +54,15 @@ extension CopyItemHandler {
         var dstOffset: off_t = 0
         #endif
 
-
-        consuming func close() throws(LowLevelError) {
-            try srcHandle.close()
-            try dstHandle.close()
-        }
+        /// Whether the copy has read from the source. On POSIX, set before the first block is read, whether the read
+        /// succeeds or not. On Windows, set once data of the source is opened, which over SMB pushes its access time
+        /// already: a regular file starts with it set, the exits between the open of its data handle and the making of
+        /// its context writing the time back on their own, and a named stream sets it once opened. A link starts with
+        /// it set as well, its reparse data being read before its context is made, and so does a directory commit made
+        /// through a duplicate of the enumeration handle, which read the directory. Closing the item context or the
+        /// directory commit that holds the context (``CopyItemContext/close()``,
+        /// ``CopyDirContext/PendingDirCommit/close()``) writes the access time of the source back only then.
+        var srcContentRead: Bool = false
 
     }
 
@@ -142,6 +146,8 @@ extension CopyItemHandler {
         #else
 
         try checkCancellationRequest()
+
+        context.srcContentRead = true
 
         do throws(LowLevelError) {
 
@@ -298,6 +304,63 @@ extension CopyItemHandler {
         offset += bytesRead
 
         return .paused
+
+    }
+
+
+    /// Opens the next stream of `context.pendingAlternateStreams` on both sides, removing the streams it goes through
+    /// from the list, and stores it in `context.alternateStreamContext`; leaves that `nil` when none is left.
+    ///
+    /// The source stream is opened relative to the source handle, the destination stream is created relative to the
+    /// destination handle: the handle of the temp item, or the copied directory itself, both with
+    /// `context.streamOpenFlags`. Creating it is a fresh access check against the current DACL of the item, which must
+    /// grant `FILE_WRITE_DATA | SYNCHRONIZE`, on a directory as on a file. A stream of the same name is emptied in the
+    /// same open and overwritten: an existing directory the copy merges into may have one, a temp item has none to
+    /// begin with. The stream shares delete only, so no one reads or writes it before the copy is complete, while the
+    /// handle of a temp item, which holds `DELETE`, keeps working. A stream that has gone since it was listed is passed
+    /// over; one that cannot be opened on either side is reported and passed over. Once a source stream is opened, the
+    /// source counts as read (`context.srcContentRead`).
+    fileprivate mutating func openNextWindowsAlternateDataStream(
+        of context: inout CopyItemContentContext
+    ) throws(RecursiveCopyAbortError) {
+
+        while !context.pendingAlternateStreams.isEmpty {
+
+            let stream = context.pendingAlternateStreams.removeFirst()
+
+            let srcStreamHandle: UnsafeSystemHandle
+            do {
+                srcStreamHandle = try context.srcHandle.reOpen(
+                    at: stream.name,
+                    withAccess: [.readData, .synchronize],
+                    openOptions: context.streamOpenFlags
+                )
+            } catch where error.kind == .notFound {
+                continue
+            } catch {
+                try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
+                continue
+            }
+            // Over SMB, opening the stream for reading pushes the access time of the source already.
+            context.srcContentRead = true
+
+            do throws(LowLevelError) {
+                let dstStreamHandle = try context.dstHandle.reOpen(
+                    at: stream.name,
+                    withAccess: [.writeData, .synchronize],
+                    openOptions: [context.streamOpenFlags, .synchronousIONonAlert],
+                    creation: .createIfMissing,
+                    truncate: true,
+                    shareMode: .delete
+                )
+                context.alternateStreamContext = .init(srcHandle: srcStreamHandle, dstHandle: dstStreamHandle)
+                context.srcOffset = 0
+                return
+            } catch {
+                try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
+            }
+
+        }
 
     }
 

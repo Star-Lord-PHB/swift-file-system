@@ -86,6 +86,22 @@ extension CopyItemHandler {
         )
     }
 
+    /// Reopens `handle` as the overload taking an unowned handle does. The handle is only borrowed for the call: the
+    /// caller can still close it afterwards, which it cannot once it has taken an unowned view of it itself.
+    static func reOpenHandleBestEffort(
+        _ handle: borrowing UnsafeSystemHandle,
+        requiredAccess: WindowsAccessMask,
+        bestEffortAccess: [WindowsAccessMask],
+        options: WindowsNtOpenFlags = []
+    ) throws(LowLevelError) -> UnsafeSystemHandle {
+        return try reOpenHandleBestEffort(
+            handle.unownedHandle(),
+            requiredAccess: requiredAccess,
+            bestEffortAccess: bestEffortAccess,
+            options: options
+        )
+    }
+
     static func openHandleBestEffort(
         forItemAt resolvedItemName: ResolvedItemName,
         requiredAccess: WindowsAccessMask,
@@ -213,3 +229,52 @@ extension CopyItemHandler {
 
 }
 #endif
+
+
+
+extension CopyItemHandler {
+
+    /// Closes `handle`, a handle that read a source. Given `srcBasicInfo`, the access time cached in it is written back
+    /// as the handle is closed, whether the close succeeds or not, through
+    /// ``restoreSrcAccessTime(forHandle:srcBasicInfo:)``. Throws the error of the close.
+    ///
+    /// On POSIX the time is written through `handle`, before closing it: reads push the access time as they are made,
+    /// a close does not. On Windows it is written once `handle` is closed, through a reopen taken before: on FAT the
+    /// close of a handle that read the file pushes its access time again. The reopen needs `FILE_WRITE_ATTRIBUTES`,
+    /// which the DACL of the source may deny, and takes `FILE_READ_ATTRIBUTES` best effort: without it the access time
+    /// is written without being compared first. It does not follow a reparse point, so that it reaches the item read, a
+    /// link itself, without a filter owning a reparse point acting on it.
+    static func closeSrcHandle(
+        _ handle: consuming UnsafeSystemHandle,
+        restoringAccessTimeWith srcBasicInfo: FileInfo?
+    ) throws(LowLevelError) {
+        #if canImport(WinSDK)
+        let srcTimesHandle = if srcBasicInfo != nil {
+            try? reOpenHandleBestEffort(
+                handle,
+                requiredAccess: .writeAttributes,
+                bestEffortAccess: [.readAttributes],
+                options: .openReparsePoint
+            )
+        } else {
+            nil as UnsafeSystemHandle?
+        }
+        var closeError: LowLevelError? = nil
+        do {
+            try handle.close()
+        } catch {
+            closeError = error
+        }
+        if let srcTimesHandle, let srcBasicInfo {
+            restoreSrcAccessTime(forHandle: srcTimesHandle, srcBasicInfo: srcBasicInfo)
+        }
+        if let closeError { throw closeError }
+        #else
+        if let srcBasicInfo {
+            restoreSrcAccessTime(forHandle: handle, srcBasicInfo: srcBasicInfo)
+        }
+        try handle.close()
+        #endif
+    }
+
+}

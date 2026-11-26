@@ -512,51 +512,12 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    fileprivate func restoreSrcDirAccessTime(
-        srcDirHandleState: CopyDirContext.SrcHandleState,
-        srcDirName: ItemName,
-        srcAccessTime: FileTimeSpec
-    ) {
-        #if canImport(WinSDK)
-        if let handle = srcDirHandleState.handle {
-            try? handle
-                .reOpen(withAccess: .writeAttributes, openOptions: [.directoryFile, .openReparsePoint])
-                .setTimes(access: srcAccessTime, modification: nil)
-        } else {
-            try? Self.openHandleBestEffort(
-                forItemAt: resolveItemName(srcDirName, relativeTo: .src(srcDirHandleState.parentHandle)),
-                requiredAccess: .writeAttributes,
-                followSymlink: false,
-                isDir: true
-            )
-            .setTimes(access: srcAccessTime, modification: nil)
-        }
-        #else
-        if let handle = srcDirHandleState.handle {
-            handle.withOwnedHandle { ownedHandle in
-                try? ownedHandle.setTimes(access: srcAccessTime, modification: nil)
-            }
-        } else {
-            try? Self.setTimes(
-                for: resolveItemName(srcDirName, relativeTo: .src(srcDirHandleState.parentHandle)), 
-                access: srcAccessTime, modification: nil, creation: nil
-            )
-        }
-        #endif
-    }
-
-
     fileprivate mutating func cleanCopyDirContext(_ context: consuming CopyDirContext) {
         assert(context.pendingDirCommit == nil, "A pending directory commit cleans up after itself")
         while context.isStackNotEmpty {
-            context.removeTopAndPerform { dirName, srcHandleState, state in
-                if options.preserveSrcAccessTime {
-                    restoreSrcDirAccessTime(
-                        srcDirHandleState: srcHandleState, 
-                        srcDirName: dirName,
-                        srcAccessTime: state.cachedAttrs.basicInfo.times.lastAccess
-                    )
-                }
+            // The action does not throw. Spelled out, the error type keeps the 6.3 asserts toolchain from crashing in
+            // SILGen on the conversion of a non-throwing closure.
+            try? context.removeTopAndPerform { (_, _, state) throws(RecursiveCopyAbortError) in
                 #if canImport(WinSDK)
                 Self.writeNonFinalizedPermissionsNoReport(
                     forHandle: state.dstHandle,
@@ -577,28 +538,21 @@ extension CopyItemHandler {
                     isExistingDir: state.isExistingDir
                 )
                 #endif
+                return nil
             }
         }
     }
 
 
-    /// Commits the copy of a directory whose entries are all copied: writes back the access time of its source, then
-    /// its metadata. On Windows, when it has named streams to copy, the directory returns its pending commit instead:
-    /// `copyDirectoryRecursiveStep` copies its streams and then its metadata in the following steps. Always `nil` on
-    /// other platforms.
+    /// Commits the copy of a directory whose entries are all copied: its metadata. On Windows, when it has named
+    /// streams to copy, the directory returns its pending commit instead: `copyDirectoryRecursiveStep` copies its
+    /// streams and then its metadata in the following steps. Always `nil` on other platforms. The access time of its
+    /// source is written back by `CopyDirContext.removeTopAndPerform`, or by the pending commit.
     fileprivate mutating func _commitDirCopy(
         dirName: ItemName,
         srcHandleState: CopyDirContext.SrcHandleState,
         state: consuming CopyDirContext.DirState
     ) throws(RecursiveCopyAbortError) -> CopyDirContext.PendingDirCommit? {
-
-        if options.preserveSrcAccessTime {
-            restoreSrcDirAccessTime(
-                srcDirHandleState: srcHandleState,
-                srcDirName: dirName,
-                srcAccessTime: state.cachedAttrs.basicInfo.times.lastAccess
-            )
-        }
 
         #if canImport(WinSDK)
         return try commitDirCopyWindows(dirName: dirName, srcHandleState: srcHandleState, state: state)
@@ -866,7 +820,9 @@ extension CopyItemHandler {
     /// is left, its metadata through its handle, and the close of its handles. Returns the commit while streams
     /// remain. A cancellation or an abort drops the partial stream, writes back the permissions not final yet and
     /// closes the handles, in this order: once restrictive permissions are back, the stream may no longer be deleted.
-    /// The access time of the source was written back when the commit started.
+    /// Every exit but the return of the commit closes it (``CopyDirContext/PendingDirCommit/close()``), which writes
+    /// back the access time of the source when `restoresSrcAccessTime` asks for it and the source has been read:
+    /// through the enumeration, or by opening one of its named streams.
     fileprivate mutating func commitDirStepWindows(
         _ pendingDirCommit: consuming CopyDirContext.PendingDirCommit
     ) throws(RecursiveCopyAbortError) -> CopyDirContext.PendingDirCommit? {
@@ -892,12 +848,17 @@ extension CopyItemHandler {
                 preconditionFailure("A directory has no main stream to fail")
         }
 
-        try writeDirMetadataWindows(
-            dstHandle: pendingDirCommit.contentContext.dstHandle,
-            srcAttrs: pendingDirCommit.srcAttrs,
-            finalPermissions: pendingDirCommit.permissionsState.finalPermissions,
-            isExistingDir: pendingDirCommit.isExistingDir
-        )
+        do {
+            try writeDirMetadataWindows(
+                dstHandle: pendingDirCommit.contentContext.dstHandle,
+                srcAttrs: pendingDirCommit.srcAttrs,
+                finalPermissions: pendingDirCommit.permissionsState.finalPermissions,
+                isExistingDir: pendingDirCommit.isExistingDir
+            )
+        } catch {
+            try? pendingDirCommit.close()
+            throw error
+        }
         do {
             try pendingDirCommit.close()
         } catch { try errorCollector.handleError(error, operation: .releaseResources) }
@@ -956,7 +917,10 @@ extension CopyItemHandler {
 
         assert(srcAttrs.type == .directory, "srcAttrs must represent a directory")
 
-        context.dirContext = .init(enumerator: .init(path: srcAbsolutePath(of: .init()), delayStreamClose: true))
+        context.dirContext = .init(
+            enumerator: .init(path: srcAbsolutePath(of: .init()), delayStreamClose: true),
+            restoresSrcAccessTime: options.preserveSrcAccessTime
+        )
 
         switch try copyDir(itemName: .copyRoot, srcAttrs: srcAttrs, context: context) {
             case .success(let dirState):
@@ -1039,9 +1003,8 @@ extension CopyItemHandler {
             case .success(.none):
                 // Finishing the root dir
                 errorCollector.currentItemRelativePath = .init(root: nil)
-                // The commit is stored once the access to the directory context through `dirContext` has ended. The
-                // copy of the tree is complete unless the root has named streams left to copy.
-                dirContext.pendingDirCommit = try dirContext.removeTopAndPerform(commitDirCopy)
+                // The copy of the tree is complete unless the root has named streams left to copy.
+                try dirContext.removeTopAndPerform(commitDirCopy)
                 assert(dirContext.isStackEmpty, "Internal error: Unexpected non-empty dirAttrsStack after dir traversal")
                 return dirContext.pendingDirCommit == nil ? .completed : .paused
             case .success(.entryError(let path, let error)):
@@ -1053,8 +1016,7 @@ extension CopyItemHandler {
                 if let error {
                     try errorCollector.handleError(error, operation: .copyContents)
                 }
-                // The commit is stored once the access to the directory context through `dirContext` has ended.
-                dirContext.pendingDirCommit = try dirContext.removeTopAndPerform(commitDirCopy)
+                try dirContext.removeTopAndPerform(commitDirCopy)
                 return .paused
             case .success(.entry(let e)):
                 errorCollector.currentItemRelativePath = e.path

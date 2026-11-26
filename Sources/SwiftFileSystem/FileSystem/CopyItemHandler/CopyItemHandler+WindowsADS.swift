@@ -157,60 +157,6 @@ extension CopyItemHandler {
 
     }
 
-
-    /// Opens the next stream of `context.pendingAlternateStreams` on both sides, removing the streams it goes through
-    /// from the list, and stores it in `context.alternateStreamContext`; leaves that `nil` when none is left.
-    ///
-    /// The source stream is opened relative to the source handle, the destination stream is created relative to the
-    /// destination handle: the handle of the temp item, or the copied directory itself, both with
-    /// `context.streamOpenFlags`. Creating it is a fresh access check against the current DACL of the item, which must
-    /// grant `FILE_WRITE_DATA | SYNCHRONIZE`, on a directory as on a file. A stream of the same name is emptied in the
-    /// same open and overwritten: an existing directory the copy merges into may have one, a temp item has none to
-    /// begin with. The stream shares delete only, so no one reads or writes it before the copy is complete, while the
-    /// handle of a temp item, which holds `DELETE`, keeps working. A stream that has gone since it was listed is passed
-    /// over; one that cannot be opened on either side is reported and passed over.
-    mutating func openNextWindowsAlternateDataStream(
-        of context: inout CopyItemContentContext
-    ) throws(RecursiveCopyAbortError) {
-
-        while !context.pendingAlternateStreams.isEmpty {
-
-            let stream = context.pendingAlternateStreams.removeFirst()
-
-            let srcStreamHandle: UnsafeSystemHandle
-            do {
-                srcStreamHandle = try context.srcHandle.reOpen(
-                    at: stream.name,
-                    withAccess: [.readData, .synchronize],
-                    openOptions: context.streamOpenFlags
-                )
-            } catch where error.kind == .notFound {
-                continue
-            } catch {
-                try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
-                continue
-            }
-
-            do throws(LowLevelError) {
-                let dstStreamHandle = try context.dstHandle.reOpen(
-                    at: stream.name,
-                    withAccess: [.writeData, .synchronize],
-                    openOptions: [context.streamOpenFlags, .synchronousIONonAlert],
-                    creation: .createIfMissing,
-                    truncate: true,
-                    shareMode: .delete
-                )
-                context.alternateStreamContext = .init(srcHandle: srcStreamHandle, dstHandle: dstStreamHandle)
-                context.srcOffset = 0
-                return
-            } catch {
-                try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
-            }
-
-        }
-
-    }
-
 }
 
 #endif

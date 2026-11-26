@@ -144,10 +144,16 @@ extension FileOperationOptions {
         /// The metadata to copy from each source item to its copy
         public var metadataCopyOptions: MetadataCopyOptions
 
-        /// Whether to preserve the access time of the source file when copying 
-        /// 
+        /// Whether to restore the access time of each source item the copy reads to its value from before the copy
+        ///
+        /// Reading a file, a directory or a symbolic link can move its access time. With this option, the copy sets it
+        /// back once it is done with the item, also when the copy is cancelled or fails. Before setting it back, the
+        /// copy checks, where it can, that the item is still the one it read and that its access time has moved. This
+        /// is best effort: a time that cannot be set back, for example on an item the process may not change, is left
+        /// as it is, and no error is reported.
+        ///
         /// - Attention:
-        ///   On Linux, trying to restore the access time of a file cause the change time to be updated.
+        ///   On Linux and Windows, setting the access time back also updates the change time of the item.
         public var preserveSrcAccessTime: Bool
 
         /// Whether to preserve the exact DACL of the source file when copying on Windows
@@ -191,7 +197,8 @@ extension FileOperationOptions {
         ///   - existingTarget: The behavior when the target already exists
         ///   - symlinkOption: The behavior for handling the root symbolic link
         ///   - metadataCopyOptions: The metadata to copy from each source item to its copy
-        ///   - preserveSrcAccessTime: Whether to preserve the access time of the source file when copying
+        ///   - preserveSrcAccessTime: Whether to restore the access time of each source item the copy reads to its
+        ///     value from before the copy
         ///   - windowsPreserveExactDacl: Whether to preserve the exact DACL of the source file when copying on Windows
         ///   - windowsCopyAlternateDataStreams: Whether to copy the alternate data streams of files, directories and
         ///     symbolic links on Windows

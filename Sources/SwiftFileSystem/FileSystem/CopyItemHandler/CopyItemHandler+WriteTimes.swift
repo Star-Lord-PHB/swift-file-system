@@ -58,6 +58,58 @@ extension CopyItemHandler {
     #endif
 
 
+    /// Writes the access time cached for a source in `srcBasicInfo` back through `handle`, ignoring errors. The source
+    /// is read again first: the time goes back only to the item it was cached from, and only when its access time has
+    /// moved since, as each write pushes the change time on Linux and on Windows, where an indexed file is then read
+    /// again by Windows Search, which pushes its access time. A source whose identifier or access time cannot be read
+    /// back is written to regardless.
+    static func restoreSrcAccessTime(forHandle handle: borrowing UnsafeSystemHandle, srcBasicInfo: FileInfo) {
+        #if canImport(WinSDK)
+        let identifier = try? handle.identifier()
+        let accessTime = try? handle.times().lastAccess
+        #else
+        let currentInfo = try? handle.info()
+        let identifier = currentInfo?.fileIdentifier
+        let accessTime = currentInfo?.times.lastAccess
+        #endif
+        guard srcAccessTimeNeedsRestore(srcBasicInfo: srcBasicInfo, identifier: identifier, accessTime: accessTime) else {
+            return
+        }
+        try? handle.setTimes(access: srcBasicInfo.times.lastAccess, modification: nil)
+    }
+
+
+    #if !canImport(WinSDK)
+    /// Writes the access time cached for a source in `srcBasicInfo` back to the item at `resolvedItemName` without
+    /// following it, ignoring errors, as ``restoreSrcAccessTime(forHandle:srcBasicInfo:)`` does through a handle: for a
+    /// symbolic link, which the copy reads without opening it. The item is looked up by name to be read again and
+    /// again to be written, so an item put there in between can get the time.
+    static func restoreSrcAccessTime(forItemAt resolvedItemName: ResolvedItemName, srcBasicInfo: FileInfo) {
+        let currentInfo = (try? posixStat(forItemAt: resolvedItemName)).map(FileInfo.init(stat:))
+        let needsRestore = srcAccessTimeNeedsRestore(
+            srcBasicInfo: srcBasicInfo,
+            identifier: currentInfo?.fileIdentifier,
+            accessTime: currentInfo?.times.lastAccess
+        )
+        guard needsRestore else { return }
+        try? setTimes(for: resolvedItemName, access: srcBasicInfo.times.lastAccess, modification: nil, creation: nil)
+    }
+    #endif
+
+
+    /// Whether the source read back as `identifier` and `accessTime`, `nil` where they cannot be read, is to get the
+    /// access time cached in `srcBasicInfo` back: unless it is another item or its access time has not moved.
+    fileprivate static func srcAccessTimeNeedsRestore(
+        srcBasicInfo: FileInfo,
+        identifier: FileIdentifier?,
+        accessTime: FileTimeSpec?
+    ) -> Bool {
+        if let identifier, identifier != srcBasicInfo.fileIdentifier { return false }
+        if let accessTime, accessTime == srcBasicInfo.times.lastAccess { return false }
+        return true
+    }
+
+
     static func setTimes(
         for itemName: ResolvedItemName, 
         access: FileTimeSpec?, 

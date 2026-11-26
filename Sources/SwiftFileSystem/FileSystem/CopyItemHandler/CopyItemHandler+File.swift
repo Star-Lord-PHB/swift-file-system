@@ -9,6 +9,10 @@ extension CopyItemHandler {
     /// A regular file whose copy spans steps: its content (``CopyItemContentContext``), then its metadata, and the
     /// rename of its temp item onto its destination. On Windows, also a symbolic link, whose content is its named
     /// streams. What the item is comes from `srcAttrs.type`.
+    ///
+    /// Every exit of the copy of the item closes it through ``close()``, which writes the access time of the source
+    /// back on its own (see `restoresSrcAccessTime`). It has no deinit (it is closed field by field), so a handler
+    /// dropped before its copy completes drops the context unclosed: its handles close, the time is not written back.
     struct CopyItemContext: ~Copyable {
 
         let itemName: ItemName
@@ -22,47 +26,25 @@ extension CopyItemHandler {
         let dstFinalPermissions: ItemFinalPermissions
         #endif
 
+        /// Whether closing the context writes back the access time cached for the source (`preserveSrcAccessTime`).
+        /// It is written back once the copy has read the source, on every exit: a cancellation and a failed or
+        /// aborted copy included.
+        let restoresSrcAccessTime: Bool
+
         /// The source and the temp item, and the copy of the content between them.
         var contentContext: CopyItemContentContext
 
 
-        #if canImport(WinSDK)
-        /// Closes both handles. With `restoringSrcAccessTime`, the access time cached for the source is written back
-        /// once the source handle is closed: on FAT the close of a handle that read the file pushes its access time
-        /// again. The restore goes through a reopen of the source taken before, which its DACL may deny. A link is
-        /// reopened itself.
-        consuming func close(restoringSrcAccessTime: Bool) throws(LowLevelError) {
-            let srcAccessTime = srcAttrs.basicInfo.times.lastAccess
-            let srcTimesHandle = if restoringSrcAccessTime {
-                try? contentContext.srcHandle.reOpen(
-                    withAccess: [.writeAttributes, .synchronize],
-                    openOptions: srcAttrs.type == .regular
-                        ? [.nonDirectoryFile, .synchronousIONonAlert]
-                        : [.openReparsePoint, .synchronousIONonAlert]
-                )
-            } else {
-                nil as UnsafeSystemHandle?
-            }
-            var firstError: LowLevelError? = nil
-            do {
-                try contentContext.srcHandle.close()
-            } catch {
-                firstError = error
-            }
-            switch srcTimesHandle {
-                case .some(let srcTimesHandle):
-                    try? srcTimesHandle.setTimes(access: srcAccessTime)
-                case .none:
-                    break
-            }
-            do {
-                try contentContext.dstHandle.close()
-            } catch {
-                firstError = firstError ?? error
-            }
-            if let firstError { throw firstError }
+        /// Closes both handles, writing back the access time cached for the source when `restoresSrcAccessTime` asks
+        /// for it and the copy has read the source.
+        consuming func close() throws(LowLevelError) {
+            let shouldRestoreSrcAccessTime = restoresSrcAccessTime && contentContext.srcContentRead
+            try CopyItemHandler.closeSrcHandle(
+                contentContext.srcHandle,
+                restoringAccessTimeWith: shouldRestoreSrcAccessTime ? srcAttrs.basicInfo : nil
+            )
+            try contentContext.dstHandle.close()
         }
-        #endif
 
     }
     
@@ -201,6 +183,7 @@ extension CopyItemHandler {
             itemName: itemName,
             dstItemTmpName: tmpDstName,
             srcAttrs: srcFileAttrs,
+            restoresSrcAccessTime: options.preserveSrcAccessTime,
             contentContext: .init(srcHandle: srcHandle, dstHandle: dstHandle)
         )
 
@@ -219,23 +202,19 @@ extension CopyItemHandler {
         do {
             contentResult = try copyItemContentStep(&context.contentContext)
         } catch {
-            try? Self.unlinkItem(at: resolvedTmpItemName)
+            discardCopyItemPosix(context: context, tmpItemName: resolvedTmpItemName)
             throw error
         }
 
         switch contentResult {
             case .failure(let error):
-                try? Self.unlinkItem(at: resolvedTmpItemName)
+                discardCopyItemPosix(context: context, tmpItemName: resolvedTmpItemName)
                 try errorCollector.handleError(error, operation: .copyContents)
                 return nil
             case .paused:
                 return context
             case .completed:
                 break
-        }
-
-        if options.preserveSrcAccessTime {
-            try? context.contentContext.srcHandle.setTimes(access: context.srcAttrs.basicInfo.times.lastAccess, modification: nil)
         }
 
         do {
@@ -249,16 +228,21 @@ extension CopyItemHandler {
             try copyDarwinACL(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
         } catch {
-            try? Self.unlinkItem(at: resolvedTmpItemName)
+            discardCopyItemPosix(context: context, tmpItemName: resolvedTmpItemName)
             throw error
         }
 
         switch Self.renameTmpFile(at: resolvedTmpItemName, to: resolvedDstItemName, replace: options.existingTarget == .overwrite) {
             case .success: break
             case .srcNotDeleted(let error):
-                try errorCollector.handleError(error, operation: .releaseResources)
+                do {
+                    try errorCollector.handleError(error, operation: .releaseResources)
+                } catch {
+                    try? context.close()
+                    throw error
+                }
             case .failure(let error):
-                try? Self.unlinkItem(at: resolvedTmpItemName)
+                discardCopyItemPosix(context: context, tmpItemName: resolvedTmpItemName)
                 if !(error.kind == .alreadyExists && options.existingTarget == .skip) {
                     try errorCollector.handleError(error, operation: .copyContents)
                 }
@@ -266,14 +250,27 @@ extension CopyItemHandler {
         }
 
         //// Atributes are written after the rename to avoid immutable bit block the rename operation.
-        try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+        do {
+            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+        } catch {
+            try? context.close()
+            throw error
+        }
 
         do {
-            try context.contentContext.close()
+            try context.close()
         } catch { try errorCollector.handleError(error, operation: .releaseResources) }
 
         return nil
 
+    }
+
+
+    /// Drops a regular file whose copy does not complete, ignoring errors: removes its temp file and closes it, which
+    /// writes the access time of the source back once the source has been read.
+    fileprivate func discardCopyItemPosix(context: consuming CopyItemContext, tmpItemName: borrowing ResolvedItemName) {
+        try? Self.unlinkItem(at: tmpItemName)
+        try? context.close()
     }
 
 }
@@ -322,8 +319,9 @@ extension CopyItemHandler {
         // The content is read through a reopen without FILE_OPEN_REPARSE_POINT, so that a reparse point owned by a
         // filter rather than a link (a Cloud Files placeholder, a deduplicated file) serves its data as it does to
         // any other reader. A reopen that reaches another file means the item has become a link. The reopen is
-        // asynchronous: reads through it leave the access time of the source untouched, as with CopyFileExW.
-        let srcDataHandle = try errorCollector.execute(operation: .copyContents) {
+        // asynchronous: on a local volume, reads through it leave the access time of the source untouched, as with
+        // CopyFileExW. Over SMB, the open itself and the reads push it.
+        var srcDataHandle = try errorCollector.execute(operation: .copyContents) {
             let dataHandle = try srcHandle.reOpen(
                 withAccess: [.readData, .readAttributes, .synchronize],
                 openOptions: .nonDirectoryFile
@@ -333,14 +331,30 @@ extension CopyItemHandler {
             }
             return dataHandle
         }
-        guard let srcDataHandle else { return }
+
+        // The source counts as read from here on: an exit before its copy goes on through its item context writes the
+        // access time of the source back as the item context does. The item context, made as read, writes it back
+        // itself on every exit once it exists.
+        let srcBasicInfo = srcAttrs.basicInfo
+        defer {
+            if let readHandle = srcDataHandle.take() {
+                try? Self.closeSrcHandle(
+                    readHandle,
+                    restoringAccessTimeWith: options.preserveSrcAccessTime ? srcBasicInfo : nil
+                )
+            }
+        }
+        guard srcDataHandle != nil else { return }
 
         // An encrypted source is copied into a file encrypted for the copier alone. This is decided from the file
         // actually read: attributes cached by path may describe an earlier one.
-        let isEncrypted = try errorCollector.execute(operation: .copyContents) {
-            try srcDataHandle.attributes().contains(.windows.isEncrypted)
+        let isEncrypted: Bool
+        do throws(LowLevelError) {
+            isEncrypted = try srcDataHandle!.attributes().contains(.windows.isEncrypted)
+        } catch {
+            try errorCollector.handleError(error, operation: .copyContents)
+            return
         }
-        guard let isEncrypted else { return }
 
         // Named streams are created on the temp file through fresh opens, so unlike everything else they need its
         // DACL to grant write access: whether the source has any must be known before the temp file is created.
@@ -397,11 +411,13 @@ extension CopyItemHandler {
             itemName: itemName,
             srcAttrs: srcAttrs,
             dstFinalPermissions: finalPermissions,
+            restoresSrcAccessTime: options.preserveSrcAccessTime,
             contentContext: .init(
-                srcHandle: srcDataHandle,
+                srcHandle: srcDataHandle.take()!,
                 dstHandle: dstHandle,
                 hasMainStream: true,
-                pendingAlternateStreams: alternateStreams
+                pendingAlternateStreams: alternateStreams,
+                srcContentRead: true
             )
         )
 
@@ -451,8 +467,7 @@ extension CopyItemHandler {
             )
             try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
         } catch {
-            Self.unlinkItem(handle: context.contentContext.dstHandle)
-            try? context.close(restoringSrcAccessTime: options.preserveSrcAccessTime)
+            discardCopyItemWindows(context: context)
             throw error
         }
 
@@ -469,8 +484,7 @@ extension CopyItemHandler {
                 )
             }
         } catch {
-            Self.unlinkItem(handle: context.contentContext.dstHandle)
-            try? context.close(restoringSrcAccessTime: options.preserveSrcAccessTime)
+            discardCopyItemWindows(context: context)
             if !(error.kind == .alreadyExists && options.existingTarget == .skip) {
                 try errorCollector.handleError(error, operation: .copyContents)
             }
@@ -478,7 +492,7 @@ extension CopyItemHandler {
         }
 
         do {
-            try context.close(restoringSrcAccessTime: options.preserveSrcAccessTime)
+            try context.close()
         } catch { try errorCollector.handleError(error, operation: .releaseResources) }
 
         return nil
@@ -487,11 +501,11 @@ extension CopyItemHandler {
 
 
     /// Drops a regular file or a link whose copy does not complete, ignoring errors: removes its temp item and closes
-    /// it, without writing back the access time of the source. The content step has closed any named stream and
-    /// deleted what was written of it.
+    /// it, which writes the access time of the source back once the source has been read. The content step has
+    /// closed any named stream and deleted what was written of it.
     fileprivate func discardCopyItemWindows(context: consuming CopyItemContext) {
         Self.unlinkItem(handle: context.contentContext.dstHandle)
-        try? context.close(restoringSrcAccessTime: false)
+        try? context.close()
     }
 
 }

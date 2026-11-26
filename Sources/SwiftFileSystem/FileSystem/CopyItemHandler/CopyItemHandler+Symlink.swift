@@ -107,6 +107,15 @@ extension CopyItemHandler {
                 }
         }
 
+        // The link is read from here on: every exit writes its access time back, by name, once the copy is done with
+        // the source, the Darwin extended attributes and ACL included. On Linux readlink pushes the access time of a
+        // link, even when it fails.
+        defer {
+            if options.preserveSrcAccessTime {
+                Self.restoreSrcAccessTime(forItemAt: resolvedSrcItemName, srcBasicInfo: srcAttrs.basicInfo)
+            }
+        }
+
         let dstTmpName: DstTmpItemName
         do {
             let targetPath: FilePath
@@ -129,10 +138,6 @@ extension CopyItemHandler {
         }
 
         let resolvedDstTmpName = resolveItemName(dstTmpName, dstParentDirHandle: context.dirStackTopDstDirHandle)
-
-        if options.preserveSrcAccessTime {
-            try? Self.setTimes(for: resolvedSrcItemName, access: srcAttrs.basicInfo.times.lastAccess, modification: nil, creation: nil)
-        }
 
         var srcMetadataHandle = nil as UnsafeSystemHandle?
         var dstMetadataHandle = nil as UnsafeSystemHandle?
@@ -308,24 +313,26 @@ extension CopyItemHandler {
                 }
         }
 
+        // The link is read from here on, through its reparse data: an exit before its copy goes on through its item
+        // context writes the access time of the source back as the item context does. The item context, made as read,
+        // writes it back itself on every exit once it exists.
+        var srcHandle = Optional(srcHandle)
+        let srcBasicInfo = srcAttrs.basicInfo
+        defer {
+            if let readHandle = srcHandle.take() {
+                try? Self.closeSrcHandle(
+                    readHandle,
+                    restoringAccessTimeWith: options.preserveSrcAccessTime ? srcBasicInfo : nil
+                )
+            }
+        }
+
         let reparseDataBuffer: UnsafeOwnedMutableAutoPointer<MAPPED_REPARSE_DATA_BUFFER>
         do {
-            reparseDataBuffer = try readReparsePointDataBuffer(forHandle: srcHandle)
+            reparseDataBuffer = try readReparsePointDataBuffer(forHandle: srcHandle!)
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)
             return
-        }
-
-        // The link has been read: an exit before its copy goes on through its item context writes the access time of
-        // the source back by path. The item context writes it back itself once the link is copied.
-        var srcHandle = Optional(srcHandle)
-        let srcAccessTime = srcAttrs.basicInfo.times.lastAccess
-        defer {
-            if options.preserveSrcAccessTime {
-                try? srcHandle.take()?
-                    .reOpen(withAccess: .writeAttributes, openOptions: .openReparsePoint)
-                    .setTimes(access: srcAccessTime, modification: nil)
-            }
         }
 
         // The named streams of the link itself, which are created on the temp item through fresh opens: whether the
@@ -402,11 +409,13 @@ extension CopyItemHandler {
             itemName: itemName,
             srcAttrs: srcAttrs,
             dstFinalPermissions: finalPermissions,
+            restoresSrcAccessTime: options.preserveSrcAccessTime,
             contentContext: .init(
                 srcHandle: srcHandle.take()!,
                 dstHandle: dstHandle,
                 hasMainStream: false,
-                pendingAlternateStreams: alternateStreams
+                pendingAlternateStreams: alternateStreams,
+                srcContentRead: true
             )
         )
         try copyItemStep(context: &context)
