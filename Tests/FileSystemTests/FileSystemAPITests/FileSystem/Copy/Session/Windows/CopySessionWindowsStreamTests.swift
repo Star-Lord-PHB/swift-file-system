@@ -13,8 +13,9 @@ import FileSystemCore
 extension FileSystemAPITests.CopyTests {
 
     /// White-box tests of the Windows copy session for named streams: a stream is copied one block
-    /// per step, after the main stream of a file, from the step that registers a link, or from the
-    /// step that leaves a subdirectory or ends the enumeration of the root. Also of the commit of a
+    /// per step, after the main stream of a file, from the step that registers a link, or, for a
+    /// directory, from the step after the one that leaves it or ends the enumeration of the root,
+    /// which only stores its commit. Also of the commit of a
     /// directory, which lists the streams of its source through the handle the enumeration entered
     /// it with, creates each of them on the copy with an open checked against the copy's current
     /// DACL, and writes the copy's metadata through the handle it has held since it created or
@@ -41,8 +42,10 @@ extension FileSystemAPITests.CopyTests {
 // NOTE: A data stream takes one step per block and one more that reads its end, which also opens
 // the next named stream or, after the last, completes the item. The order in which an item's
 // streams are copied is the order NTFS lists them in, so the tests count the steps of all of them
-// together. A stream being copied shares only deletion; the tests watch it through
-// `FileStreamInfo`, which lists the streams of an item and their sizes without opening them.
+// together. The commit of a directory opens its first stream in a step of its own, the one after
+// the step that leaves the directory or ends the enumeration of the root. A stream being copied
+// shares only deletion; the tests watch it through `FileStreamInfo`, which lists the streams of an
+// item and their sizes without opening them.
 extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
 
     /// The kinds of items that carry streams of their own.
@@ -214,10 +217,12 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
         #expect(handler.copyStep() == .paused)
         #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasItem: false))
         #expect(try Support.captureWindowsAlternateDataStreamSizes(at: dst) == [:])
-        // The step that ends the enumeration of the empty directory commits it and opens its
-        // first stream; the directory context carries the commit.
+        // The step that ends the enumeration of the empty directory stores its commit, which the
+        // directory context carries, without opening a stream; the next step opens the first one.
         #expect(handler.copyStep() == .paused)
         #expect(CopyTests.sessionState(of: handler) == .copying(hasDirectory: true, hasItem: false))
+        #expect(try Support.captureWindowsAlternateDataStreamSizes(at: dst) == [:])
+        #expect(handler.copyStep() == .paused)
         #expect(Array(try Support.captureWindowsAlternateDataStreamSizes(at: dst).values) == [0])
         let streamSteps = Self.sampleStreams.values.map(Self.steps(toCopy:)).reduce(0, +)
         #expect(try CopyTests.stepToCompletion(&handler) == streamSteps)
@@ -247,8 +252,8 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The step that leaves the subdirectory enumerated first commits it and opens its stream.
-        // Whichever it is, the other one has not been created yet.
+        // The step that leaves the subdirectory enumerated first stores its commit, and the next
+        // one opens its stream. Whichever it is, the other one has not been created yet.
         try CopyTests.step(&handler) { _ in
             guard try Support.itemExistsNoFollow(at: dst), let sub = try onlyEntry(of: dst) else {
                 return false

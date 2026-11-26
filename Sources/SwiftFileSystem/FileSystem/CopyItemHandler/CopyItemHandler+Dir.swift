@@ -583,9 +583,9 @@ extension CopyItemHandler {
 
 
     /// Commits the copy of a directory whose entries are all copied: writes back the access time of its source, then
-    /// its metadata. On Windows, while one of its named streams is being copied, the directory returns its pending
-    /// commit instead, the first of its streams already opened: `copyDirectoryRecursiveStep` copies the rest of its
-    /// streams and then its metadata in the following steps. Always `nil` on other platforms.
+    /// its metadata. On Windows, when it has named streams to copy, the directory returns its pending commit instead:
+    /// `copyDirectoryRecursiveStep` copies its streams and then its metadata in the following steps. Always `nil` on
+    /// other platforms.
     fileprivate mutating func _commitDirCopy(
         dirName: ItemName,
         srcHandleState: CopyDirContext.SrcHandleState,
@@ -747,9 +747,9 @@ extension CopyItemHandler {
     #else
 
     /// Commits the copy of a directory on Windows through a handle to the copied directory: its named streams, then its
-    /// metadata. Returns the pending commit while one of its named streams is being copied, the first commit step
-    /// already taken: `copyDirectoryRecursiveStep` takes the rest in the following steps. The directory is kept
-    /// whatever happens to its streams.
+    /// metadata. Returns the pending commit, without taking any of its steps, when there are named streams to copy:
+    /// `copyDirectoryRecursiveStep` takes them in the following steps, through ``commitDirStepWindows(_:)``. The
+    /// directory is kept whatever happens to its streams.
     fileprivate mutating func commitDirCopyWindows(
         dirName: ItemName,
         srcHandleState: CopyDirContext.SrcHandleState,
@@ -833,7 +833,7 @@ extension CopyItemHandler {
         }
 
         if !alternateStreams.isEmpty, let srcHandle = srcHandle.take() {
-            return try commitDirStepWindows(.init(
+            return .init(
                 srcAttrs: state.cachedAttrs,
                 permissionsState: state.permissionsState,
                 isExistingDir: state.isExistingDir,
@@ -843,7 +843,7 @@ extension CopyItemHandler {
                     hasMainStream: false,
                     pendingAlternateStreams: alternateStreams
                 )
-            ))
+            )
         }
 
         try writeDirMetadataWindows(
