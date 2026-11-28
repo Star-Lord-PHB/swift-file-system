@@ -83,70 +83,52 @@ public protocol FileSystemProtocol: Sendable {
     func removeItem(at path: FilePath) throws(PlatformError)
 
     /// Copies the item at the specified path to another location.
+    ///
     /// - Parameters:
-    ///   - srcPath: The path of the item to copy.
-    ///   - dstPath: The destination path to copy the item to.
-    ///   - options: The options for copying the item.
-    ///   - errorStrategy: The strategy to handle errors during the copy operation. This will affect
-    ///                    what is returned and thrown.
-    /// 
-    /// If the source item is a directory, recursively copy all its children.
-    /// 
-    /// # Supported Item Types
-    /// 
-    /// The copy operation only support the following item types as the source item:
-    /// * Regular file
-    /// * Symbolic link
-    /// * Directory
-    /// 
-    /// Unsupported items will be reported as an error.
-    /// 
-    /// # Replacing Existing Items
-    /// 
-    /// When the the destination already exists and ``FileOperationOptions/CopyItemOptions/existingTarget``
-    /// is set to ``FileOperationOptions/CopyTargetExistOption/overwrite``, the operation will try to replace
-    /// the existing item with the following rules:
-    /// 
-    /// | Source Type | Destination Type | Behavior |
-    /// | --- | --- | --- |
-    /// | File / Symlink | File / Symlink | Replace |
-    /// | File / Symlink | Directory | Fails |
-    /// | Directory | non-Directory | Fails |
-    /// | Directory | Directory | Merge (keep non-conflicting items at the destination) |
-    /// 
-    /// Note that when the existing destination item is not a file, symbolic link or directory, the operation
-    /// will report an error without replacing it regardless of the source item type.
-    /// 
-    /// # Error Strategy
-    /// 
-    /// The `errorStrategy` parameter allows specifying the behavior when an error occurs during the copy 
-    /// operation and controls how the errors should be reported. 
-    /// 
-    /// The copy operation will report errors on each individual steps (described in 
-    /// ``RecursiveCopyResult/ItemOperation``) on each item being copied to the strategy. The stragegy can
-    /// then decide whether to collect that error and whether to continue the copy operation or abort it. 
-    /// 
-    /// When the strategy decides to continue, the behavior may still vary depending on the step that failed:
-    /// * Errors in steps for retrieving the metadata of the source item will stop the current item and move 
-    ///   on to the next one, since the operation cannot decide how to copy it.
-    /// * Errors in content copy errors for files / symlinks will stop the current item and move on to the 
-    ///   next one.
-    /// * Errors in steps for writing metadata does not stop the current item from being copied, but the 
-    ///   resulting item may not have the complete metadata copied.
-    /// * Errors in steps for releasing resources will not stop the current item from being copied.
-    /// * Errors in the directory enumeration will unconditionally abort the whole copy operation.
-    /// 
-    /// There are 4 built-in strategies:
-    /// 
-    /// | Strategy | Description | Returns | Throws |
-    /// | --- | --- | --- | --- |
-    /// | ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError`` | Abort the copy operation on the first error | Void | PlatformError |
-    /// | ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` | Collect all errors and report them as a thrown error | Void | PlatformError |
-    /// | ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` | Collect all errors and return them as a result | RecursiveCopyResult | Never |
-    /// | ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/ignoreAll`` | Ignore all errors and continue the copy operation | Void | PlatformError |
-    /// 
-    /// Note that the `.ignoreAll` strategy still throws if the copy operation is cancelled.
-    /// 
+    ///   - srcPath: The path of the item to copy. It can be a file, a symbolic link or a directory.
+    ///   - dstPath: The path of the copy itself. Its parent directory must already exist.
+    ///   - options: What happens to items already at the destination, how a source that is a symbolic link is copied,
+    ///     and which metadata goes with each item.
+    ///   - errorStrategy: What happens when an item fails, and what the call returns or throws.
+    /// - Returns: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
+    ///   returns. Of the built-in strategies, only
+    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` returns a value, which is the
+    ///   ``RecursiveCopyResult``.
+    /// - Throws: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
+    ///   throws. The default, ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, throws a
+    ///   ``PlatformError`` once the copy has ended, if anything failed. It throws even when every item is in place but
+    ///   some metadata could not be written.
+    ///
+    /// A directory is copied with everything below it. These rules cover most copies:
+    ///
+    /// - Regular files, symbolic links and directories are copied. Other items, such as FIFOs, sockets, device files
+    ///   and Windows junctions, are reported as unsupported and left out.
+    /// - A symbolic link inside a copied directory is always copied as a link.
+    ///   ``FileOperationOptions/CopyItemOptions/symlinkOption`` applies only to the source itself.
+    /// - On Windows, a symbolic link is copied only when the process has `SeCreateSymbolicLinkPrivilege` enabled. The
+    ///   copy does not enable it. Without it, each link is reported and left out.
+    /// - By default, an existing file or link is replaced, and an existing directory is merged into. A directory and an
+    ///   item of another kind never replace each other.
+    /// - A file or link is built under a temporary name and then renamed into place, so its contents never show up half
+    ///   copied.
+    /// - By default, each item takes most of its metadata from its source, but not its owner and group. On Linux and
+    ///   Android, it gets no extended attributes either.
+    /// - A failed item does not stop the copy, unless the error strategy aborts. Some failures at the root, such as a
+    ///   source that does not exist, stop it anyway. The copy never removes what it has already copied.
+    ///
+    /// - Warning: The copy does not check whether the destination is inside the source. Don't copy a directory into a
+    ///   directory below it. The copy would then copy its own new entries again, until it runs out of a resource.
+    ///
+    /// For the full behavior, see [Recursive Copy](<doc:RecursiveCopy>):
+    /// - [Supported Item Types](<doc:RecursiveCopy#Supported-Item-Types>)
+    /// - [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
+    /// - [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>)
+    /// - [Metadata](<doc:RecursiveCopy#Metadata>)
+    /// - [Windows Alternate Data Streams](<doc:RecursiveCopy#Windows-Alternate-Data-Streams>)
+    /// - [Source Access Time](<doc:RecursiveCopy#Source-Access-Time>)
+    /// - [Error Handling](<doc:RecursiveCopy#Error-Handling>)
+    /// - [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+    ///
     /// - Seealso: ``FileOperationOptions/CopyItemOptions``
     /// - Seealso: ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol``
     func copyItem<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>(

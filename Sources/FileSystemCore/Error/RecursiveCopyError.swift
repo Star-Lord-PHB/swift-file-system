@@ -2,25 +2,43 @@ import SystemPackage
 
 
 
-/// Type representing the result of a recursive copy operation.
+/// The result of a recursive copy, as its error strategy gets it
+///
+/// When the copy has ended, it passes this result to
+/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)``.
+/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` returns it from the copy.
+///
+/// See [Error Handling](<doc:RecursiveCopy#Error-Handling>), [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+/// and [Cancellation](<doc:RecursiveCopy#Cancellation>).
 public struct RecursiveCopyResult: Sendable, Equatable, Hashable {
 
-    /// The root path of the source item being copied.
+    /// The source path of the copy
     public let srcRootPath: FilePath
-    /// The root path of the destination being copied to.
+    /// The destination path of the copy
     public let dstRootPath: FilePath
-    /// A list of errors encountered during the recursive copy operation, if any.
+    /// The errors that the error strategy collected, in the order they happened, or `nil` when there are none
     public let itemErrors: NonEmptyItemErrorList?
-    /// Whether the recursive copy operation was cancelled.
+    /// Whether the copy was cancelled
+    ///
+    /// The result of a cancelled copy still holds the errors collected before the cancellation.
+    ///
+    /// See [Cancellation](<doc:RecursiveCopy#Cancellation>).
     public let operationCancelled: Bool
 
-    /// Creates an ``ItemErrorReport`` if there are errors encountered during the operation.
+    /// Makes an ``ItemErrorReport`` of ``itemErrors``, or returns `nil` when there are none
     public func makeItemErrorReport() -> ItemErrorReport? {
         itemErrors.map { .init(srcRootPath: srcRootPath, dstRootPath: dstRootPath, errors: $0) }
     }
 
-    /// Throws a ``PlatformError`` if there are errors encountered during the operation or the operation 
-    /// was cancelled.
+    /// Throws what ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws
+    ///
+    /// It throws a ``PlatformError`` when the copy was cancelled or has errors, and returns otherwise. The error has
+    /// the operation ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its kind is
+    /// ``PlatformErrorKind/cancelled`` for a cancelled copy, and ``PlatformErrorKind/unknown`` otherwise. Its
+    /// underlying error is the ``ItemErrorReport`` of the errors, or a [`CancellationError`] when a cancelled copy has
+    /// none.
+    ///
+    /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
     public func throwOnErrorOrCancelled() throws(PlatformError) {
         if operationCancelled {
             throw .init(
@@ -51,16 +69,25 @@ public struct RecursiveCopyResult: Sendable, Equatable, Hashable {
 
 extension RecursiveCopyResult {
 
-    /// Type representing a single error encountered during a recursive copy operation on a specific item.
+    /// An error of one item in a recursive copy
+    ///
+    /// It names the item and the step that failed. An item can appear in more than one error, for example when
+    /// several of its steps fail.
     public struct SingleItemError: Sendable, Equatable, Hashable {
-        /// The relative path of the item that encountered the error.
+        /// The path of the item, relative to the source and destination paths of the copy
+        ///
+        /// It is empty for the root item, which is the item at those paths.
         public let itemRelativePath: FilePath
-        /// The system error code associated with the error, if any.
+        /// The error code from the system, or `nil` when the copy found the problem itself
         public let systemCode: SystemErrorCode?
-        /// The semantic kind of the error.
+        /// What went wrong
         public let kind: PlatformErrorKind
-        /// The operation being performed on the item when the error occurred.
+        /// The step that failed
         public let operation: ItemOperation
+        /// Creates an error of one item
+        ///
+        /// Without a `kind`, the error gets the kind that `code` maps to, or ``PlatformErrorKind/unknown`` without a
+        /// `code` either. `itemRelativePath` must be a relative path, and `code` must not be `.success`.
         public init(itemRelativePath: FilePath, operation: ItemOperation, code: SystemErrorCode? = nil, kind: PlatformErrorKind? = nil) {
             precondition(code != .success, "code should not be .success for an error")
             precondition(itemRelativePath.isRelative, "itemRelativePath should be relative") 
@@ -72,7 +99,9 @@ extension RecursiveCopyResult {
     }
 
 
-    /// Type representing an operation being performed on an item during a recursive copy operation.
+    /// A step of copying an item, as a ``SingleItemError`` names it
+    ///
+    /// See [Error Handling](<doc:RecursiveCopy#Error-Handling>) for what a failure of each step does to the copy.
     public struct ItemOperation: Sendable, Equatable, Hashable {
 
         private enum Case: Sendable, Equatable, Hashable {
@@ -95,55 +124,68 @@ extension RecursiveCopyResult {
             self.case = `case`
         }
 
-        /// Operation to get the metadata of the source item.
+        /// Reading the metadata of the source item
+        ///
+        /// When it fails, the item is left out. For a directory, everything in it is left out as well.
         public static var getSrcMetadata: Self { .init(.getSrcMetadata) }
 
-        /// Operation to copy the contents of the item.
+        /// Copying the item itself
+        ///
+        /// When it fails, a file or symbolic link is left out, and a directory may be missing or incomplete.
         public static var copyContents: Self { .init(.copyContents) }
 
-        /// Operation to copy the metadata of the item.
+        /// Writing all the metadata of a symbolic link on Apple platforms
+        ///
+        /// It is reported once, when the copy cannot open the new link to write its metadata.
         public static var copyMetadata: Self { .init(.copyMetadata) }
-        /// Operation to copy the file times of the item.
+        /// Copying the access, modification and creation times of the item
         public static var copyTimes: Self { .init(.copyTimes) }
-        /// Operation to copy the permissions of the item.
+        /// Copying the permissions of the item (its mode bits, or its DACL on Windows)
         public static var copyPermissions: Self { .init(.copyPermissions) }
-        /// Operation to copy the owner and group of the item.
+        /// Copying the owner and group of the item
         public static var copyOwnership: Self { .init(.copyOwnership) }
-        /// Operation to copy the flags (file attributes) of the item.
+        /// Copying the file flags or attributes of the item
         public static var copyFlags: Self { .init(.copyFlags) }
-        /// Operation to copy the extended attributes of the item.
+        /// Copying the extended attributes of the item
         public static var copyExtendedAttributes: Self { .init(.copyExtendedAttributes) }
-        /// Operation to copy the Darwin ACL of the item (Darwin specific).
+        /// Copying the ACL of the item on Apple platforms
         public static var copyDarwinACL: Self { .init(.copyDarwinACL) }
-        /// Operation to copy an alternate data stream of the item (Windows specific).
+        /// Copying a named data stream (alternate data stream) of the item on Windows
         public static var copyAlternateDataStreams: Self { .init(.copyAlternateDataStreams) }
 
-        /// Operation to release any resources associated with the item after the copy operation.
+        /// Cleaning up after an item that is copied, such as closing it or removing its temporary name
+        ///
+        /// The item is in place when this fails. A temporary name that cannot be removed stays next to it.
         public static var releaseResources: Self { .init(.releaseResources) }
 
     }
 
 
-    /// A report of the list of errors encountered during a recursive copy operation.
+    /// The errors of a recursive copy, as one `Error`
+    ///
+    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws a ``PlatformError`` whose
+    /// underlying error is this report.
+    ///
+    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>).
     public struct ItemErrorReport: Sendable, Equatable, Hashable, Error {
 
-        /// The root path of the source item being copied.
+        /// The source path of the copy
         public let srcRootPath: FilePath
-        /// The root path of the destination being copied to.
+        /// The destination path of the copy
         public let dstRootPath: FilePath
-        /// The list of errors encountered during the recursive copy operation, guaranteed to be non-empty.
+        /// The errors of the copy, in the order they happened
         public let errors: NonEmptyItemErrorList
 
+        /// Creates a report of the errors of a copy
         public init(srcRootPath: FilePath, dstRootPath: FilePath, errors: NonEmptyItemErrorList) {
             self.srcRootPath = srcRootPath
             self.dstRootPath = dstRootPath
             self.errors = errors
         }
 
-        /// Throws a ``PlatformError`` with this error report.
-        /// 
-        /// The thrown error will have the report itself as the underlying cause, the kind will be
-        /// ``PlatformErrorKind/unknown``, and the operation will be
+        /// Throws a ``PlatformError`` whose underlying error is this report
+        ///
+        /// The error has the kind ``PlatformErrorKind/unknown`` and the operation
         /// ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``.
         public consuming func throwAsPlatformError() throws(PlatformError) -> Never {
             throw .init(error: self, kind: .unknown, operation: .recursiveCopy(srcRootPath: srcRootPath, dstRootPath: dstRootPath))
@@ -152,7 +194,7 @@ extension RecursiveCopyResult {
     }
 
 
-    /// A non-empty array of errors encountered during a recursive copy operation.
+    /// A list of the errors of a recursive copy that always holds at least one error
     public struct NonEmptyItemErrorList: Sendable, MutableCollection, RandomAccessCollection, Equatable, Hashable, ExpressibleByArrayLiteral {
 
         private var errors: [SingleItemError]
