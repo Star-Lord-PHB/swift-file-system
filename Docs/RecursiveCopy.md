@@ -389,16 +389,11 @@ When the strategy lets the copy go on, what a failure does to the item depends o
 
 The copy also reports `copyContents` for an existing destination item that it may not replace (see [Existing Destination Items](<doc:#Existing-Destination-Items>)). It reports the same step for a source item of a type it cannot copy (see [Supported Item Types](<doc:#Supported-Item-Types>)).
 
-A directory with a `copyContents` error may be missing or incomplete. If the copy cannot create or open the directory at the destination, nothing in it is copied. If the copy cannot open or read the source directory, the entries it has not read are missing. The directory itself still gets its metadata, unless it is the root (see below).
+A directory with a `copyContents` error may be missing or incomplete. If the copy cannot create or open the directory at the destination, nothing in it is copied. If the copy cannot open or read the source directory, the entries it has not read are missing. The directory itself still gets its metadata, also when it is the root.
 
-Most failures affect only their own item. The error strategy can stop the copy at any failure. These failures stop it whatever the strategy decides:
+Most failures affect only their own item. The error strategy can stop the copy at any failure. A failure that leaves out the root item stops it whatever the strategy decides, for example because the source does not exist. Nothing else is left to copy then. The strategy still decides whether the failure is collected.
 
-- A failure that leaves out the root item, for example because the source does not exist. Nothing else is left to copy then.
-- A failure to open or read the root directory of the source while listing its entries. It is reported as `copyContents` with an empty path. Entries copied before it stay.
-
-The strategy still decides whether these failures are collected.
-
-A copy can stop early in three ways. It stops at one of the two failures above, when the error strategy aborts it, or when it is cancelled (see [Cancellation](<doc:#Cancellation>)). It does not remove what it has already copied. The destination is then left like this:
+A copy can stop early in three ways. It stops at the failure above, when the error strategy aborts it, or when it is cancelled (see [Cancellation](<doc:#Cancellation>)). It does not remove what it has already copied. The destination is then left like this:
 
 - Items already copied stay.
 - The copy removes the temporary item of the file or symbolic link in progress. An existing item at its destination stays as it was. On POSIX platforms, an abort while writing the flags of a file or link is the exception. That item is already in place, so it stays (see [File Flags and Attributes](<doc:#File-Flags-and-Attributes>)).

@@ -998,10 +998,12 @@ extension CopyItemHandler {
 
         switch entryResult {
             case .failure(let err):
-                errorCollector.currentItemRelativePath = dirContext.currentDirRelativePath
-                try errorCollector.handleErrorAndAbort(err, operation: .copyContents)
+                // The enumerator throws only for the root, when it cannot open or read it
+                errorCollector.currentItemRelativePath = .init(root: nil)
+                try errorCollector.handleError(err, operation: .copyContents)
+                fallthrough
             case .success(.none):
-                // Finishing the root dir
+                // Finishing the root dir, also after a failure to list it
                 errorCollector.currentItemRelativePath = .init(root: nil)
                 // The copy of the tree is complete unless the root has named streams left to copy.
                 try dirContext.removeTopAndPerform(commitDirCopy)
