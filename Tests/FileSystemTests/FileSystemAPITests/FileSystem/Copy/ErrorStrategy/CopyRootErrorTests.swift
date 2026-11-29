@@ -176,6 +176,50 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
 
 
     @Test
+    func `Aborting when the root cannot be entered leaves its copy empty and without its source times`() throws {
+
+        /// Collects every error, and aborts the copy at the first that leaves out the contents of
+        /// an item.
+        struct AbortOnContents: FileOperationOptions.RecursiveCopyErrorStrategyProtocol {
+            func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool) {
+                (collectError: true, abort: error.operation == .copyContents)
+            }
+            func reportResult(_ result: RecursiveCopyResult) throws(Never) -> RecursiveCopyResult {
+                result
+            }
+        }
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "inner": .file(contents: "inner contents")
+            ]
+        )
+        let dst = workspace.path("dst")
+        defer {
+            CopyTests.restoreAccess(at: src)
+            CopyTests.restoreAccess(at: dst)
+        }
+        try CopyTests.makeUnenterable(at: src)
+        let srcTimes = try FileSystemTestSupport.ItemMetadata.Times.capture(at: src)
+
+        let report = fileSystem.copyItem(at: src, to: dst, errorStrategy: AbortOnContents()).makeItemErrorReport()
+        // The copy of the root takes the restricted permissions of its source, also when it aborts
+        CopyTests.restoreAccess(at: dst)
+
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: CopyTests.unenterableDirectoryErrors(at: "", committed: false)
+        )
+        #expect(try CopyTests.entryCount(of: dst) == 0)
+        #expect(try FileSystemTestSupport.ItemMetadata.Times.capture(at: dst).modification != srcTimes.modification)
+
+    }
+
+
+    @Test
     func `Existing-target error returns a report instead of throwing`() throws {
 
         let src = try workspace.makeFixture(

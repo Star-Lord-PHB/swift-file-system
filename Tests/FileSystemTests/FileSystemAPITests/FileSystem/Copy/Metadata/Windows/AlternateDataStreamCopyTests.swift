@@ -355,8 +355,10 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
     }
 
 
-    @Test
-    func `A source subdirectory another handle holds without sharing is reported for its contents and still gets its named streams`() throws {
+    @Test(arguments: ["", "sub"] as [FilePath])
+    func `A source directory another handle holds without sharing is reported for its contents and still gets its named streams`(
+        directory: FilePath
+    ) throws {
 
         let src = try workspace.makeFixture(
             at: "src",
@@ -366,15 +368,15 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
                 ]
             ]
         )
-        let sub = src.appending("sub")
-        try writeStreams(Self.sampleStreams, at: sub)
-        try workspace.stampModificationTime(at: sub)
+        let held = src.appending(directory.components)
+        try writeStreams(Self.sampleStreams, at: held)
+        try workspace.stampModificationTime(at: held)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         // Held with data access and no sharing, so that the copy cannot enter it. The copy still
         // reads its metadata and lists its streams through opens without data access, which
         // sharing does not apply to, and opens the streams themselves, which the holder does not
         // hold.
-        let holder = try CopyTests.holdWindowsItem(at: sub, access: DWORD(GENERIC_READ), share: 0)
+        let holder = try CopyTests.holdWindowsItem(at: held, access: DWORD(GENERIC_READ), share: 0)
         let dst = workspace.path("dst")
 
         let result = fileSystem.copyItem(at: src, to: dst, errorStrategy: .collectAndReturn)
@@ -385,14 +387,16 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
             report,
             srcRoot: src,
             dstRoot: dst,
-            errors: [("sub", .copyContents, .unknown)]
+            errors: [(directory, .copyContents, .unknown)]
         )
         #expect(report?.errors.map(\.systemCode) == [.sharingViolation] as [SystemErrorCode?])
         var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
-        expectation.removeItem(at: "sub/inner.txt")
+        for path in expectation.descendants.keys where path != directory && path.starts(with: directory) {
+            expectation.removeItem(at: path)
+        }
         try Support.expectTree(at: dst, matches: expectation)
         #expect(
-            try Support.captureWindowsAlternateDataStreams(at: dst.appending("sub"))
+            try Support.captureWindowsAlternateDataStreams(at: dst.appending(directory.components))
                 == Self.sampleStreams
         )
 

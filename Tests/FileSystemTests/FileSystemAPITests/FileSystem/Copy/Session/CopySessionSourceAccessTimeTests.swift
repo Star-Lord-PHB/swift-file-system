@@ -157,54 +157,12 @@ extension FileSystemAPITests.CopyTests.CopySessionSourceAccessTimeTests {
     }
 
 
-    /// Keeps the copy from entering the directory at `path`, cancelling the test where the
-    /// process is not bound by what keeps it out: POSIX takes every permission away, and Windows
-    /// installs a protected DACL that denies everyone listing it and allows everything else.
-    private func makeUnenterable(
-        at path: FilePath,
-        sourceLocation: SourceLocation = #_sourceLocation
+    // The copy of a directory caches its times in the step that makes it, the root's in the first
+    // step and a subdirectory's as its parent lists it, and fails to enter it in a later step.
+    @Test(arguments: ["", "sub"] as [String])
+    func `A source directory that cannot be entered does not get its cached access time written back`(
+        directory: String
     ) throws {
-        #if canImport(WinSDK)
-        let dacl = WindowsRawAcl(entries: [
-            .init(permission: .listDirectory, accessMode: .denyAccess, trustee: .everyone),
-            .init(permission: .genericAll, trustee: .everyone),
-        ])
-        try Support.setProtectedNativeWindowsDacl(
-            dacl,
-            at: path,
-            followSymlink: false,
-            sourceLocation: sourceLocation
-        )
-        try Support.requireListingDenied(at: path, sourceLocation: sourceLocation)
-        #else
-        try Support.requirePermissionChecksEnforced(sourceLocation: sourceLocation)
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o000],
-            ofItemAtPath: path.string
-        )
-        #endif
-    }
-
-
-    /// Gives the directory at `path` back the access `makeUnenterable(at:)` takes away, which a
-    /// copy of it takes too, so that the workspace can be removed.
-    private func restoreAccess(at path: FilePath) {
-        #if canImport(WinSDK)
-        let dacl = WindowsRawAcl(entries: [
-            .init(permission: .genericAll, trustee: .everyone)
-        ])
-        try? Support.setProtectedNativeWindowsDacl(dacl, at: path, followSymlink: false)
-        #else
-        try? FileManager.default.setAttributes(
-            [.posixPermissions: 0o755],
-            ofItemAtPath: path.string
-        )
-        #endif
-    }
-
-
-    @Test
-    func `A source subdirectory that cannot be entered does not get its cached access time written back`() throws {
 
         let src = try workspace.makeFixture(
             at: "src",
@@ -214,16 +172,16 @@ extension FileSystemAPITests.CopyTests.CopySessionSourceAccessTimeTests {
                 ]
             ]
         )
-        let srcSub = src.appending("sub")
+        let srcDirectory = src.appending(directory)
         let dst = workspace.path("dst")
         defer {
-            restoreAccess(at: srcSub)
-            restoreAccess(at: dst.appending("sub"))
+            CopyTests.restoreAccess(at: srcDirectory)
+            CopyTests.restoreAccess(at: dst.appending(directory))
         }
         // Before the times are captured: on Windows writing the DACL of a directory pushes its
         // access time.
-        try makeUnenterable(at: srcSub)
-        let before = try Times.capture(at: srcSub)
+        try CopyTests.makeUnenterable(at: srcDirectory)
+        let before = try Times.capture(at: srcDirectory)
         var handler = CopyItemHandler(
             srcRootPath: src,
             dstRootPath: dst,
@@ -232,15 +190,13 @@ extension FileSystemAPITests.CopyTests.CopySessionSourceAccessTimeTests {
             errorStrategy: .collectAndReturn
         )
 
-        // The step that makes the copy of the subdirectory has cached its times as its parent
-        // listed it; the copy fails to enter it in the next one.
         try CopyTests.step(&handler) { _ in
-            try Support.itemExistsNoFollow(at: dst.appending("sub"))
+            try Support.itemExistsNoFollow(at: dst.appending(directory))
         }
-        let moved = try moveAccessTime(at: srcSub, awayFrom: before.access)
+        let moved = try moveAccessTime(at: srcDirectory, awayFrom: before.access)
         try CopyTests.stepToCompletion(&handler)
         #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
-        #expect(try Times.capture(at: srcSub).access == moved)
+        #expect(try Times.capture(at: srcDirectory).access == moved)
 
     }
 

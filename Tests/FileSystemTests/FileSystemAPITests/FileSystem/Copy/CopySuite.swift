@@ -100,6 +100,89 @@ extension FileSystemAPITests.CopyTests {
     }
 
 
+    /// Keeps the copy from entering the directory at `path`, cancelling the test where the
+    /// process is not bound by what keeps it out: POSIX takes every permission away, and Windows
+    /// installs a protected DACL that denies everyone listing it and allows everything else.
+    static func makeUnenterable(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(WinSDK)
+        let dacl = WindowsRawAcl(entries: [
+            .init(permission: .listDirectory, accessMode: .denyAccess, trustee: .everyone),
+            .init(permission: .genericAll, trustee: .everyone),
+        ])
+        try FileSystemTestSupport.setProtectedNativeWindowsDacl(
+            dacl,
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+        try FileSystemTestSupport.requireListingDenied(at: path, sourceLocation: sourceLocation)
+        #else
+        try FileSystemTestSupport.requirePermissionChecksEnforced(sourceLocation: sourceLocation)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o000],
+            ofItemAtPath: path.string
+        )
+        #endif
+    }
+
+
+    /// Gives the directory at `path` back the access `makeUnenterable(at:)` takes away, which a
+    /// copy of it takes too, so that the workspace can be removed.
+    static func restoreAccess(at path: FilePath) {
+        #if canImport(WinSDK)
+        let dacl = WindowsRawAcl(entries: [
+            .init(permission: .genericAll, trustee: .everyone)
+        ])
+        try? FileSystemTestSupport.setProtectedNativeWindowsDacl(dacl, at: path, followSymlink: false)
+        #else
+        try? FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: path.string
+        )
+        #endif
+    }
+
+
+    /// The errors a copy with the default options reports for a source directory at `path` that
+    /// `makeUnenterable(at:)` keeps it from entering: its contents, and what else fails to be read
+    /// through a handle to it. Linux and Android read the flags of a directory when they cache its
+    /// metadata, before entering it. Apple platforms read its extended attributes and ACL when they
+    /// commit its copy, which `committed` says the copy got to.
+    static func unenterableDirectoryErrors(
+        at path: FilePath,
+        committed: Bool
+    ) -> [(FilePath, RecursiveCopyResult.ItemOperation, PlatformErrorKind)] {
+        #if canImport(Darwin)
+        let commitErrors = [
+            (path, .copyExtendedAttributes, .permissionDenied),
+            (path, .copyDarwinACL, .permissionDenied),
+        ] as [(FilePath, RecursiveCopyResult.ItemOperation, PlatformErrorKind)]
+        return [(path, .copyContents, .permissionDenied)] + (committed ? commitErrors : [])
+        #elseif os(Linux) || os(Android)
+        return [(path, .copyFlags, .permissionDenied), (path, .copyContents, .permissionDenied)]
+        #else
+        return [(path, .copyContents, .permissionDenied)]
+        #endif
+    }
+
+
+    /// Policy for the copy of a source directory that `makeUnenterable(at:)` kept the copy from
+    /// entering, once `restoreAccess(at:)` has opened it to the test: it took the restricted
+    /// permissions of its source, which the earlier snapshot does not have. On Windows writing the
+    /// DACL of a directory also pushes its access time, that of the source after the snapshot,
+    /// which the copy carries over, and that of the copy after the copy.
+    static var unenterableDirectoryPolicy: FileSystemTestSupport.ItemComparisonPolicy {
+        #if canImport(WinSDK)
+        .copiedItem.excluding([.permissions, .accessTime])
+        #else
+        .copiedItem.excluding(.permissions)
+        #endif
+    }
+
+
     #if !canImport(WinSDK)
     /// The groups the process belongs to, its effective group included.
     static func memberGroups(sourceLocation: SourceLocation = #_sourceLocation) throws -> [gid_t] {

@@ -290,6 +290,51 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
 
     }
 
+
+    @Test(arguments: ["", "locked"] as [FilePath])
+    func `A source directory that cannot be entered is reported and its copy still gets its metadata`(
+        directory: FilePath
+    ) throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "a-file": .file(contents: "a"),
+                "locked": [
+                    "inner": .file(contents: "inner contents")
+                ],
+                "z-file": .file(contents: "z"),
+            ]
+        )
+        let dst = workspace.path("dst")
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        defer {
+            CopyTests.restoreAccess(at: src.appending(directory.components))
+            CopyTests.restoreAccess(at: dst.appending(directory.components))
+        }
+        try CopyTests.makeUnenterable(at: src.appending(directory.components))
+
+        let report = fileSystem.copyItem(at: src, to: dst, errorStrategy: .collectAndReturn).makeItemErrorReport()
+        // The copy of the directory takes its restricted permissions, which keep the tree below
+        // from being read
+        CopyTests.restoreAccess(at: dst.appending(directory.components))
+
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: CopyTests.unenterableDirectoryErrors(at: directory, committed: true)
+        )
+        // Only the entries of the directory are missing
+        var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
+        for path in expectation.descendants.keys where path != directory && path.starts(with: directory) {
+            expectation.removeItem(at: path)
+        }
+        try expectation.updatePolicies([directory: CopyTests.unenterableDirectoryPolicy])
+        try Support.expectTree(at: dst, matches: expectation)
+
+    }
+
 }
 
 
