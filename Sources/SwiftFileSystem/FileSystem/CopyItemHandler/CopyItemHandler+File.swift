@@ -145,7 +145,7 @@ extension CopyItemHandler {
                 }
         }
 
-        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle)
+        let srcMetadata = try completeSrcMetadata(basicInfo, forHandle: srcHandle)
 
         // Created without special bits, they come after the owner and group. With the owner and group to copy too, the
         // file stays closed to group and others until then. It starts with the group of its parent or of the process,
@@ -332,7 +332,7 @@ extension CopyItemHandler {
         }
         guard srcDataHandle != nil else { return }
 
-        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle)
+        let srcMetadata = try completeSrcMetadata(basicInfo, forHandle: srcHandle)
 
         // An encrypted source is copied into a file encrypted for the copier alone. This is decided from the file
         // actually read, through the handle that reads its content.
@@ -346,7 +346,7 @@ extension CopyItemHandler {
 
         // Named streams are created on the temp file through fresh opens, so unlike everything else they need its
         // DACL to grant write access: whether the source has any must be known before the temp file is created.
-        var alternateStreams = try listAlternateDataStreamsForCopy(forHandle: srcHandle)
+        var alternateStreams = try listAlternateDataStreams(forHandle: srcHandle)
 
         let creationResult = makeTmpFileChoosingDacl(
             baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),

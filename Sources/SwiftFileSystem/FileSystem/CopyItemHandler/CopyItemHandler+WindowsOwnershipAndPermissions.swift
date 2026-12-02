@@ -139,7 +139,7 @@ extension CopyItemHandler {
     /// without security descriptors has no owner and group to read or report: what such a volume gives (Everyone for
     /// both) is not the identity of the item. A member missing from the descriptor is reported as `.unsupported`, once,
     /// and the other one is still written.
-    mutating func readWindowsSrcSecurityForCopy(
+    mutating func readWindowsSrcSecurity(
         forHandle handle: borrowing UnsafeSystemHandle
     ) throws(RecursiveCopyAbortError) -> WindowsSecurityResult {
 

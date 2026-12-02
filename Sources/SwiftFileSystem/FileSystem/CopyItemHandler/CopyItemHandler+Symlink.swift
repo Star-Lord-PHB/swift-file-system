@@ -106,7 +106,7 @@ extension CopyItemHandler {
             }
         }
 
-        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forItemAt: resolvedSrcItemName)
+        let srcMetadata = try completeSrcMetadata(basicInfo, forItemAt: resolvedSrcItemName)
 
         let dstTmpName: DstTmpItemName
         do {
@@ -318,7 +318,7 @@ extension CopyItemHandler {
             }
         }
 
-        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle!)
+        let srcMetadata = try completeSrcMetadata(basicInfo, forHandle: srcHandle!)
 
         let reparseDataBuffer: UnsafeOwnedMutableAutoPointer<MAPPED_REPARSE_DATA_BUFFER>
         do {
@@ -330,7 +330,7 @@ extension CopyItemHandler {
 
         // The named streams of the link itself, which are created on the temp item through fresh opens: whether the
         // link has any must be known before the temp item is created.
-        var alternateStreams = try listAlternateDataStreamsForCopy(forHandle: srcHandle!)
+        var alternateStreams = try listAlternateDataStreams(forHandle: srcHandle!)
 
         // The named streams of an encrypted link are not copied: nothing would encrypt them on the destination, unlike
         // the temp file of an encrypted regular file, which is created encrypted.

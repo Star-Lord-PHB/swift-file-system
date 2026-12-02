@@ -66,7 +66,7 @@ extension CopyItemHandler {
     }
 
     /// The metadata of a source item as the copy is to write it: its ``BasicInfo``, completed with what the platform
-    /// reads apart (``completeSrcMetadataForCopy(_:forHandle:)``). A member not selected in `membersToWrite` is
+    /// reads apart (``completeSrcMetadata(_:forHandle:)``). A member not selected in `membersToWrite` is
     /// left out.
     struct SrcMetadata: ~Copyable {
 
@@ -246,14 +246,14 @@ extension CopyItemHandler {
     /// A regular file or a link is completed once the check of its destination has passed, so an item left as it is,
     /// or that fails before, has only its basic info read. A directory is completed before it is created or entered,
     /// which needs it.
-    mutating func completeSrcMetadataForCopy(
+    mutating func completeSrcMetadata(
         _ basicInfo: BasicInfo,
         forHandle handle: borrowing UnsafeSystemHandle
     ) throws(RecursiveCopyAbortError) -> SrcMetadata {
 
         #if canImport(WinSDK)
 
-        let securityResult = try readWindowsSrcSecurityForCopy(forHandle: handle)
+        let securityResult = try readWindowsSrcSecurity(forHandle: handle)
         let extendedAttributes = try readWindowsExtendedAttributes(forHandle: handle)
 
         return .init(
@@ -288,10 +288,10 @@ extension CopyItemHandler {
 
     #if !canImport(WinSDK)
     /// Completes `basicInfo`, read by name from the item at `resolvedItemName`, as
-    /// ``completeSrcMetadataForCopy(_:forHandle:)`` does through a handle. On Linux and Android, the inode flags of a
+    /// ``completeSrcMetadata(_:forHandle:)`` does through a handle. On Linux and Android, the inode flags of a
     /// directory or a regular file are read through an open of their own: a link has none, and a special file is not
     /// opened, as a fifo would block the open.
-    mutating func completeSrcMetadataForCopy(
+    mutating func completeSrcMetadata(
         _ basicInfo: BasicInfo,
         forItemAt resolvedItemName: ResolvedItemName
     ) throws(RecursiveCopyAbortError) -> SrcMetadata {

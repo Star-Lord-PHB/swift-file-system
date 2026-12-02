@@ -139,7 +139,7 @@ extension CopyItemHandler {
     /// Lists the named streams of the source item behind `handle` that are to be copied: none when
     /// `windowsCopyAlternateDataStreams` is off or the source file system has no named streams. A failure to list
     /// them is reported, and the item is copied without them.
-    mutating func listAlternateDataStreamsForCopy(
+    mutating func listAlternateDataStreams(
         forHandle handle: borrowing UnsafeSystemHandle
     ) throws(RecursiveCopyAbortError) -> [WindowsAlternateDataStream] {
 

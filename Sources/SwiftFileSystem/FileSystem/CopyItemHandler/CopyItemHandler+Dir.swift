@@ -78,15 +78,17 @@ extension CopyItemHandler {
 
     #if canImport(WinSDK)
 
-    private mutating func makeCurrentUserExtendedDaclForDirCopy(
+    /// Returns `sd` with an entry granting the current user `GENERIC_ALL` put first in its DACL, not inheritable, so
+    /// that the copy can write into an existing directory whose DACL withholds what that takes; the DACL stays marked
+    /// auto-inherited when it was. A NULL or absent DACL, which withholds nothing, is returned as it is. The callers
+    /// write the original DACL back, best effort, at the commit of the directory or when an abort leaves it.
+    private mutating func makeCurrentUserExtendedDacl(
         _ sd: consuming WindowsRawSecurityDescriptor
     ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
         guard sd.dacl.case == .acl else {
             // NULL DACL or absent DACL already grants full access
             return sd
         }
-        // Add a single grant all ACE for the owner at the beginning of the DACL to temporarily bypass
-        // permission restrictions blocking the copy.
         var dacl = WindowsRawAcl()
         dacl.addEntry(.init(
             permission: .genericAll, 
@@ -100,6 +102,10 @@ extension CopyItemHandler {
         return sd
     }
 
+    /// Makes the directory `itemName` of the copy through ``makeDirChoosingDacl(at:srcMetadata:context:)``, and keeps
+    /// the DACL it is to end with, which the entries made in it inherit from: one still to be written at its commit, or
+    /// else the one it has, read back when not known. When something is already there, the failure is returned
+    /// unreported, for the caller to go by `options.existingTarget`.
     private mutating func createDirectory(
         itemName: ItemName,
         srcMetadata: borrowing SrcMetadata,
@@ -156,7 +162,13 @@ extension CopyItemHandler {
         }
     }
 
-    private mutating func overwriteDirectoryForCopy(
+    /// Enters the existing directory `itemName` to merge the source into it, unless it is the source root
+    /// (``CopyDirContext/requireNotSrcRootDir(_:)``); something else there fails with `.notADirectory`. Nothing of the
+    /// source is written to it before its commit, and its owner, group and DACL never are: it keeps its whole security
+    /// descriptor. When the current user lacks what the merge and the commit take (`DELETE_CHILD` too, to replace its
+    /// entries, and the rights to write the metadata to copy), its DACL is widened
+    /// (``makeCurrentUserExtendedDacl(_:)``), best effort and unreported, until the commit writes it back.
+    private mutating func enterExistingDirectoryForOverwrite(
         itemName: ItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
@@ -221,7 +233,7 @@ extension CopyItemHandler {
                 withAccess: .writeDAC, 
                 openOptions: [.directoryFile, .openReparsePoint]
             )
-            let extendedSD = try makeCurrentUserExtendedDaclForDirCopy(existingSD.makeAbsolute())
+            let extendedSD = try makeCurrentUserExtendedDacl(existingSD.makeAbsolute())
             try Self.setDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
             do {
                 handle = try Self.reOpenHandleBestEffort(
@@ -240,7 +252,13 @@ extension CopyItemHandler {
 
     }
 
-    private mutating func skipDirectoryForCopy(
+    /// Enters the existing directory `itemName` to merge the entries of the source into it, leaving its own metadata as
+    /// it is, unless it is the source root (``CopyDirContext/requireNotSrcRootDir(_:)``). When something else is there,
+    /// the source directory is skipped with its subtree, unreported (`.skippedNonDir`). Its DACL is widened as
+    /// ``enterExistingDirectoryForOverwrite(itemName:srcMetadata:context:)`` does, but only when the current user lacks
+    /// what adding entries takes: not `DELETE_CHILD`, its entries being kept, nor the rights to write metadata. The
+    /// commit only writes that DACL back, unreported.
+    private mutating func enterExistingDirectoryForSkip(
         itemName: ItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
@@ -300,7 +318,7 @@ extension CopyItemHandler {
                 withAccess: .writeDAC, 
                 openOptions: [.directoryFile, .openReparsePoint]
             )
-            let extendedSD = try makeCurrentUserExtendedDaclForDirCopy(existingSD.makeAbsolute())
+            let extendedSD = try makeCurrentUserExtendedDacl(existingSD.makeAbsolute())
             try Self.setDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
             do {
                 handle = try Self.reOpenHandleBestEffort(
@@ -328,7 +346,7 @@ extension CopyItemHandler {
     /// then), since retrying with fewer special bits would only drop the directory's own set-ID bits. When the
     /// directory has set-ID bits, its mode is read back: a kernel judging the group otherwise (another file system
     /// group id, an id unmapped in a user namespace) drops set-group-ID and still succeeds.
-    private func addOwnerBitsForDirCopy(forDirAt resolvedName: ResolvedItemName, info: BasicInfo) -> CopyDirContext.DirPermissionsState {
+    private func addOwnerBits(forDirAt resolvedName: ResolvedItemName, info: BasicInfo) -> CopyDirContext.DirPermissionsState {
         let mode = info.permissions
         let addedOwnerBits = FilePermissions.ownerReadWriteExecute.subtracting(mode)
         let group = info.ownership.group
@@ -385,7 +403,7 @@ extension CopyItemHandler {
         }
         let dstInfo = try? Self.basicInfo(forItemAt: resolvedDstItemName)
         let permissionsState = if let dstInfo {
-            addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
+            addOwnerBits(forDirAt: resolvedDstItemName, info: dstInfo)
         } else {
             CopyDirContext.DirPermissionsState(addedOwnerPermissionBits: [], existingSetIDBitsLost: false)
         }
@@ -408,7 +426,7 @@ extension CopyItemHandler {
     /// Enters the existing directory `itemName` to merge the source into it, unless it is the source root
     /// (``CopyDirContext/requireNotSrcRootDir(_:)``). Neither its owner and group nor the mode of the source are
     /// written before its commit: it only gets the owner bits it lacks.
-    private mutating func overwriteDirectoryForCopy(
+    private mutating func enterExistingDirectoryForOverwrite(
         itemName: ItemName,
         srcMetadata: borrowing SrcMetadata, 
         context: borrowing CopyContext
@@ -435,7 +453,7 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .copyContents)
             return .failure(error)
         }
-        let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
+        let permissionsState = addOwnerBits(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
@@ -452,7 +470,12 @@ extension CopyItemHandler {
         return .success(permissionsState: permissionsState, handle: handle)
     }
 
-    private mutating func skipDirectoryForCopy(
+    /// Enters the existing directory `itemName` as
+    /// ``enterExistingDirectoryForOverwrite(itemName:srcMetadata:context:)`` does, to merge the entries of the source
+    /// into it, but leaves its own metadata as it is: nothing of the source is written, and its commit only takes back
+    /// the owner bits it got. When something else is there, the source directory is skipped with its subtree,
+    /// unreported (`.skippedNonDir`).
+    private mutating func enterExistingDirectoryForSkip(
         itemName: ItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
@@ -476,7 +499,7 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .copyContents)
             return .error
         }
-        let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
+        let permissionsState = addOwnerBits(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
@@ -515,7 +538,7 @@ extension CopyItemHandler {
                         try errorCollector.handleError(error, operation: .copyContents)
                         return .error
                     case .skip: 
-                        switch try skipDirectoryForCopy(itemName: itemName, srcMetadata: srcMetadata, context: context) {
+                        switch try enterExistingDirectoryForSkip(itemName: itemName, srcMetadata: srcMetadata, context: context) {
                             case .error: 
                                 return .error
                             case .skippedNonDir: 
@@ -524,7 +547,7 @@ extension CopyItemHandler {
                                 return .skipped(srcMetadata, permissionsState: permissionsState, dstHandle: handle)
                         }
                     case .overwrite:
-                        switch try overwriteDirectoryForCopy(itemName: itemName, srcMetadata: srcMetadata, context: context) {
+                        switch try enterExistingDirectoryForOverwrite(itemName: itemName, srcMetadata: srcMetadata, context: context) {
                             case .success(let permissionsState, let handle):
                                 return .copied(srcMetadata, permissionsState: permissionsState, isExistingDir: true, dstHandle: handle)
                             case .failure(_):
@@ -547,7 +570,7 @@ extension CopyItemHandler {
 
     /// Reads the source directory `itemName`, the copy root included, for its copy, before the destination is touched,
     /// as creating or entering it needs the metadata: the basic info first, then the rest
-    /// (``completeSrcMetadataForCopy(_:forHandle:)``), on Windows through one handle, closed once they are read.
+    /// (``completeSrcMetadata(_:forHandle:)``), on Windows through one handle, closed once they are read.
     ///
     /// Returns `nil`, once the error is reported, when the directory is left out: its basic info cannot be read, it is
     /// no longer a directory, or it is the destination root (``CopyDirContext/requireNotDstRootDir(_:)``), which is
@@ -597,9 +620,9 @@ extension CopyItemHandler {
         }
 
         #if canImport(WinSDK)
-        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle)
+        let srcMetadata = try completeSrcMetadata(basicInfo, forHandle: srcHandle)
         #else
-        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forItemAt: resolvedSrcDirName)
+        let srcMetadata = try completeSrcMetadata(basicInfo, forItemAt: resolvedSrcDirName)
         #endif
 
         return .init(metadata: srcMetadata, checkedIdentifier: checkedIdentifier)
@@ -847,7 +870,7 @@ extension CopyItemHandler {
 
             if handle.hasValue {
                 alternateStreams = try handle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
-                    try listAlternateDataStreamsForCopy(forHandle: ownedHandle)
+                    try listAlternateDataStreams(forHandle: ownedHandle)
                 }!
                 // The named streams of an encrypted directory are not copied, as those of an encrypted link.
                 if !alternateStreams.isEmpty {
