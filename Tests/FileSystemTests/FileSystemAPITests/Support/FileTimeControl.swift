@@ -90,6 +90,22 @@ extension FileSystemTestSupport {
         }
     }
 
+
+    /// Waits, as `waitForFileTimeClock(toPass:sourceLocation:)` does, until the clock has passed
+    /// the latest status-change time in `snapshot`, so that a write to any item of the tree from
+    /// then on shows in its status-change time. The latest is not always the root's: a fixture
+    /// can touch nested items after their parents.
+    static func waitForFileTimeClock(
+        toPassChangesIn snapshot: TreeSnapshot,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let rootChange = snapshot.root.metadata.times.statusChange
+        let latestChange = snapshot.descendants.values.reduce(rootChange) {
+            max($0, $1.metadata.times.statusChange)
+        }
+        try waitForFileTimeClock(toPass: latestChange, sourceLocation: sourceLocation)
+    }
+
 }
 
 

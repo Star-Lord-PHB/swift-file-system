@@ -51,6 +51,35 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
     }
 
 
+    /// Where the copy of a file or link stops at an existing target, having read no more of its
+    /// source than its basic info.
+    enum ExistingTargetExit: String, CaseIterable {
+        /// `.skip` leaves an existing file as it is.
+        case skippedFile
+        /// `.error` refuses to replace an existing file.
+        case refusedFile
+        /// `.overwrite` does not replace an existing directory.
+        case directoryNotReplaced
+
+        var existingTarget: FileOperationOptions.CopyTargetExistOption {
+            switch self {
+                case .skippedFile: .skip
+                case .refusedFile: .error
+                case .directoryNotReplaced: .overwrite
+            }
+        }
+
+        /// The kind of the error reported for the contents of the item, `nil` when none is.
+        var reportedKind: PlatformErrorKind? {
+            switch self {
+                case .skippedFile: nil
+                case .refusedFile: .alreadyExists
+                case .directoryNotReplaced: .isADirectory
+            }
+        }
+    }
+
+
     /// Extended attributes as NTFS stores them: upper-case names and non-empty values.
     private static let sampleAttributes: [String: Data] = [
         "ALPHA": Data("first value".utf8),
@@ -60,11 +89,16 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
 
     /// Creates `src` of the given kind with `sampleAttributes`. A directory holds `child.txt`, and
     /// a link points to `target`, which has no extended attributes. A link source first cancels
-    /// the test where links cannot be copied.
+    /// the test where links cannot be copied, unless `copiesLink` is false: a test that does not
+    /// copy the link only needs to create it.
     private func makeSource(
         _ kind: ItemKind,
+        copiesLink: Bool = true,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> FilePath {
+        if copiesLink, kind == .fileLink || kind == .directoryLink {
+            try Support.requireSymlinkCopyAvailable(in: workspace, sourceLocation: sourceLocation)
+        }
         let src: FilePath
         switch kind {
             case .file:
@@ -77,11 +111,9 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
                     ]
                 )
             case .fileLink:
-                try Support.requireSymlinkCopyAvailable(in: workspace, sourceLocation: sourceLocation)
                 let target = try workspace.makeFile(at: "target", contents: "target contents")
                 src = try workspace.makeSymlink(at: "src", pointingTo: target)
             case .directoryLink:
-                try Support.requireSymlinkCopyAvailable(in: workspace, sourceLocation: sourceLocation)
                 let target = try workspace.makeFixture(
                     at: "target",
                     [
@@ -404,6 +436,45 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
                 == srcSnapshot.root.metadata.attributes.values.subtracting(.windows.isArchive)
         )
         #expect(try Support.captureWindowsExtendedAttributes(at: dst) == [:])
+
+    }
+
+
+    // The copy stops at the target before it reads the extended attributes of the source or
+    // creates anything: a link source is made, never copied.
+    @Test(arguments: [.file, .fileLink, .directoryLink] as [ItemKind], ExistingTargetExit.allCases)
+    func `A file or link denying FILE_READ_EA that is not copied onto an existing target is reported for nothing but that target and leaves it unchanged`(
+        kind: ItemKind,
+        exit: ExistingTargetExit
+    ) throws {
+
+        let src = try makeSource(kind, copiesLink: false)
+        try denyExtendedAttributeReads(at: src)
+        let dst = if exit == .directoryNotReplaced {
+            try workspace.makeDirectory(at: "dst")
+        } else {
+            try workspace.makeFile(at: "dst", contents: "existing contents")
+        }
+        let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)
+
+        let result = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: exit.existingTarget),
+            errorStrategy: .collectAndReturn
+        )
+
+        if let errorKind = exit.reportedKind {
+            try CopyTests.expectReport(
+                result.makeItemErrorReport(),
+                srcRoot: src,
+                dstRoot: dst,
+                errors: [("", .copyContents, errorKind)]
+            )
+        } else {
+            #expect(result.itemErrors == nil)
+        }
+        try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
 
     }
 

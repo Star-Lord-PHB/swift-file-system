@@ -94,6 +94,51 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
     }
 
 
+    /// Keeps the copy from reading the contents of the file at `path`, cancelling the test where the
+    /// process is not bound by what keeps it out: POSIX takes every permission away, and Windows
+    /// installs a protected DACL that denies everyone reading its data and allows everything else.
+    private func makeUnreadable(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(WinSDK)
+        let dacl = WindowsRawAcl(entries: [
+            .init(permission: .readData, accessMode: .denyAccess, trustee: .everyone),
+            .init(permission: .genericAll, trustee: .everyone),
+        ])
+        try Support.setProtectedNativeWindowsDacl(
+            dacl,
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+        try Support.requireAccessDenied(
+            .readData,
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+        #else
+        try Support.requirePermissionChecksEnforced(sourceLocation: sourceLocation)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path.string)
+        #endif
+    }
+
+
+    /// Gives the file at `path` back the access `makeUnreadable(at:)` takes away; call from a `defer`
+    /// registered before the denial.
+    private func restoreReadAccess(at path: FilePath) {
+        #if canImport(WinSDK)
+        let dacl = WindowsRawAcl(entries: [
+            .init(permission: .genericAll, trustee: .everyone)
+        ])
+        try? Support.setProtectedNativeWindowsDacl(dacl, at: path, followSymlink: false)
+        #else
+        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path.string)
+        #endif
+    }
+
+
     @Test
     func `Abort on error stops at the first failure`() throws {
 
@@ -332,6 +377,100 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
         }
         try expectation.updatePolicies([directory: CopyTests.unenterableDirectoryPolicy])
         try Support.expectTree(at: dst, matches: expectation)
+
+    }
+
+
+    @Test(arguments: ["", "locked"] as [FilePath])
+    func `A source directory that cannot be entered is reported when skipped into an existing directory, which it leaves unchanged`(
+        directory: FilePath
+    ) throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "a-file": .file(contents: "a"),
+                "locked": [
+                    "inner": .file(contents: "inner contents")
+                ],
+                "z-file": .file(contents: "z"),
+            ]
+        )
+        let dst = try workspace.makeFixture(at: "dst", ["locked": [:]])
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
+        defer { CopyTests.restoreAccess(at: src.appending(directory.components)) }
+        try CopyTests.makeUnenterable(at: src.appending(directory.components))
+        try Support.waitForFileTimeClock(toPassChangesIn: dstSnapshot)
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .skip),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        // A directory skipped into has no metadata of its own to commit
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: CopyTests.unenterableDirectoryErrors(at: directory, committed: false)
+        )
+        var expectation = Support.TreeExpectation(matching: dstSnapshot, using: .unchanged)
+        if !directory.isEmpty {
+            // The files beside the directory are copied in, which moves the times of the destination
+            try expectation.updatePolicies([
+                "": .unchanged.excluding([.accessTime, .modificationTime, .statusChangeTime])
+            ])
+            try expectation.add(from: srcSnapshot, items: ["a-file": .copiedItem, "z-file": .copiedItem])
+        }
+        try Support.expectTree(at: dst, matches: expectation)
+
+    }
+
+
+    @Test(arguments: ["", "locked"] as [FilePath])
+    func `A source file that cannot be read is reported for its contents and is not copied`(
+        file: FilePath
+    ) throws {
+
+        let src = if file.isEmpty {
+            try workspace.makeFile(at: "src", contents: "src contents")
+        } else {
+            try workspace.makeFixture(
+                at: "src",
+                [
+                    "a-file": .file(contents: "a"),
+                    "locked": .file(contents: "locked contents"),
+                    "z-file": .file(contents: "z"),
+                ]
+            )
+        }
+        let dst = workspace.path("dst")
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        defer { restoreReadAccess(at: src.appending(file.components)) }
+        try makeUnreadable(at: src.appending(file.components))
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [(file, .copyContents, .permissionDenied)]
+        )
+        if file.isEmpty {
+            try Support.expectItemNotExistNoFollow(at: dst)
+        } else {
+            var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
+            expectation.removeItem(at: file)
+            try Support.expectTree(at: dst, matches: expectation)
+        }
 
     }
 

@@ -67,6 +67,42 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
     }
 
 
+    enum FileOrLinkKind: String, CaseIterable {
+        case file
+        case fileLink
+        case directoryLink
+    }
+
+
+    /// Where the copy of a file or link stops at an existing target, having read no more of its source
+    /// than its basic info.
+    enum ExistingTargetExit: String, CaseIterable {
+        /// `.skip` leaves an existing file as it is.
+        case skippedFile
+        /// `.error` refuses to replace an existing file.
+        case refusedFile
+        /// `.overwrite` does not replace an existing directory.
+        case directoryNotReplaced
+
+        var existingTarget: FileOperationOptions.CopyTargetExistOption {
+            switch self {
+                case .skippedFile: .skip
+                case .refusedFile: .error
+                case .directoryNotReplaced: .overwrite
+            }
+        }
+
+        /// The kind of the error reported for the contents of the item, `nil` when none is.
+        var reportedKind: PlatformErrorKind? {
+            switch self {
+                case .skippedFile: nil
+                case .refusedFile: .alreadyExists
+                case .directoryNotReplaced: .isADirectory
+            }
+        }
+    }
+
+
     /// The SID of OWNER RIGHTS (`S-1-3-4`) as it is stored in an ACE.
     private static let ownerRightsSidBytes: [UInt8] = [1, 1, 0, 0, 0, 0, 0, 3, 4, 0, 0, 0]
 
@@ -116,6 +152,47 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
             case .file: try workspace.makeFile(at: relativePath, contents: "contents")
             case .directory: try workspace.makeDirectory(at: relativePath)
         }
+    }
+
+
+    /// Makes a file at `path`, or a link there to a file or directory made at `target`.
+    private func makeFileOrLink(_ kind: FileOrLinkKind, at path: FilePath) throws -> FilePath {
+        let target: FilePath
+        switch kind {
+            case .file: return try workspace.makeFile(at: path, contents: "contents")
+            case .fileLink: target = try workspace.makeFile(at: "target", contents: "contents")
+            case .directoryLink: target = try workspace.makeDirectory(at: "target")
+        }
+        return try workspace.makeSymlink(at: path, pointingTo: target)
+    }
+
+
+    /// Takes READ_CONTROL away from the item at `path` itself, cancelling the test where the token is
+    /// not bound by the DACL that does it: a protected one granting the owner, through OWNER RIGHTS in
+    /// place of its implicit rights, and the current user everything it takes to read and copy the item
+    /// but READ_CONTROL. The DACL is not restored: the workspace removes the item through the
+    /// FILE_DELETE_CHILD of its parent.
+    private func denyReadControl(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let rights = WindowsAccessMask(rawValue: 0x100089)
+        try Support.setProtectedNativeWindowsDacl(
+            try Support.makeWindowsOwnerRightsDacl(
+                ownerRights: rights,
+                currentUserRights: rights,
+                sourceLocation: sourceLocation
+            ),
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
+        try Support.requireAccessDenied(
+            .readControl,
+            at: path,
+            followSymlink: false,
+            sourceLocation: sourceLocation
+        )
     }
 
 
@@ -403,9 +480,6 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
     }
 
 
-    // The source file grants the owner and the current user everything it takes to read and copy it but READ_CONTROL,
-    // through OWNER RIGHTS in place of the owner's implicit rights. Its DACL is not restored: the workspace removes it
-    // through the FILE_DELETE_CHILD of its parent.
     @Test(arguments: [
         ([.ownership], [.copyOwnership], false),
         ([.ownership], [.copyOwnership], true),
@@ -422,13 +496,7 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         // security descriptor is read through that handle either way
         let parent = try isInCopiedDirectory ? workspace.makeDirectory(at: "src") : workspace.root
         let file = try workspace.makeFile(at: parent.appending("file"), contents: "contents")
-        let rights = WindowsAccessMask(rawValue: 0x100089)
-        try Support.setProtectedNativeWindowsDacl(
-            try Support.makeWindowsOwnerRightsDacl(ownerRights: rights, currentUserRights: rights),
-            at: file,
-            followSymlink: false
-        )
-        try Support.requireAccessDenied(.readControl, at: file, followSymlink: false)
+        try denyReadControl(at: file)
         let src = isInCopiedDirectory ? parent : file
         let dst = workspace.path("dst")
         let reportedPath: FilePath = isInCopiedDirectory ? "file" : ""
@@ -452,29 +520,137 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
     }
 
 
-    @Test
-    func `A skipped file whose source denies READ_CONTROL is reported for its ownership`() throws {
+    // The copy stops at the target before it reads the security descriptor of the source or creates
+    // anything: a link source is made, never copied
+    @Test(arguments: FileOrLinkKind.allCases, ExistingTargetExit.allCases)
+    func `A file or link denying READ_CONTROL that is not copied onto an existing target is reported for nothing but that target and leaves it unchanged`(
+        kind: FileOrLinkKind,
+        exit: ExistingTargetExit
+    ) throws {
 
-        let src = try workspace.makeFile(at: "src", contents: "contents")
-        let rights = WindowsAccessMask(rawValue: 0x100089)
-        try Support.setProtectedNativeWindowsDacl(
-            try Support.makeWindowsOwnerRightsDacl(ownerRights: rights, currentUserRights: rights),
-            at: src,
-            followSymlink: false
-        )
-        try Support.requireAccessDenied(.readControl, at: src, followSymlink: false)
-        let dst = try workspace.makeFile(at: "dst", contents: "existing contents")
+        let src = try makeFileOrLink(kind, at: "src")
+        try denyReadControl(at: src)
+        let dst = if exit == .directoryNotReplaced {
+            try workspace.makeDirectory(at: "dst")
+        } else {
+            try workspace.makeFile(at: "dst", contents: "existing contents")
+        }
         let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)
 
         let report = fileSystem.copyItem(
             at: src,
             to: dst,
-            options: .init(existingTarget: .skip, metadataCopyOptions: [.ownership]),
+            options: .init(existingTarget: exit.existingTarget, metadataCopyOptions: .all),
             errorStrategy: .collectAndReturn
         ).makeItemErrorReport()
 
-        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyOwnership, .permissionDenied)])
+        if let errorKind = exit.reportedKind {
+            try CopyTests.expectReport(
+                report,
+                srcRoot: src,
+                dstRoot: dst,
+                errors: [("", .copyContents, errorKind)]
+            )
+        } else {
+            #expect(report == nil)
+        }
         try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
+
+    }
+
+
+    // `.error` already stops at the existing root of the destination. Merged with `.overwrite`, the root
+    // takes the times and attributes of the source root
+    @Test(
+        arguments: FileOrLinkKind.allCases,
+        [.skippedFile, .directoryNotReplaced] as [ExistingTargetExit]
+    )
+    func `A file or link in a copied directory denying READ_CONTROL that is not copied onto an existing target is reported for nothing but that target and leaves it unchanged`(
+        kind: FileOrLinkKind,
+        exit: ExistingTargetExit
+    ) throws {
+
+        let src = try workspace.makeDirectory(at: "src")
+        let item = try makeFileOrLink(kind, at: src.appending("item"))
+        try denyReadControl(at: item)
+        let dst = try workspace.makeDirectory(at: "dst")
+        if exit == .directoryNotReplaced {
+            try workspace.makeDirectory(at: dst.appending("item"))
+        } else {
+            try workspace.makeFile(at: dst.appending("item"), contents: "existing contents")
+        }
+        let srcRootSnapshot = try Support.ItemSnapshot.capture(at: src)
+        let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: exit.existingTarget, metadataCopyOptions: .all),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        if let errorKind = exit.reportedKind {
+            try CopyTests.expectReport(
+                report,
+                srcRoot: src,
+                dstRoot: dst,
+                errors: [("item", .copyContents, errorKind)]
+            )
+        } else {
+            #expect(report == nil)
+        }
+        var expectation = Support.TreeExpectation(matching: dstSnapshot, using: .unchanged)
+        if exit == .directoryNotReplaced {
+            expectation.expectRoot(
+                matching: srcRootSnapshot,
+                using: CopyTests.overwrittenExistingDirPolicy
+            )
+        }
+        try Support.expectTree(at: dst, matches: expectation)
+
+    }
+
+
+    // Once its target lets the copy go on, it reads the security descriptor of the source
+    @Test(arguments: FileOrLinkKind.allCases)
+    func `A file or link replacing an existing file whose source denies READ_CONTROL is reported for its permissions and ownership`(
+        kind: FileOrLinkKind
+    ) throws {
+
+        if kind != .file {
+            try Support.requireSymlinkCopyAvailable(in: workspace)
+        }
+        let src = try makeFileOrLink(kind, at: "src")
+        // Captured before the DACL, as the snapshot reads the security descriptor
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        try denyReadControl(at: src)
+        let dst = try workspace.makeFile(at: "dst", contents: "existing contents")
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .overwrite, metadataCopyOptions: .all),
+            errorStrategy: .collectAndReturn
+        ).makeItemErrorReport()
+
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [("", .copyPermissions, .permissionDenied), ("", .copyOwnership, .permissionDenied)]
+        )
+        // A directory link is also compared without its access time, as installing the DACL on it
+        // lists it after the snapshot, which moves its access time.
+        try Support.expectItem(
+            at: dst,
+            matches: srcSnapshot,
+            using: .copiedItem.excluding(
+                kind == .directoryLink
+                    ? [.permissions, .ownership, .accessTime]
+                    : [.permissions, .ownership]
+            )
+        )
+        #expect(try security(of: dst).ownership == CopyTests.defaultIdentity(in: workspace.root))
 
     }
 

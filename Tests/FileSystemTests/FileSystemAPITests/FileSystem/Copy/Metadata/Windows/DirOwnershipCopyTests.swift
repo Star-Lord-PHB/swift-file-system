@@ -450,12 +450,19 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
     // through OWNER RIGHTS in place of the owner's implicit rights. Its DACL is not restored: the workspace removes it
     // through the FILE_DELETE_CHILD of its parent.
     @Test(arguments: [
-        ([.ownership], [.copyOwnership]),
-        (.all, [.copyPermissions, .copyOwnership]),
-    ] as [(FileOperationOptions.MetadataCopyOptions, [RecursiveCopyResult.ItemOperation])])
-    func `A merged directory whose source denies READ_CONTROL is reported for each selected security option and keeps its security descriptor`(
+        ([.ownership], [.copyOwnership], .overwrite),
+        ([.ownership], [.copyOwnership], .skip),
+        (.all, [.copyPermissions, .copyOwnership], .overwrite),
+        (.all, [.copyPermissions, .copyOwnership], .skip),
+    ] as [(
+        FileOperationOptions.MetadataCopyOptions,
+        [RecursiveCopyResult.ItemOperation],
+        FileOperationOptions.CopyTargetExistOption
+    )])
+    func `A merged or skipped directory whose source denies READ_CONTROL is reported for each selected security option and keeps its security descriptor`(
         metadata: FileOperationOptions.MetadataCopyOptions,
-        operations: [RecursiveCopyResult.ItemOperation]
+        operations: [RecursiveCopyResult.ItemOperation],
+        existingTarget: FileOperationOptions.CopyTargetExistOption
     ) throws {
 
         let src = try workspace.makeDirectory(at: "src")
@@ -472,7 +479,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         let report = fileSystem.copyItem(
             at: src,
             to: dst,
-            options: .init(existingTarget: .overwrite, metadataCopyOptions: metadata),
+            options: .init(existingTarget: existingTarget, metadataCopyOptions: metadata),
             errorStrategy: .collectAndReturn
         ).makeItemErrorReport()
 
