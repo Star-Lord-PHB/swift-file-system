@@ -8,7 +8,7 @@ extension CopyItemHandler {
 
     /// A regular file whose copy spans steps: its content (``CopyItemContentContext``), then its metadata, and the
     /// rename of its temp item onto its destination. On Windows, also a symbolic link, whose content is its named
-    /// streams. What the item is comes from `srcAttrs.type`.
+    /// streams. What the item is comes from `srcMetadata.type`.
     ///
     /// Every exit of the copy of the item closes it through ``close()``, which writes the access time of the source
     /// back on its own (see `restoresSrcAccessTime`). It has no deinit (it is closed field by field), so a handler
@@ -20,7 +20,7 @@ extension CopyItemHandler {
         let dstItemTmpName: DstTmpItemName
         #endif
 
-        let srcAttrs: CachedCopySrcItemAttrs
+        let srcMetadata: SrcMetadata
 
         #if canImport(WinSDK)
         let dstFinalPermissions: ItemFinalPermissions
@@ -41,7 +41,7 @@ extension CopyItemHandler {
             let shouldRestoreSrcAccessTime = restoresSrcAccessTime && contentContext.srcContentRead
             try CopyItemHandler.closeSrcHandle(
                 contentContext.srcHandle,
-                restoringAccessTimeWith: shouldRestoreSrcAccessTime ? srcAttrs.basicInfo : nil
+                restoringAccessTimeWith: shouldRestoreSrcAccessTime ? srcMetadata.basicInfo : nil
             )
             try contentContext.dstHandle.close()
         }
@@ -145,14 +145,14 @@ extension CopyItemHandler {
                 }
         }
 
-        let srcFileAttrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle)
+        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle)
 
         // Created without special bits, they come after the owner and group. With the owner and group to copy too, the
         // file stays closed to group and others until then. It starts with the group of its parent or of the process,
         // which may not be the group the source permissions are meant for, and a handle opened meanwhile keeps its
         // access
-        let creationPermissions = srcFileAttrs.permission?.intersection(
-            srcFileAttrs.ownership != nil ? .ownerReadWriteExecute : .init(rawValue: 0o777)
+        let creationPermissions = srcMetadata.permission?.intersection(
+            srcMetadata.ownership != nil ? .ownerReadWriteExecute : .init(rawValue: 0o777)
         )
         do {
             let tmpFileResult = try Self.makeTmpFile(
@@ -169,7 +169,7 @@ extension CopyItemHandler {
         context.itemContext = .init(
             itemName: itemName,
             dstItemTmpName: tmpDstName,
-            srcAttrs: srcFileAttrs,
+            srcMetadata: srcMetadata,
             restoresSrcAccessTime: options.preserveSrcAccessTime,
             contentContext: .init(srcHandle: srcHandle, dstHandle: dstHandle)
         )
@@ -209,8 +209,8 @@ extension CopyItemHandler {
             try copyDarwinExtendedAttrs(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
             // Times before the chown, once the file belongs to someone else we may not set them anymore
-            try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
-            try writeCachedOwnershipAndPermissions(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+            try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeCachedOwnershipAndPermissions(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
             #if canImport(Darwin)
             try copyDarwinACL(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
@@ -238,7 +238,7 @@ extension CopyItemHandler {
 
         //// Atributes are written after the rename to avoid immutable bit block the rename operation.
         do {
-            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
         } catch {
             try? context.close()
             throw error
@@ -332,7 +332,7 @@ extension CopyItemHandler {
         }
         guard srcDataHandle != nil else { return }
 
-        let srcAttrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle)
+        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle)
 
         // An encrypted source is copied into a file encrypted for the copier alone. This is decided from the file
         // actually read, through the handle that reads its content.
@@ -350,7 +350,7 @@ extension CopyItemHandler {
 
         let creationResult = makeWindowsTmpFileForCopy(
             baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-            srcAttrs: srcAttrs,
+            srcMetadata: srcMetadata,
             context: context,
             forNamedStreamCopy: !alternateStreams.isEmpty,
             encrypted: isEncrypted
@@ -396,7 +396,7 @@ extension CopyItemHandler {
 
         context.itemContext = .init(
             itemName: itemName,
-            srcAttrs: srcAttrs,
+            srcMetadata: srcMetadata,
             dstFinalPermissions: finalPermissions,
             restoresSrcAccessTime: options.preserveSrcAccessTime,
             contentContext: .init(
@@ -445,14 +445,14 @@ extension CopyItemHandler {
 
         do {
             //// Write the extended attributes, times, owner, group and DACL, and attributes to the temp item if needed.
-            try writeCachedExtendedAttributes(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
-            try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+            try writeCachedExtendedAttributes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
             try writeCachedOwnershipAndPermissions(
                 forHandle: context.contentContext.dstHandle,
-                cachedAttrs: context.srcAttrs,
+                srcMetadata: context.srcMetadata,
                 finalPermissions: context.dstFinalPermissions
             )
-            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, cachedAttrs: context.srcAttrs)
+            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
         } catch {
             discardCopyItemWindows(context: context)
             throw error

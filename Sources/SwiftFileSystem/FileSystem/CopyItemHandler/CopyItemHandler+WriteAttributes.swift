@@ -62,12 +62,12 @@ extension CopyItemHandler {
 
     mutating func writeCachedItemFlags(
         forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
     ) throws(RecursiveCopyAbortError) {
         do throws(LowLevelError) {
             #if os(Linux) || os(Android)
-            if let flags = cachedAttrs.attributes {
+            if let flags = srcMetadata.attributes {
                 let originalFlags = try handle.inodeFlags()
                 do {
                     let flagsToWrite = [flags.intersection(writableFlags), originalFlags.subtracting(writableFlags)] as LinuxInodeFlags
@@ -82,7 +82,7 @@ extension CopyItemHandler {
                 }
             }
             #else
-            if let attributes = cachedAttrs.attributes {
+            if let attributes = srcMetadata.attributes {
                 let originalAttributes = try handle.attributes()
                 if originalAttributes == attributes { return }
                 do {
@@ -119,7 +119,7 @@ extension CopyItemHandler {
     #if !canImport(WinSDK) && !canImport(Darwin)
     mutating func writeCachedItemFlags(
         forItemAt resolvedItemName: ResolvedItemName,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
     ) throws(RecursiveCopyAbortError) {
 
@@ -135,7 +135,7 @@ extension CopyItemHandler {
 
         do throws(LowLevelError) {
             #if os(FreeBSD) || os(OpenBSD)
-            if let attributes = cachedAttrs.attributes {
+            if let attributes = srcMetadata.attributes {
                 let originalAttributes = if let dirHandle = resolvedItemName.dirHandle {
                     .init(rawValue: try InternalFS.fstatat(dir: dirHandle, relativePath: resolvedItemName.path, followSymlink: false).st_flags)
                 } else {
@@ -157,7 +157,7 @@ extension CopyItemHandler {
                 }
             }
             #else
-            if let flags = cachedAttrs.attributes {
+            if let flags = srcMetadata.attributes {
                 let handle = try Self.openHandle(for: resolvedItemName, access: .readOnly, followSymlink: false)
                 let originalFlags = try handle.inodeFlags()
                 if originalFlags == flags { return }

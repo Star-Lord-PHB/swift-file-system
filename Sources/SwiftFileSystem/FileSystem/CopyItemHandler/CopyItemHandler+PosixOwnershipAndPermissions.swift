@@ -148,7 +148,7 @@ extension CopyItemHandler {
     ///
     /// A symbolic link on Linux has no mode to write (`EOPNOTSUPP`), which is not reported.
     fileprivate mutating func writeCachedOwnershipAndPermissions(
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         readInfoOperation: () throws(LowLevelError) -> BasicInfo,
         writeOwnershipOperation: (PlatformIdentity?, PlatformIdentity?) throws(LowLevelError) -> Void,
         writeModeOperation: (FilePermissions) throws(LowLevelError) -> Void
@@ -160,7 +160,7 @@ extension CopyItemHandler {
         var currentMode: FilePermissions? = nil
 
         // Owner and group first, since a successful chown clears the set-ID bits
-        if let ownership = cachedAttrs.ownership {
+        if let ownership = srcMetadata.ownership {
             do throws(LowLevelError) {
                 var info = try readInfoOperation()
                 // Only write the fields that differ, a chown to the same value still clears set-ID bits and bumps ctime
@@ -187,7 +187,7 @@ extension CopyItemHandler {
         var permissionsFailure: LowLevelError? = nil
 
         // Then the mode
-        if let srcPermissions = cachedAttrs.permission {
+        if let srcPermissions = srcMetadata.permission {
             // Without the identity of the source, setuid and setgid stay out and sticky still goes along
             let modeToWrite = hasSrcOwnershipWritten ? srcPermissions : srcPermissions.subtracting([.setUserID, .setGroupID])
             // Nothing read yet, or the read back failed. If this read fails too it is not reported, every mode of the
@@ -200,7 +200,7 @@ extension CopyItemHandler {
                     break
                 #if os(Linux) || os(Android)
                 // Links on Linux have no mode at all, so this is no failure
-                case .gaveUp(let error) where cachedAttrs.type == .symlink && error.kind == .unsupported:
+                case .gaveUp(let error) where srcMetadata.type == .symlink && error.kind == .unsupported:
                     break
                 #endif
                 case .gaveUp(let error):
@@ -233,14 +233,14 @@ extension CopyItemHandler {
 
     /// Writes the owner, group and mode of the source to a regular file or a symbolic link of the copy through
     /// `handle`, as
-    /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``writeCachedOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeCachedOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
+        srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {
         try writeCachedOwnershipAndPermissions(
-            cachedAttrs: cachedAttrs,
+            srcMetadata: srcMetadata,
             readInfoOperation: { () throws(LowLevelError) in try Self.basicInfo(forHandle: handle) },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in try handle.fchown(owner: owner, group: group) },
             writeModeOperation: { (mode) throws(LowLevelError) in try handle.setPosixPermissions(mode) }
@@ -251,14 +251,14 @@ extension CopyItemHandler {
     #if !canImport(Darwin)
     /// Writes the owner, group and mode of the source to the symbolic link at `resolvedItemName`, which cannot be
     /// opened outside Darwin, as
-    /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``writeCachedOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeCachedOwnershipAndPermissions(
         forItemAt resolvedItemName: ResolvedItemName,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs
+        srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {
         try writeCachedOwnershipAndPermissions(
-            cachedAttrs: cachedAttrs,
+            srcMetadata: srcMetadata,
             readInfoOperation: { () throws(LowLevelError) in 
                 try Self.basicInfo(forItemAt: resolvedItemName)
             },
@@ -442,14 +442,14 @@ extension CopyItemHandler {
     /// in a `do` block, crash the move-only checker of the compiler.
     mutating func writeDirOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
         // Write both before reporting either, so an abort on the owner and group still leaves the final mode in place
         let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: cachedAttrs.permission,
-            ownership: cachedAttrs.ownership,
+            srcPermissions: srcMetadata.permission,
+            ownership: srcMetadata.ownership,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
             readInfoOperation: { () throws(LowLevelError) in try Self.basicInfo(forHandle: handle) },
@@ -468,13 +468,13 @@ extension CopyItemHandler {
     #if os(Linux) || os(Android)
     mutating func writeDirOwnershipAndPermissions(
         forItemAt resolvedItemName: ResolvedItemName,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
         let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: cachedAttrs.permission,
-            ownership: cachedAttrs.ownership,
+            srcPermissions: srcMetadata.permission,
+            ownership: srcMetadata.ownership,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
             readInfoOperation: { () throws(LowLevelError) in 
@@ -502,22 +502,22 @@ extension CopyItemHandler {
     /// instead: Linux and Android use it relative to the `O_PATH` descriptor they hold (`"."`), for a directory an
     /// abort leaves on the stack and for one that cannot be reopened for reading at its commit.
     ///
-    /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`cachedAttrs.permission` is set),
+    /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`srcMetadata.permission` is set),
     /// the commit is gone through as usual, owner and group included
     /// (``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``).
     /// Otherwise, as for a skipped directory, the owner and group are left, and only the owner bits added on entry
     /// are removed.
     static func writeDirOwnershipAndPermissionsBestEffortNoReport(
         forHandle handle: borrowing UnsafeSystemHandle,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
     ) {
         _ = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: cachedAttrs.permission,
+            srcPermissions: srcMetadata.permission,
             // On abort, ownership should be written together if permissions copy is required. Otherwise, we
             // are just clearing the added owner bits and ownership doesn't have to be written.
-            ownership: cachedAttrs.permission != nil ? cachedAttrs.ownership : nil,
+            ownership: srcMetadata.permission != nil ? srcMetadata.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
             readInfoOperation: { () throws(LowLevelError) in 
@@ -535,15 +535,15 @@ extension CopyItemHandler {
 
     static func writeDirOwnershipAndPermissionsBestEffortNoReport(
         forItemAt resolvedItemName: ResolvedItemName,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
     ) {
         _ = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: cachedAttrs.permission,
+            srcPermissions: srcMetadata.permission,
             // On abort, ownership should be written together if permissions copy is required. Otherwise, we
             // are just clearing the added owner bits and ownership doesn't have to be written.
-            ownership: cachedAttrs.permission != nil ? cachedAttrs.ownership : nil,
+            ownership: srcMetadata.permission != nil ? srcMetadata.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
             readInfoOperation: { () throws(LowLevelError) in

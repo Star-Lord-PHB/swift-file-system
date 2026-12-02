@@ -8,14 +8,14 @@ extension CopyItemHandler {
 
     mutating func writeCachedFileTimes(
         forHandle handle: borrowing UnsafeSystemHandle, 
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
     ) throws(RecursiveCopyAbortError) {
         do {
             try handle.setTimes(
-                access: cachedAttrs.accessTime, 
-                modification: cachedAttrs.modificationTime, 
-                creation: cachedAttrs.creationTime
+                access: srcMetadata.accessTime, 
+                modification: srcMetadata.modificationTime, 
+                creation: srcMetadata.creationTime
             )
         } catch where ignorePredicate(error) {
             // ignored
@@ -28,24 +28,24 @@ extension CopyItemHandler {
     #if !canImport(WinSDK) && !canImport(Darwin)
     mutating func writeCachedFileTimes(
         forItemAt resolvedItemName: ResolvedItemName,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
     ) throws(RecursiveCopyAbortError) {
         do {
             if let dirHandle = resolvedItemName.dirHandle {
                 try InternalFS.setTimes(
                     forDescendantAt: resolvedItemName.path, inDir: dirHandle,
-                    access: cachedAttrs.accessTime, 
-                    modification: cachedAttrs.modificationTime, 
-                    creation: cachedAttrs.creationTime, 
+                    access: srcMetadata.accessTime, 
+                    modification: srcMetadata.modificationTime, 
+                    creation: srcMetadata.creationTime, 
                     followSymlink: false
                 )
             } else {
                 try InternalFS.setTimes(
                     forItemAt: resolvedItemName.path, 
-                    access: cachedAttrs.accessTime, 
-                    modification: cachedAttrs.modificationTime, 
-                    creation: cachedAttrs.creationTime, 
+                    access: srcMetadata.accessTime, 
+                    modification: srcMetadata.modificationTime, 
+                    creation: srcMetadata.creationTime, 
                     followSymlink: false
                 )
             }

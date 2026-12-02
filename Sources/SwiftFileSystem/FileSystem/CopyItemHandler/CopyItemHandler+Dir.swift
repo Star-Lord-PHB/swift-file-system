@@ -48,19 +48,19 @@ extension CopyItemHandler {
         case skippedNonDir
         case error
         static func copied(
-            _ srcAttrs: consuming CachedCopySrcItemAttrs, 
+            _ srcMetadata: consuming SrcMetadata, 
             permissionsState: consuming CopyDirContext.DirPermissionsState, 
             isExistingDir: Bool, 
             dstHandle: consuming UnsafeSystemHandle
         ) -> Self {
-            .success(.init(cachedAttrs: srcAttrs, permissionsState: permissionsState, isExistingDir: isExistingDir, dstHandle: dstHandle))
+            .success(.init(srcMetadata: srcMetadata, permissionsState: permissionsState, isExistingDir: isExistingDir, dstHandle: dstHandle))
         }
         static func skipped(
-            _ srcAttrs: consuming CachedCopySrcItemAttrs, 
+            _ srcMetadata: consuming SrcMetadata, 
             permissionsState: consuming CopyDirContext.DirPermissionsState, 
             dstHandle: consuming UnsafeSystemHandle
         ) -> Self {
-            .success(.init(cachedAttrs: .init(basicInfo: srcAttrs.basicInfo, membersToWrite: []), permissionsState: permissionsState, isExistingDir: true, dstHandle: dstHandle))
+            .success(.init(srcMetadata: .init(basicInfo: srcMetadata.basicInfo, membersToWrite: []), permissionsState: permissionsState, isExistingDir: true, dstHandle: dstHandle))
         }
     }
 
@@ -102,12 +102,12 @@ extension CopyItemHandler {
 
     private mutating func createDirectory(
         itemName: ItemName,
-        srcAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
         let creationResult = makeWindowsDirForCopy(
             at: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-            srcAttrs: srcAttrs,
+            srcMetadata: srcMetadata,
             context: context
         )
         switch consume creationResult {
@@ -158,13 +158,13 @@ extension CopyItemHandler {
 
     private mutating func overwriteDirectoryForCopy(
         itemName: ItemName,
-        srcAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
 
         var requiredAccessArrForMetadataWrite = [] as [WindowsAccessMask]
-        if !srcAttrs.membersToWrite.isDisjoint(with: [.attributes, .timestamps]) { requiredAccessArrForMetadataWrite.append(.writeAttributes) }
-        if srcAttrs.extendedAttributes != nil { requiredAccessArrForMetadataWrite.append(.writeExtendedAttrs) }
+        if !srcMetadata.membersToWrite.isDisjoint(with: [.attributes, .timestamps]) { requiredAccessArrForMetadataWrite.append(.writeAttributes) }
+        if srcMetadata.extendedAttributes != nil { requiredAccessArrForMetadataWrite.append(.writeExtendedAttrs) }
         let requiredAccessForMetadataWrite = requiredAccessArrForMetadataWrite.reduce(WindowsAccessMask()) { $0.union($1) }
 
         var handle: UnsafeSystemHandle
@@ -242,7 +242,7 @@ extension CopyItemHandler {
 
     private mutating func skipDirectoryForCopy(
         itemName: ItemName,
-        srcAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirSkipResult {
 
@@ -364,13 +364,13 @@ extension CopyItemHandler {
     /// until then, as a regular file does, and for its whole subtree.
     private mutating func createDirectory(
         itemName: ItemName,
-        srcAttrs: borrowing CachedCopySrcItemAttrs, 
+        srcMetadata: borrowing SrcMetadata, 
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
         // Only rwx at mkdir, the special bits come at the commit. With the owner and group to copy too, only the owner
         // gets in until then
-        let creationPermissions = srcAttrs.permission.map { srcPermissions in
-            srcAttrs.ownership != nil
+        let creationPermissions = srcMetadata.permission.map { srcPermissions in
+            srcMetadata.ownership != nil
                 ? FilePermissions.ownerReadWriteExecute
                 : srcPermissions.intersection(.init(rawValue: 0o777)).union(.ownerReadWriteExecute)
         }
@@ -395,7 +395,7 @@ extension CopyItemHandler {
         } catch {
             Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
                 forItemAt: resolvedDstItemName,
-                cachedAttrs: srcAttrs,
+                srcMetadata: srcMetadata,
                 dirPermissionsState: permissionsState,
                 isExistingDir: false
             )
@@ -410,7 +410,7 @@ extension CopyItemHandler {
     /// written before its commit: it only gets the owner bits it lacks.
     private mutating func overwriteDirectoryForCopy(
         itemName: ItemName,
-        srcAttrs: borrowing CachedCopySrcItemAttrs, 
+        srcMetadata: borrowing SrcMetadata, 
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
         let resolvedDstItemName = resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle))
@@ -442,7 +442,7 @@ extension CopyItemHandler {
         } catch {
             Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
                 forItemAt: resolvedDstItemName,
-                cachedAttrs: srcAttrs,
+                srcMetadata: srcMetadata,
                 dirPermissionsState: permissionsState,
                 isExistingDir: true
             )
@@ -454,7 +454,7 @@ extension CopyItemHandler {
 
     private mutating func skipDirectoryForCopy(
         itemName: ItemName,
-        srcAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirSkipResult {
         let resolvedDstItemName = resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle))
@@ -483,7 +483,7 @@ extension CopyItemHandler {
         } catch {
             Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
                 forItemAt: resolvedDstItemName,
-                cachedAttrs: .init(basicInfo: srcAttrs.basicInfo, membersToWrite: []),
+                srcMetadata: .init(basicInfo: srcMetadata.basicInfo, membersToWrite: []),
                 dirPermissionsState: permissionsState,
                 isExistingDir: true
             )
@@ -496,37 +496,37 @@ extension CopyItemHandler {
     #endif
 
 
-    /// Copies the directory `itemName`, the copy root included, without its entries, from `srcAttrs`, the attributes
-    /// read of its source (``cacheAndVerifySrcDirAttrs(itemName:context:)``): creates the directory of the copy, or
-    /// enters the existing one to merge or skip into. The attributes are kept for its commit, only the basic info for a
+    /// Copies the directory `itemName`, the copy root included, without its entries, from `srcMetadata`, the metadata
+    /// read of its source (``readAndVerifySrcDirMetadata(itemName:context:)``): creates the directory of the copy, or
+    /// enters the existing one to merge or skip into. The metadata is kept for its commit, only the basic info for a
     /// directory skipped into, which has none written. An existing one that is the source root is not entered
     /// (``CopyDirContext/requireNotSrcRootDir(_:)``).
     fileprivate mutating func copyDir(
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs,
+        srcMetadata: consuming SrcMetadata,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCopyResult {
-        switch try createDirectory(itemName: itemName, srcAttrs: srcAttrs, context: context) {
+        switch try createDirectory(itemName: itemName, srcMetadata: srcMetadata, context: context) {
             case .success(let permissionsState, let handle):
-                return .copied(srcAttrs, permissionsState: permissionsState, isExistingDir: false, dstHandle: handle)
+                return .copied(srcMetadata, permissionsState: permissionsState, isExistingDir: false, dstHandle: handle)
             case .failure(let error) where error.kind == .alreadyExists:
                 switch options.existingTarget {
                     case .error: 
                         try errorCollector.handleError(error, operation: .copyContents)
                         return .error
                     case .skip: 
-                        switch try skipDirectoryForCopy(itemName: itemName, srcAttrs: srcAttrs, context: context) {
+                        switch try skipDirectoryForCopy(itemName: itemName, srcMetadata: srcMetadata, context: context) {
                             case .error: 
                                 return .error
                             case .skippedNonDir: 
                                 return .skippedNonDir
                             case .skipped(let permissionsState, let handle): 
-                                return .skipped(srcAttrs, permissionsState: permissionsState, dstHandle: handle)
+                                return .skipped(srcMetadata, permissionsState: permissionsState, dstHandle: handle)
                         }
                     case .overwrite:
-                        switch try overwriteDirectoryForCopy(itemName: itemName, srcAttrs: srcAttrs, context: context) {
+                        switch try overwriteDirectoryForCopy(itemName: itemName, srcMetadata: srcMetadata, context: context) {
                             case .success(let permissionsState, let handle):
-                                return .copied(srcAttrs, permissionsState: permissionsState, isExistingDir: true, dstHandle: handle)
+                                return .copied(srcMetadata, permissionsState: permissionsState, isExistingDir: true, dstHandle: handle)
                             case .failure(_):
                                 return .error
                         }
@@ -537,26 +537,26 @@ extension CopyItemHandler {
     }
 
 
-    /// What ``cacheAndVerifySrcDirAttrs(itemName:context:)`` reads of a source directory: the attributes its copy is to
+    /// What ``readAndVerifySrcDirMetadata(itemName:context:)`` reads of a source directory: the metadata its copy is to
     /// write, and its identifier, which for the source root is what the destination directories are compared with.
-    fileprivate struct SrcDirAttrsResult: ~Copyable {
-        let attrs: CachedCopySrcItemAttrs
+    fileprivate struct SrcDirMetadataResult: ~Copyable {
+        let metadata: SrcMetadata
         let checkedIdentifier: CheckedFileIdentifier
     }
 
 
     /// Reads the source directory `itemName`, the copy root included, for its copy, before the destination is touched,
-    /// as creating or entering it needs the attributes: the basic info first, then the rest
-    /// (``completeSrcAttrsForCopy(_:forHandle:)``), on Windows through one handle, closed once they are read.
+    /// as creating or entering it needs the metadata: the basic info first, then the rest
+    /// (``completeSrcMetadataForCopy(_:forHandle:)``), on Windows through one handle, closed once they are read.
     ///
     /// Returns `nil`, once the error is reported, when the directory is left out: its basic info cannot be read, it is
     /// no longer a directory, or it is the destination root (``CopyDirContext/requireNotDstRootDir(_:)``), which is
     /// checked before the rest is read. Only on Windows, and only for a copy root that is the root of its volume or of
     /// a share, does the identifier keep a file id of 0 (``CheckedFileIdentifier``).
-    fileprivate mutating func cacheAndVerifySrcDirAttrs(
+    fileprivate mutating func readAndVerifySrcDirMetadata(
         itemName: ItemName, 
         context: borrowing CopyContext
-    ) throws(RecursiveCopyAbortError) -> SrcDirAttrsResult? {
+    ) throws(RecursiveCopyAbortError) -> SrcDirMetadataResult? {
 
         let resolvedSrcDirName = resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))
 
@@ -597,12 +597,12 @@ extension CopyItemHandler {
         }
 
         #if canImport(WinSDK)
-        let attrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle)
+        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle)
         #else
-        let attrs = try completeSrcAttrsForCopy(basicInfo, forItemAt: resolvedSrcDirName)
+        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forItemAt: resolvedSrcDirName)
         #endif
 
-        return .init(attrs: attrs, checkedIdentifier: checkedIdentifier)
+        return .init(metadata: srcMetadata, checkedIdentifier: checkedIdentifier)
         
     }
 
@@ -626,14 +626,14 @@ extension CopyItemHandler {
                 #elseif os(Linux) || os(Android)
                 Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
                     forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
-                    cachedAttrs: state.cachedAttrs,
+                    srcMetadata: state.srcMetadata,
                     dirPermissionsState: state.permissionsState,
                     isExistingDir: state.isExistingDir
                 )
                 #else
                 Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
                     forHandle: state.dstHandle,
-                    cachedAttrs: state.cachedAttrs,
+                    srcMetadata: state.srcMetadata,
                     dirPermissionsState: state.permissionsState,
                     isExistingDir: state.isExistingDir
                 )
@@ -680,7 +680,7 @@ extension CopyItemHandler {
         state: consuming CopyDirContext.DirState
     ) throws(RecursiveCopyAbortError) {
 
-        let hasMetadataToCopy = !state.cachedAttrs.membersToWrite.isEmpty && options.hasMetadataToCopy
+        let hasMetadataToCopy = !state.srcMetadata.membersToWrite.isEmpty && options.hasMetadataToCopy
 
         // No metadata to write and no owner bits to take back
         guard hasMetadataToCopy || !state.permissionsState.addedOwnerPermissionBits.isEmpty else { return }
@@ -693,8 +693,8 @@ extension CopyItemHandler {
 
         do {
             #if canImport(Darwin)
-            let copyAclRequired = state.cachedAttrs.membersToWrite.contains([.permissions, .darwinACL])
-            let copyXattrsRequired = state.cachedAttrs.membersToWrite.contains(.extendedAttributes)
+            let copyAclRequired = state.srcMetadata.membersToWrite.contains([.permissions, .darwinACL])
+            let copyXattrsRequired = state.srcMetadata.membersToWrite.contains(.extendedAttributes)
             do {
                 if copyAclRequired || copyXattrsRequired {
                     if let handle = srcHandleState.handle {
@@ -715,17 +715,17 @@ extension CopyItemHandler {
             }
             #endif
             // Times before the chown, once the directory belongs to someone else we may not set them anymore
-            try writeCachedFileTimes(forHandle: state.dstHandle, cachedAttrs: state.cachedAttrs)
+            try writeCachedFileTimes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
         } catch {
             // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
             Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
-                forHandle: state.dstHandle, cachedAttrs: state.cachedAttrs, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
+                forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
             throw error
         }
 
         try writeDirOwnershipAndPermissions(
-            forHandle: state.dstHandle, cachedAttrs: state.cachedAttrs, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
+            forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
         )
 
         #if canImport(Darwin)
@@ -734,7 +734,7 @@ extension CopyItemHandler {
         }
         #endif
 
-        try writeCachedItemFlags(forHandle: state.dstHandle, cachedAttrs: state.cachedAttrs)
+        try writeCachedItemFlags(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
 
         #else
 
@@ -747,41 +747,41 @@ extension CopyItemHandler {
 
             do {
                 // Times before the chown, once the directory belongs to someone else we may not set them anymore
-                try writeCachedFileTimes(forHandle: dstReOpenedHandle!, cachedAttrs: state.cachedAttrs)
+                try writeCachedFileTimes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
                 Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
-                    forHandle: dstReOpenedHandle!, cachedAttrs: state.cachedAttrs, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
+                    forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
                 )
                 throw error
             }
 
             try writeDirOwnershipAndPermissions(
-                forHandle: dstReOpenedHandle!, cachedAttrs: state.cachedAttrs, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
+                forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
-            try writeCachedItemFlags(forHandle: dstReOpenedHandle!, cachedAttrs: state.cachedAttrs)
+            try writeCachedItemFlags(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
 
         } else {
 
             do {
                 // Times before the chown, once the directory belongs to someone else we may not set them anymore
-                try writeCachedFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), cachedAttrs: state.cachedAttrs)
+                try writeCachedFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
                 Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
                     forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
-                    cachedAttrs: state.cachedAttrs, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
+                    srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
                 )
                 throw error
             }
 
             try writeDirOwnershipAndPermissions(
                 forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
-                cachedAttrs: state.cachedAttrs, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
+                srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
-            try writeCachedItemFlags(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), cachedAttrs: state.cachedAttrs)
+            try writeCachedItemFlags(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
 
         }
 
@@ -888,7 +888,7 @@ extension CopyItemHandler {
 
         if !alternateStreams.isEmpty, let srcHandle = srcHandle.take() {
             return .init(
-                srcAttrs: state.cachedAttrs,
+                srcMetadata: state.srcMetadata,
                 permissionsState: state.permissionsState,
                 isExistingDir: state.isExistingDir,
                 contentContext: .init(
@@ -902,7 +902,7 @@ extension CopyItemHandler {
 
         try writeDirMetadataWindows(
             dstHandle: state.dstHandle,
-            srcAttrs: state.cachedAttrs,
+            srcMetadata: state.srcMetadata,
             finalPermissions: state.permissionsState.finalPermissions,
             isExistingDir: state.isExistingDir
         )
@@ -951,7 +951,7 @@ extension CopyItemHandler {
         do {
             try writeDirMetadataWindows(
                 dstHandle: pendingDirCommit.contentContext.dstHandle,
-                srcAttrs: pendingDirCommit.srcAttrs,
+                srcMetadata: pendingDirCommit.srcMetadata,
                 finalPermissions: pendingDirCommit.permissionsState.finalPermissions,
                 isExistingDir: pendingDirCommit.isExistingDir
             )
@@ -974,14 +974,14 @@ extension CopyItemHandler {
     /// again, whether it took or not. An existing directory keeps its own owner and group.
     fileprivate mutating func writeDirMetadataWindows(
         dstHandle: borrowing UnsafeSystemHandle,
-        srcAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         finalPermissions: borrowing ItemFinalPermissions,
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
 
         do {
-            try writeCachedExtendedAttributes(forHandle: dstHandle, cachedAttrs: srcAttrs)
-            try writeCachedFileTimes(forHandle: dstHandle, cachedAttrs: srcAttrs)
+            try writeCachedExtendedAttributes(forHandle: dstHandle, srcMetadata: srcMetadata)
+            try writeCachedFileTimes(forHandle: dstHandle, srcMetadata: srcMetadata)
         } catch {
             Self.writeNonFinalizedPermissionsNoReport(forHandle: dstHandle, finalPermissions: finalPermissions)
             throw error
@@ -989,12 +989,12 @@ extension CopyItemHandler {
 
         try writeCachedOwnershipAndPermissions(
             forHandle: dstHandle,
-            cachedAttrs: srcAttrs,
+            srcMetadata: srcMetadata,
             finalPermissions: finalPermissions,
             isExistingDir: isExistingDir
         )
 
-        try writeCachedItemFlags(forHandle: dstHandle, cachedAttrs: srcAttrs)
+        try writeCachedItemFlags(forHandle: dstHandle, srcMetadata: srcMetadata)
 
     }
 
@@ -1008,7 +1008,7 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    /// Starts the copy of the source root, a directory: reads it (``cacheAndVerifySrcDirAttrs(itemName:context:)``),
+    /// Starts the copy of the source root, a directory: reads it (``readAndVerifySrcDirMetadata(itemName:context:)``),
     /// makes the directory context with its identifier, then copies the root without its entries, which the following
     /// steps enumerate. The copy ends here when the root is left out.
     mutating func startCopyDirectoryRecursive(context: inout CopyContext) throws(RecursiveCopyAbortError) {
@@ -1018,17 +1018,17 @@ extension CopyItemHandler {
 
         try checkCancellationRequest()
 
-        guard let srcAttrsResult = try cacheAndVerifySrcDirAttrs(itemName: .copyRoot, context: context) else {
+        guard let srcDirResult = try readAndVerifySrcDirMetadata(itemName: .copyRoot, context: context) else {
             return
         }
 
         context.dirContext = .init(
             enumerator: .init(path: srcAbsolutePath(of: .init()), delayStreamClose: true),
-            srcRootDirIdentifier: srcAttrsResult.checkedIdentifier,
+            srcRootDirIdentifier: srcDirResult.checkedIdentifier,
             restoresSrcAccessTime: options.preserveSrcAccessTime
         )
 
-        switch try copyDir(itemName: .copyRoot, srcAttrs: srcAttrsResult.attrs, context: context) {
+        switch try copyDir(itemName: .copyRoot, srcMetadata: srcDirResult.metadata, context: context) {
             case .success(let dirState):
                 context.dirContext?.push(name: nil, state: dirState)
             case .skippedNonDir:                    // dst is an existing non-directory and overwrite is .skip
@@ -1113,7 +1113,7 @@ extension CopyItemHandler {
                 errorCollector.currentItemRelativePath = .init(root: nil)
                 // The copy of the tree is complete unless the root has named streams left to copy.
                 try dirContext.removeTopAndPerform(commitDirCopy)
-                assert(dirContext.isStackEmpty, "Internal error: Unexpected non-empty dirAttrsStack after dir traversal")
+                assert(dirContext.isStackEmpty, "Internal error: Unexpected non-empty dirStack after dir traversal")
                 return dirContext.pendingDirCommit == nil ? .completed : .paused
             case .success(.entryError(let path, let error)):
                 errorCollector.currentItemRelativePath = path
@@ -1143,8 +1143,8 @@ extension CopyItemHandler {
             case .symlink:
                 try copySymlink(itemName: itemName, context: &context)
             case .directory:
-                if let srcAttrsResult = try cacheAndVerifySrcDirAttrs(itemName: itemName, context: context) {
-                    switch try copyDir(itemName: itemName, srcAttrs: srcAttrsResult.attrs, context: context) {
+                if let srcDirResult = try readAndVerifySrcDirMetadata(itemName: itemName, context: context) {
+                    switch try copyDir(itemName: itemName, srcMetadata: srcDirResult.metadata, context: context) {
                         case .success(let state):
                             dirContext.push(name: entry.name, state: state)
                         case .skippedNonDir:

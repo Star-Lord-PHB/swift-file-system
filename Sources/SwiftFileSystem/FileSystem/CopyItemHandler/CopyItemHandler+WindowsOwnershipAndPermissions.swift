@@ -204,7 +204,7 @@ extension CopyItemHandler {
 extension CopyItemHandler {
 
     /// Writes the owner, group and DACL of the item behind `handle`, then reports what does not take: the owner and
-    /// group of `cachedAttrs`, and the DACL `finalPermissions` still holds.
+    /// group of `srcMetadata`, and the DACL `finalPermissions` still holds.
     ///
     /// Once the DACL has been tried through the handle, it is not written again, whether it took or not and whether a
     /// report aborts the copy: the handle is the one the item was created with, or the one an existing directory was
@@ -230,12 +230,12 @@ extension CopyItemHandler {
     /// reported a missing member. The DACL reports as it does without the owner and group.
     mutating func writeCachedOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
-        cachedAttrs: borrowing CachedCopySrcItemAttrs,
+        srcMetadata: borrowing SrcMetadata,
         finalPermissions: borrowing ItemFinalPermissions,
         isExistingDir: Bool = false
     ) throws(RecursiveCopyAbortError) {
 
-        let srcOwnership = cachedAttrs.ownership
+        let srcOwnership = srcMetadata.ownership
 
         // An existing directory keeps its own security descriptor, and a volume without any takes nothing
         guard 
@@ -311,7 +311,7 @@ extension CopyItemHandler {
 
 
     /// Writes `owner` and `group` (`nil` when they need no writing) with the DACL that goes along, falling back as step 3
-    /// of ``writeCachedOwnershipAndPermissions(forHandle:cachedAttrs:finalPermissions:isExistingDir:)`` describes.
+    /// of ``writeCachedOwnershipAndPermissions(forHandle:srcMetadata:finalPermissions:isExistingDir:)`` describes.
     /// Returns the failure of the owner (that of the first write) or else of the group (that of the last write with it),
     /// and that of the final DACL (that of the last write with it).
     fileprivate static func writeOwnershipAndPermissionsBestEffort(

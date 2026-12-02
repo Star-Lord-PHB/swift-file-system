@@ -30,7 +30,7 @@ extension CopyItemHandler {
 
 
         struct DirState: ~Copyable {
-            let cachedAttrs: CachedCopySrcItemAttrs
+            let srcMetadata: SrcMetadata
             let permissionsState: DirPermissionsState
             /// Whether the directory was there before the copy, merged into or skipped, rather than made by it.
             let isExistingDir: Bool
@@ -77,7 +77,7 @@ extension CopyItemHandler {
         /// The commit of a directory whose entries are all copied, while its named streams are copied one block per
         /// step before its metadata is written. Only made on Windows.
         struct PendingDirCommit: ~Copyable {
-            let srcAttrs: CachedCopySrcItemAttrs
+            let srcMetadata: SrcMetadata
             let permissionsState: DirPermissionsState
             /// Whether the directory was there before the copy, which keeps its own owner and group.
             let isExistingDir: Bool
@@ -95,7 +95,7 @@ extension CopyItemHandler {
                 let shouldRestoreSrcAccessTime = restoresSrcAccessTime && contentContext.srcContentRead
                 try CopyItemHandler.closeSrcHandle(
                     contentContext.srcHandle,
-                    restoringAccessTimeWith: shouldRestoreSrcAccessTime ? srcAttrs.basicInfo : nil
+                    restoringAccessTimeWith: shouldRestoreSrcAccessTime ? srcMetadata.basicInfo : nil
                 )
                 try contentContext.dstHandle.close()
             }
@@ -310,7 +310,7 @@ extension CopyItemHandler {
             _ action: (_ dirName: ItemName, _ srcHandleState: SrcHandleState, _ state: consuming DirState) throws(RecursiveCopyAbortError) -> PendingDirCommit?
         ) throws(RecursiveCopyAbortError) {
 
-            precondition(dirStack.isNotEmpty, "Internal error: Unexpected empty dirAttrsStack when removing top")
+            precondition(dirStack.isNotEmpty, "Internal error: Unexpected empty dirStack when removing top")
             precondition(pendingDirCommit == nil, "Internal error: Unexpected pending directory commit when removing top")
 
             if srcEnteringDir {
@@ -326,7 +326,7 @@ extension CopyItemHandler {
                 precondition(enumerator.currentDepth == dirStack.currentDepth)
             }
 
-            // The cached info of the source dir being popped, assigned by the closure given to
+            // The basic info of the source dir being popped, assigned by the closure given to
             // `dirStack.removeTopAndPerform` below before it calls `action`: nothing before it throws, so the defer
             // always finds it set.
             var srcBasicInfo: BasicInfo!
@@ -385,7 +385,7 @@ extension CopyItemHandler {
                 } as SrcHandleState
 
                 let commit = try dirStack.removeTopAndPerform { (dirName, state) throws(RecursiveCopyAbortError) in
-                    srcBasicInfo = state.cachedAttrs.basicInfo
+                    srcBasicInfo = state.srcMetadata.basicInfo
                     return try action(dirName, srcDirHandleState, state)
                 }
                 guard var commit else { return }

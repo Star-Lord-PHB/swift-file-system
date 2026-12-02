@@ -239,7 +239,7 @@ extension CopyItemHandler {
     /// `FILE_READ_ATTRIBUTES`, `SYNCHRONIZE` as well when `requireSynchronize`, and best effort the rights the metadata
     /// selected needs besides: `READ_CONTROL` for the permissions or the owner and group, `FILE_READ_EA` for the
     /// extended attributes. A source denying them is copied without them, the failure reported when they are read
-    /// (``completeSrcAttrsForCopy(_:forHandle:)``).
+    /// (``completeSrcMetadataForCopy(_:forHandle:)``).
     ///
     /// An item of a tree opens relative to its parent, whatever its kind. A copy root opens by path, which always takes
     /// `SYNCHRONIZE` for synchronous I/O, and with backup semantics when `allowDir`, which a directory needs.

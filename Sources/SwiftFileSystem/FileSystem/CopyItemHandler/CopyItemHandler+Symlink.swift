@@ -106,7 +106,7 @@ extension CopyItemHandler {
             }
         }
 
-        let srcAttrs = try completeSrcAttrsForCopy(basicInfo, forItemAt: resolvedSrcItemName)
+        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forItemAt: resolvedSrcItemName)
 
         let dstTmpName: DstTmpItemName
         do {
@@ -161,18 +161,18 @@ extension CopyItemHandler {
                 if srcMetadataHandle != nil {
                     try copyDarwinExtendedAttrs(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
                 }
-                try writeCachedFileTimes(forHandle: dstMetadataHandle!, cachedAttrs: srcAttrs)
-                try writeCachedOwnershipAndPermissions(forHandle: dstMetadataHandle!, cachedAttrs: srcAttrs)
+                try writeCachedFileTimes(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
+                try writeCachedOwnershipAndPermissions(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
                 if srcMetadataHandle != nil {
                     try copyDarwinACL(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
                 }
             }
             #else
             try writeCachedFileTimes(
-                forItemAt: resolvedDstTmpName, cachedAttrs: srcAttrs, 
+                forItemAt: resolvedDstTmpName, srcMetadata: srcMetadata, 
                 ignoringErrorIf: { $0.kind == .unsupported }
             )
-            try writeCachedOwnershipAndPermissions(forItemAt: resolvedDstTmpName, cachedAttrs: srcAttrs)
+            try writeCachedOwnershipAndPermissions(forItemAt: resolvedDstTmpName, srcMetadata: srcMetadata)
             #endif
         } catch {
             try? Self.unlinkItem(at: resolvedDstTmpName)
@@ -193,10 +193,10 @@ extension CopyItemHandler {
 
         #if canImport(Darwin)
         if dstMetadataHandle != nil {
-            try writeCachedItemFlags(forHandle: dstMetadataHandle!, cachedAttrs: srcAttrs)
+            try writeCachedItemFlags(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
         }
         #else
-        try writeCachedItemFlags(forItemAt: resolvedDstItemName, cachedAttrs: srcAttrs)
+        try writeCachedItemFlags(forItemAt: resolvedDstItemName, srcMetadata: srcMetadata)
         #endif
 
         do {
@@ -318,7 +318,7 @@ extension CopyItemHandler {
             }
         }
 
-        let srcAttrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle!)
+        let srcMetadata = try completeSrcMetadataForCopy(basicInfo, forHandle: srcHandle!)
 
         let reparseDataBuffer: UnsafeOwnedMutableAutoPointer<MAPPED_REPARSE_DATA_BUFFER>
         do {
@@ -348,14 +348,14 @@ extension CopyItemHandler {
         let creationResult = if basicInfo.attributes.contains(.windows.isDirectory) {
             makeWindowsTmpDirForCopy(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-                srcAttrs: srcAttrs,
+                srcMetadata: srcMetadata,
                 context: context,
                 forNamedStreamCopy: !alternateStreams.isEmpty
             )
         } else {
             makeWindowsTmpFileForCopy(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-                srcAttrs: srcAttrs,
+                srcMetadata: srcMetadata,
                 context: context,
                 forNamedStreamCopy: !alternateStreams.isEmpty,
                 encrypted: false
@@ -398,7 +398,7 @@ extension CopyItemHandler {
 
         context.itemContext = .init(
             itemName: itemName,
-            srcAttrs: srcAttrs,
+            srcMetadata: srcMetadata,
             dstFinalPermissions: finalPermissions,
             restoresSrcAccessTime: options.preserveSrcAccessTime,
             contentContext: .init(

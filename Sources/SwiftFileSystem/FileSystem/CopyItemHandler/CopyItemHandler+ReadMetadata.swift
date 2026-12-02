@@ -35,7 +35,7 @@ extension CopyItemHandler {
 
     /// What the copy reads of an item first: its kind, identifier, times and attributes, and on POSIX its mode and its
     /// owner and group, which come with the same `stat`. The copy decides from it what to do with the
-    /// item, and writes back the access time of a source from it. For a source, ``CachedCopySrcItemAttrs`` completes it
+    /// item, and writes back the access time of a source from it. For a source, ``SrcMetadata`` completes it
     /// with what the platform reads apart.
     struct BasicInfo {
 
@@ -65,10 +65,10 @@ extension CopyItemHandler {
 
     }
 
-    /// The attributes of a source item as the copy is to write them: its ``BasicInfo``, completed with what the
-    /// platform reads apart (``completeSrcAttrsForCopy(_:forHandle:)``). A member not selected in `membersToWrite` is
+    /// The metadata of a source item as the copy is to write it: its ``BasicInfo``, completed with what the platform
+    /// reads apart (``completeSrcMetadataForCopy(_:forHandle:)``). A member not selected in `membersToWrite` is
     /// left out.
-    struct CachedCopySrcItemAttrs: ~Copyable {
+    struct SrcMetadata: ~Copyable {
 
         let basicInfo: BasicInfo
         let membersToWrite: FileOperationOptions.MetadataCopyOptions
@@ -238,18 +238,18 @@ extension CopyItemHandler {
     }
 
 
-    /// Completes `basicInfo`, read through `handle`, into the attributes of the source item as the copy is to write
-    /// them, reading through the same handle what the selected metadata needs besides: on Windows the security
+    /// Completes `basicInfo`, read through `handle`, into the metadata of the source item as the copy is to write
+    /// it, reading through the same handle what the selected metadata needs besides: on Windows the security
     /// descriptor (the permissions, the owner and group) and the extended attributes, on Linux and Android the inode
     /// flags. A member that cannot be read is reported with its own operation and left out: the item is still copied.
     ///
     /// A regular file or a link is completed once the check of its destination has passed, so an item left as it is,
     /// or that fails before, has only its basic info read. A directory is completed before it is created or entered,
     /// which needs it.
-    mutating func completeSrcAttrsForCopy(
+    mutating func completeSrcMetadataForCopy(
         _ basicInfo: BasicInfo,
         forHandle handle: borrowing UnsafeSystemHandle
-    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs {
+    ) throws(RecursiveCopyAbortError) -> SrcMetadata {
 
         #if canImport(WinSDK)
 
@@ -288,13 +288,13 @@ extension CopyItemHandler {
 
     #if !canImport(WinSDK)
     /// Completes `basicInfo`, read by name from the item at `resolvedItemName`, as
-    /// ``completeSrcAttrsForCopy(_:forHandle:)`` does through a handle. On Linux and Android, the inode flags of a
+    /// ``completeSrcMetadataForCopy(_:forHandle:)`` does through a handle. On Linux and Android, the inode flags of a
     /// directory or a regular file are read through an open of their own: a link has none, and a special file is not
     /// opened, as a fifo would block the open.
-    mutating func completeSrcAttrsForCopy(
+    mutating func completeSrcMetadataForCopy(
         _ basicInfo: BasicInfo,
         forItemAt resolvedItemName: ResolvedItemName
-    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs {
+    ) throws(RecursiveCopyAbortError) -> SrcMetadata {
 
         #if os(Linux) || os(Android)
 
