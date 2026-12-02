@@ -266,6 +266,108 @@ extension ResourceLifetimeTests.OperationLeakTests {
     }
 
 
+    // The copy ends at its root in its first step, once it has made the directory context and, on
+    // Windows, opened the existing target, which is the source root. It reports nothing there, so
+    // the test checks that the first step completes the copy.
+    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    func `Copy of a directory onto itself does not leak resources`(
+        option: FileOperationOptions.CopyTargetExistOption
+    ) throws {
+
+        let src = try workspace.makeFixture(at: "src", sampleTreeFixture)
+
+        // Nothing is written, so every copy starts from the same tree.
+        try LeakChecker.expectNoLeak {
+            var handler = CopyItemHandler(
+                srcRootPath: src,
+                dstRootPath: src,
+                options: .init(existingTarget: option),
+                errorStrategy: .collectAndReturn
+            )
+            // Required: the result of a copy that has not completed cannot be read.
+            try #require(handler.copyStep() == .completed)
+            #expect(handler.reportResult().makeItemErrorReport() == nil)
+        }
+
+    }
+
+
+    // The source directory found to be the destination root is left out once its basic info has been
+    // read, on Windows through a handle opened on it.
+    @Test
+    func `Copy reaching its destination root inside the source does not leak resources`() throws {
+
+        // No link, which the copy could only make with the privilege to create links.
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file": .file(contents: "contents"),
+                "sub": [
+                    "nested": .file(contents: "nested contents")
+                ],
+            ]
+        )
+        let dst = src.appending("copy")
+        // Far above the steps the copy takes: one that missed its destination root would copy into
+        // its own output level after level.
+        let stepLimit = 100
+
+        try LeakChecker.expectNoLeak {
+            var handler = CopyItemHandler(
+                srcRootPath: src,
+                dstRootPath: dst,
+                errorStrategy: .collectAndReturn
+            )
+            var steps = 1
+            while handler.copyStep() == .paused {
+                steps += 1
+                try #require(steps <= stepLimit, "The copy did not complete within \(stepLimit) steps")
+            }
+            let report = handler.reportResult().makeItemErrorReport()
+            #expect(
+                report?.errors.contains {
+                    $0.itemRelativePath == "copy"
+                        && $0.operation == .copyContents
+                        && $0.kind == .invalidInput
+                } == true
+            )
+            try fileSystem.removeItem(at: dst)
+        }
+
+    }
+
+
+    // The existing directory of the destination found to be the source root is left out, on Windows
+    // once it has been opened.
+    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    func `Copy meeting its source root inside the destination does not leak resources`(
+        option: FileOperationOptions.CopyTargetExistOption
+    ) throws {
+
+        let dst = try workspace.makeFixture(at: "dst", ["sub": ["sub": [:]]])
+        let src = dst.appending("sub")
+
+        // The source holds only the directory whose target is the source root, so no copy adds an
+        // entry and the copies repeat on the same tree.
+        try LeakChecker.expectNoLeak {
+            let report = fileSystem.copyItem(
+                at: src,
+                to: dst,
+                options: .init(existingTarget: option),
+                errorStrategy: .collectAndReturn
+            ).makeItemErrorReport()
+            #expect(
+                report?.errors.contains {
+                    $0.itemRelativePath == "sub"
+                        && $0.operation == .copyContents
+                        && $0.kind == .invalidInput
+                } == true
+            )
+        }
+
+    }
+
+
     @Test
     func `Copy reporting a sub-tree error does not leak resources`() throws {
 

@@ -75,6 +75,45 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
     }
 
 
+    // A directory root otherwise pauses after its first step, with the copy of its entries ahead. Onto
+    // itself the copy ends in that step, at the existing target found to be the source root.
+    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    func `A directory copied onto itself completes in its first step without errors`(
+        option: FileOperationOptions.CopyTargetExistOption
+    ) throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file": .file(contents: "file contents"),
+                "sub": [
+                    "nested": .file(contents: "nested contents")
+                ],
+            ]
+        )
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        // Nothing is to be written, which unchanged status-change times show only once the clock has
+        // passed the latest of them.
+        try Support.waitForFileTimeClock(toPassChangesIn: srcSnapshot)
+        var handler = CopyItemHandler(
+            srcRootPath: src,
+            dstRootPath: src,
+            options: .init(existingTarget: option),
+            cancellationToken: .init(),
+            errorStrategy: .collectAndReturn
+        )
+
+        #expect(handler.copyStep() == .completed)
+        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
+        #expect(handler.errorCollector.errors.value == nil)
+        // A step after completion changes nothing.
+        #expect(handler.copyStep() == .completed)
+        #expect(CopyTests.sessionState(of: handler) == .ended(cancelled: false))
+        try Support.expectTree(at: src, matches: srcSnapshot, using: .unchanged.excluding(.accessTime))
+
+    }
+
+
     // `windowsPreserveExactDacl` changes how Windows creates the staged file and does nothing
     // elsewhere; the staging is the same either way.
     @Test(arguments: [false, true], [false, true])

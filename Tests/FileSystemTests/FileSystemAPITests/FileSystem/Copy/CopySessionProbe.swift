@@ -51,7 +51,7 @@ extension FileSystemAPITests.CopyTests {
 
 
     /// Steps `handler` until `condition` holds and returns the number of steps taken; fails the
-    /// test if the copy completes or `stepLimit` steps pass first.
+    /// test if the copy completes or `defaultStepLimit` steps pass first.
     @discardableResult
     static func step<S: CopyErrorStrategy>(
         _ handler: inout CopyItemHandler<S>,
@@ -61,8 +61,8 @@ extension FileSystemAPITests.CopyTests {
         var steps = 0
         while try !condition(handler) {
             try #require(
-                steps < stepLimit,
-                "The copy did not reach the expected state within \(stepLimit) steps",
+                steps < defaultStepLimit,
+                "The copy did not reach the expected state within \(defaultStepLimit) steps",
                 sourceLocation: sourceLocation
             )
             let result = handler.copyStep()
@@ -78,10 +78,12 @@ extension FileSystemAPITests.CopyTests {
 
 
     /// Steps `handler` to completion and returns the number of steps taken, counting the one
-    /// that completed the copy.
+    /// that completed the copy. A copy that has not completed within `stepLimit` steps fails the
+    /// test.
     @discardableResult
     static func stepToCompletion<S: CopyErrorStrategy>(
         _ handler: inout CopyItemHandler<S>,
+        stepLimit: Int = defaultStepLimit,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Int {
         var steps = 1
@@ -97,6 +99,6 @@ extension FileSystemAPITests.CopyTests {
     }
 
 
-    private static let stepLimit = 10_000
+    static let defaultStepLimit = 10_000
 
 }
