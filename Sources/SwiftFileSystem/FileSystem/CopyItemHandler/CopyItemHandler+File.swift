@@ -151,7 +151,7 @@ extension CopyItemHandler {
         // file stays closed to group and others until then. It starts with the group of its parent or of the process,
         // which may not be the group the source permissions are meant for, and a handle opened meanwhile keeps its
         // access
-        let creationPermissions = srcMetadata.permission?.intersection(
+        let creationPermissions = srcMetadata.permissions?.intersection(
             srcMetadata.ownership != nil ? .ownerReadWriteExecute : .init(rawValue: 0o777)
         )
         do {

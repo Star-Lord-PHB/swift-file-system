@@ -187,7 +187,7 @@ extension CopyItemHandler {
         var permissionsFailure: LowLevelError? = nil
 
         // Then the mode
-        if let srcPermissions = srcMetadata.permission {
+        if let srcPermissions = srcMetadata.permissions {
             // Without the identity of the source, setuid and setgid stay out and sticky still goes along
             let modeToWrite = hasSrcOwnershipWritten ? srcPermissions : srcPermissions.subtracting([.setUserID, .setGroupID])
             // Nothing read yet, or the read back failed. If this read fails too it is not reported, every mode of the
@@ -448,7 +448,7 @@ extension CopyItemHandler {
     ) throws(RecursiveCopyAbortError) {
         // Write both before reporting either, so an abort on the owner and group still leaves the final mode in place
         let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: srcMetadata.permission,
+            srcPermissions: srcMetadata.permissions,
             ownership: srcMetadata.ownership,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
@@ -473,7 +473,7 @@ extension CopyItemHandler {
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
         let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: srcMetadata.permission,
+            srcPermissions: srcMetadata.permissions,
             ownership: srcMetadata.ownership,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
@@ -502,7 +502,7 @@ extension CopyItemHandler {
     /// instead: Linux and Android use it relative to the `O_PATH` descriptor they hold (`"."`), for a directory an
     /// abort leaves on the stack and for one that cannot be reopened for reading at its commit.
     ///
-    /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`srcMetadata.permission` is set),
+    /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`srcMetadata.permissions` is set),
     /// the commit is gone through as usual, owner and group included
     /// (``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``).
     /// Otherwise, as for a skipped directory, the owner and group are left, and only the owner bits added on entry
@@ -514,10 +514,10 @@ extension CopyItemHandler {
         isExistingDir: Bool,
     ) {
         _ = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: srcMetadata.permission,
+            srcPermissions: srcMetadata.permissions,
             // On abort, ownership should be written together if permissions copy is required. Otherwise, we
             // are just clearing the added owner bits and ownership doesn't have to be written.
-            ownership: srcMetadata.permission != nil ? srcMetadata.ownership : nil,
+            ownership: srcMetadata.permissions != nil ? srcMetadata.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
             readInfoOperation: { () throws(LowLevelError) in 
@@ -540,10 +540,10 @@ extension CopyItemHandler {
         isExistingDir: Bool,
     ) {
         _ = Self.writeDirOwnershipAndPermissions(
-            srcPermissions: srcMetadata.permission,
+            srcPermissions: srcMetadata.permissions,
             // On abort, ownership should be written together if permissions copy is required. Otherwise, we
             // are just clearing the added owner bits and ownership doesn't have to be written.
-            ownership: srcMetadata.permission != nil ? srcMetadata.ownership : nil,
+            ownership: srcMetadata.permissions != nil ? srcMetadata.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
             readInfoOperation: { () throws(LowLevelError) in

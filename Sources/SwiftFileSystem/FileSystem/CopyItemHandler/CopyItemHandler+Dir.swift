@@ -369,7 +369,7 @@ extension CopyItemHandler {
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
         // Only rwx at mkdir, the special bits come at the commit. With the owner and group to copy too, only the owner
         // gets in until then
-        let creationPermissions = srcMetadata.permission.map { srcPermissions in
+        let creationPermissions = srcMetadata.permissions.map { srcPermissions in
             srcMetadata.ownership != nil
                 ? FilePermissions.ownerReadWriteExecute
                 : srcPermissions.intersection(.init(rawValue: 0o777)).union(.ownerReadWriteExecute)

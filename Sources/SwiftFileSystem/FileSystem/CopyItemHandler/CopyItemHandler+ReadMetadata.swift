@@ -116,7 +116,7 @@ extension CopyItemHandler {
         #else
         /// The mode of the source with its special bits, when ``FileOperationOptions/MetadataCopyOptions/permissions``
         /// is selected.
-        var permission: FilePermissions? {
+        var permissions: FilePermissions? {
             membersToWrite.contains(.permissions) ? basicInfo.permissions : nil
         }
         /// The owner and group of the source, when ``FileOperationOptions/MetadataCopyOptions/ownership`` is
