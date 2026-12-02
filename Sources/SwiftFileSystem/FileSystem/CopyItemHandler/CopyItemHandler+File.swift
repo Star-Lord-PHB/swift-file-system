@@ -77,7 +77,7 @@ extension CopyItemHandler {
             return
         }
 
-        guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return }
+        guard let basicInfo = try readSrcBasicInfo(forHandle: srcHandle) else { return }
 
         #if canImport(WinSDK)
         try startCopyFileWindows(from: srcHandle, itemName: itemName, basicInfo: basicInfo, context: &context)

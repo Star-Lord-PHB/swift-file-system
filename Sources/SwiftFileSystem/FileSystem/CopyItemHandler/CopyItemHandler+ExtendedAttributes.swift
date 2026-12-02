@@ -21,7 +21,7 @@ extension CopyItemHandler {
     /// `FILE_READ_EA`.
     ///
     /// A file system without extended attributes fails with kind `.unsupported`.
-    fileprivate static func _getWindowsExtendedAttributes(
+    fileprivate static func getWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle
     ) throws(LowLevelError) -> OpaqueExtendedAttributeList? {
 
@@ -78,12 +78,15 @@ extension CopyItemHandler {
     }
 
 
-    mutating func getWindowsExtendedAttributes(
+    /// Reads the extended attributes of the source item behind `handle` that are to be copied: `nil` when
+    /// ``FileOperationOptions/MetadataCopyOptions/extendedAttributes`` is not selected, the item has none, or the
+    /// source file system has none. A failure to read them is reported, and the item is copied without them.
+    mutating func readWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle
     ) throws(RecursiveCopyAbortError) -> OpaqueExtendedAttributeList? {
         if options.metadataCopyOptions.contains(.extendedAttributes) {
             do {
-                return try Self._getWindowsExtendedAttributes(forHandle: handle)
+                return try Self.getWindowsExtendedAttributes(forHandle: handle)
             } catch where error.kind == .unsupported {
                 // ignored
             } catch {

@@ -147,7 +147,7 @@ extension CopyItemHandler {
     ///   ``RecursiveCopyResult/ItemOperation/copyPermissions``.
     ///
     /// A symbolic link on Linux has no mode to write (`EOPNOTSUPP`), which is not reported.
-    fileprivate mutating func writeOwnershipAndPermissions(
+    fileprivate mutating func _writeOwnershipAndPermissions(
         srcMetadata: borrowing SrcMetadata,
         readInfoOperation: () throws(LowLevelError) -> BasicInfo,
         writeOwnershipOperation: (PlatformIdentity?, PlatformIdentity?) throws(LowLevelError) -> Void,
@@ -233,13 +233,13 @@ extension CopyItemHandler {
 
     /// Writes the owner, group and mode of the source to a regular file or a symbolic link of the copy through
     /// `handle`, as
-    /// ``writeOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``_writeOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {
-        try writeOwnershipAndPermissions(
+        try _writeOwnershipAndPermissions(
             srcMetadata: srcMetadata,
             readInfoOperation: { () throws(LowLevelError) in try Self.basicInfo(forHandle: handle) },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in try handle.fchown(owner: owner, group: group) },
@@ -251,13 +251,13 @@ extension CopyItemHandler {
     #if !canImport(Darwin)
     /// Writes the owner, group and mode of the source to the symbolic link at `resolvedItemName`, which cannot be
     /// opened outside Darwin, as
-    /// ``writeOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``_writeOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeOwnershipAndPermissions(
         forItemAt resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {
-        try writeOwnershipAndPermissions(
+        try _writeOwnershipAndPermissions(
             srcMetadata: srcMetadata,
             readInfoOperation: { () throws(LowLevelError) in 
                 try Self.basicInfo(forItemAt: resolvedItemName)
@@ -310,7 +310,7 @@ extension CopyItemHandler {
     /// Every mode is written through ``writeModeRetryingSpecialBits(_:currentMode:writeModeOperation:)``, and only
     /// when the directory does not have it yet. When `C0` cannot be read, nothing is written, and the error is the
     /// failure of what was to be written.
-    fileprivate static func writeDirOwnershipAndPermissions(
+    fileprivate static func _writeDirOwnershipAndPermissions(
         srcPermissions: FilePermissions?,
         ownership: PosixOwnership?,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
@@ -434,7 +434,7 @@ extension CopyItemHandler {
 
 
     /// Writes the owner, group and mode of a directory of the copy through `handle` at its commit, as
-    /// ``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``_writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes, then reports the failures: with ``RecursiveCopyResult/ItemOperation/copyOwnership`` first, then with
     /// ``RecursiveCopyResult/ItemOperation/copyPermissions``.
     ///
@@ -447,7 +447,7 @@ extension CopyItemHandler {
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
         // Write both before reporting either, so an abort on the owner and group still leaves the final mode in place
-        let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
+        let (ownershipFailure, permissionsFailure) = Self._writeDirOwnershipAndPermissions(
             srcPermissions: srcMetadata.permissions,
             ownership: srcMetadata.ownership,
             dirPermissionsState: dirPermissionsState,
@@ -472,7 +472,7 @@ extension CopyItemHandler {
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
-        let (ownershipFailure, permissionsFailure) = Self.writeDirOwnershipAndPermissions(
+        let (ownershipFailure, permissionsFailure) = Self._writeDirOwnershipAndPermissions(
             srcPermissions: srcMetadata.permissions,
             ownership: srcMetadata.ownership,
             dirPermissionsState: dirPermissionsState,
@@ -504,16 +504,16 @@ extension CopyItemHandler {
     ///
     /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`srcMetadata.permissions` is set),
     /// the commit is gone through as usual, owner and group included
-    /// (``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``).
+    /// (``_writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``).
     /// Otherwise, as for a skipped directory, the owner and group are left, and only the owner bits added on entry
     /// are removed.
-    static func writeDirOwnershipAndPermissionsBestEffortNoReport(
+    static func writeDirOwnershipAndPermissionsNoReport(
         forHandle handle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
     ) {
-        _ = Self.writeDirOwnershipAndPermissions(
+        _ = Self._writeDirOwnershipAndPermissions(
             srcPermissions: srcMetadata.permissions,
             // On abort, ownership should be written together if permissions copy is required. Otherwise, we
             // are just clearing the added owner bits and ownership doesn't have to be written.
@@ -533,13 +533,13 @@ extension CopyItemHandler {
     }
 
 
-    static func writeDirOwnershipAndPermissionsBestEffortNoReport(
+    static func writeDirOwnershipAndPermissionsNoReport(
         forItemAt resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
     ) {
-        _ = Self.writeDirOwnershipAndPermissions(
+        _ = Self._writeDirOwnershipAndPermissions(
             srcPermissions: srcMetadata.permissions,
             // On abort, ownership should be written together if permissions copy is required. Otherwise, we
             // are just clearing the added owner bits and ownership doesn't have to be written.

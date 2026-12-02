@@ -222,7 +222,7 @@ extension CopyItemHandler {
 
     /// Reads the ``BasicInfo`` of the source item `handle` refers to. Returns `nil`, once the error is reported
     /// (``RecursiveCopyResult/ItemOperation/getSrcMetadata``), when it cannot be read: the item is then left out.
-    mutating func getSrcBasicInfo(forHandle handle: borrowing UnsafeSystemHandle) throws(RecursiveCopyAbortError) -> BasicInfo? {
+    mutating func readSrcBasicInfo(forHandle handle: borrowing UnsafeSystemHandle) throws(RecursiveCopyAbortError) -> BasicInfo? {
         return try errorCollector.execute(operation: .getSrcMetadata) {
             try Self.basicInfo(forHandle: handle)
         }
@@ -230,8 +230,8 @@ extension CopyItemHandler {
 
 
     /// Reads the ``BasicInfo`` of the source item at `resolvedItemName`, without following it, as
-    /// ``getSrcBasicInfo(forHandle:)`` does through a handle.
-    mutating func getSrcBasicInfo(forItemAt resolvedItemName: ResolvedItemName) throws(RecursiveCopyAbortError) -> BasicInfo? {
+    /// ``readSrcBasicInfo(forHandle:)`` does through a handle.
+    mutating func readSrcBasicInfo(forItemAt resolvedItemName: ResolvedItemName) throws(RecursiveCopyAbortError) -> BasicInfo? {
         return try errorCollector.execute(operation: .getSrcMetadata) {
             try Self.basicInfo(forItemAt: resolvedItemName)
         }
@@ -254,7 +254,7 @@ extension CopyItemHandler {
         #if canImport(WinSDK)
 
         let securityResult = try readWindowsSrcSecurityForCopy(forHandle: handle)
-        let extendedAttributes = try getWindowsExtendedAttributes(forHandle: handle)
+        let extendedAttributes = try readWindowsExtendedAttributes(forHandle: handle)
 
         return .init(
             basicInfo: basicInfo,

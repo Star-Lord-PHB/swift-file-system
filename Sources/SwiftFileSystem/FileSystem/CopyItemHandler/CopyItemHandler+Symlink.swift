@@ -33,13 +33,13 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .copyContents)
             return
         }
-        guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return }
+        guard let basicInfo = try readSrcBasicInfo(forHandle: srcHandle) else { return }
 
         try copySymlinkWindows(from: srcHandle, itemName: itemName, basicInfo: basicInfo, context: &context)
 
         #else
 
-        guard let basicInfo = try getSrcBasicInfo(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))) else {
+        guard let basicInfo = try readSrcBasicInfo(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))) else {
             return
         }
 

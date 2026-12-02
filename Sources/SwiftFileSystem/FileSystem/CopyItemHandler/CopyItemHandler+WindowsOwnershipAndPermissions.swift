@@ -269,7 +269,7 @@ extension CopyItemHandler {
             return
         }
 
-        let (ownershipFailure, permissionsFailure) = Self.writeOwnershipAndPermissionsBestEffort(
+        let (ownershipFailure, permissionsFailure) = Self.writeOwnershipAndPermissionsRetryingApart(
             forHandle: handle, 
             owner: ownerToWrite, group: groupToWrite,
             finalPermissions: finalPermissions, 
@@ -310,11 +310,12 @@ extension CopyItemHandler {
     }
 
 
-    /// Writes `owner` and `group` (`nil` when they need no writing) with the DACL that goes along, falling back as step 3
-    /// of ``writeOwnershipAndPermissions(forHandle:srcMetadata:finalPermissions:isExistingDir:)`` describes.
-    /// Returns the failure of the owner (that of the first write) or else of the group (that of the last write with it),
-    /// and that of the final DACL (that of the last write with it).
-    fileprivate static func writeOwnershipAndPermissionsBestEffort(
+    /// Writes `owner` and `group` (`nil` when they need no writing) with the DACL that goes along, retrying the members
+    /// apart as step 3 of ``writeOwnershipAndPermissions(forHandle:srcMetadata:finalPermissions:isExistingDir:)``
+    /// describes: the owner is then left out, not retried alone. Returns the failure of the owner (that of the first
+    /// write) or else of the group (that of the last write with it), and that of the final DACL (that of the last write
+    /// with it).
+    fileprivate static func writeOwnershipAndPermissionsRetryingApart(
         forHandle handle: borrowing UnsafeSystemHandle,
         owner: WindowsSid?,
         group: WindowsSid?,
@@ -329,11 +330,11 @@ extension CopyItemHandler {
 
         do {
             if let nonFinalizedPermissions = finalPermissions.nonFinalizedPermissions {
-                try writeWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: nonFinalizedPermissions)
+                try setWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: nonFinalizedPermissions)
             } else if owner != nil, Self.hasOwnerRightsEntries(inDaclOf: currentSD.view) {
-                try writeWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: currentSD.view)
+                try setWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: currentSD.view)
             } else {
-                try writeWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: nil)
+                try setWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: nil)
             }
             return (nil, nil)
         } catch {
@@ -345,7 +346,7 @@ extension CopyItemHandler {
             ownershipError = lastError
             if group != nil || finalPermissions.hasNonFinalizedPermissions {
                 do {
-                    try writeWindowsSecurity(forHandle: handle, owner: nil, group: group, daclOf: finalPermissions.nonFinalizedPermissions)
+                    try setWindowsSecurity(forHandle: handle, owner: nil, group: group, daclOf: finalPermissions.nonFinalizedPermissions)
                     return (ownershipError, nil)
                 } catch {
                     lastError = error
@@ -358,12 +359,12 @@ extension CopyItemHandler {
         if group != nil, finalPermissions.hasNonFinalizedPermissions {
             // Group and DACL apart. Only when both are left: with one of them, the last write was that one alone already
             do throws(LowLevelError) {
-                try writeWindowsSecurity(forHandle: handle, owner: nil, group: group, daclOf: nil)
+                try setWindowsSecurity(forHandle: handle, owner: nil, group: group, daclOf: nil)
             } catch {
                 ownershipError = ownershipError ?? error
             }
             do throws(LowLevelError) {
-                try writeWindowsSecurity(forHandle: handle, owner: nil, group: nil, daclOf: finalPermissions.nonFinalizedPermissions)
+                try setWindowsSecurity(forHandle: handle, owner: nil, group: nil, daclOf: finalPermissions.nonFinalizedPermissions)
             } catch {
                 permissionsError = error
             }
@@ -416,7 +417,7 @@ extension CopyItemHandler {
     /// Writes `owner`, `group` and the DACL of `sd` through `handle` in one call, leaving out the `nil` members. The
     /// owner and group `sd` may have are not written. A DACL marked auto-inherited is written with
     /// `SE_DACL_AUTO_INHERIT_REQ`, as without the owner and group.
-    fileprivate static func writeWindowsSecurity(
+    fileprivate static func setWindowsSecurity(
         forHandle handle: borrowing UnsafeSystemHandle,
         owner: WindowsSid?,
         group: WindowsSid?,

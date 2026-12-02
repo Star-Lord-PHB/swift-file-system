@@ -393,7 +393,7 @@ extension CopyItemHandler {
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
         } catch {
-            Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+            Self.writeDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
                 srcMetadata: srcMetadata,
                 dirPermissionsState: permissionsState,
@@ -440,7 +440,7 @@ extension CopyItemHandler {
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
         } catch {
-            Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+            Self.writeDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
                 srcMetadata: srcMetadata,
                 dirPermissionsState: permissionsState,
@@ -481,7 +481,7 @@ extension CopyItemHandler {
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
         } catch {
-            Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+            Self.writeDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
                 srcMetadata: .init(basicInfo: srcMetadata.basicInfo, membersToWrite: []),
                 dirPermissionsState: permissionsState,
@@ -571,7 +571,7 @@ extension CopyItemHandler {
         }
         let rawSrcHandle = srcHandle.unsafeRawHandle // for bypassing compiler bug
 
-        guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return nil }
+        guard let basicInfo = try readSrcBasicInfo(forHandle: srcHandle) else { return nil }
         let checkedIdentifier = CheckedFileIdentifier(
             basicInfo.identifier,
             treatZeroFileIdAsValid: itemName.isCopyRoot && IsRootDirectory(rawSrcHandle)
@@ -579,7 +579,7 @@ extension CopyItemHandler {
 
         #else
 
-        guard let basicInfo = try getSrcBasicInfo(forItemAt: resolvedSrcDirName) else { return nil }
+        guard let basicInfo = try readSrcBasicInfo(forItemAt: resolvedSrcDirName) else { return nil }
         let checkedIdentifier = CheckedFileIdentifier(basicInfo.identifier)
 
         #endif
@@ -624,14 +624,14 @@ extension CopyItemHandler {
                     finalPermissions: state.permissionsState.finalPermissions
                 )
                 #elseif os(Linux) || os(Android)
-                Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+                Self.writeDirOwnershipAndPermissionsNoReport(
                     forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
                     srcMetadata: state.srcMetadata,
                     dirPermissionsState: state.permissionsState,
                     isExistingDir: state.isExistingDir
                 )
                 #else
-                Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+                Self.writeDirOwnershipAndPermissionsNoReport(
                     forHandle: state.dstHandle,
                     srcMetadata: state.srcMetadata,
                     dirPermissionsState: state.permissionsState,
@@ -718,7 +718,7 @@ extension CopyItemHandler {
             try writeFileTimes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
         } catch {
             // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-            Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+            Self.writeDirOwnershipAndPermissionsNoReport(
                 forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
             throw error
@@ -750,7 +750,7 @@ extension CopyItemHandler {
                 try writeFileTimes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-                Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+                Self.writeDirOwnershipAndPermissionsNoReport(
                     forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
                 )
                 throw error
@@ -769,7 +769,7 @@ extension CopyItemHandler {
                 try writeFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-                Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
+                Self.writeDirOwnershipAndPermissionsNoReport(
                     forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
                     srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
                 )

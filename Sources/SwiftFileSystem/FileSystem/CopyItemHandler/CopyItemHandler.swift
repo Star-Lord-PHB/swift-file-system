@@ -231,7 +231,7 @@ extension CopyItemHandler {
                 }
                 // Only the kind of the root: each copy reads the root again as it reads an item of its kind in a tree,
                 // through the handle it opens of it, or by name where it reads it by name
-                guard let rootBasicInfo = try getSrcBasicInfo(forItemAt: resolveItemName(.copyRoot, relativeTo: .src(nil))) else {
+                guard let rootBasicInfo = try readSrcBasicInfo(forItemAt: resolveItemName(.copyRoot, relativeTo: .src(nil))) else {
                     try errorCollector.abort()
                 }
 
