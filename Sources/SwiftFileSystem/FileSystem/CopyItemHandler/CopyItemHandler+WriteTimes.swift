@@ -92,7 +92,19 @@ extension CopyItemHandler {
             accessTime: currentInfo?.times.lastAccess
         )
         guard needsRestore else { return }
-        try? setTimes(for: resolvedItemName, access: srcBasicInfo.times.lastAccess, modification: nil, creation: nil)
+        if let parentHandle = resolvedItemName.dirHandle {
+            try? InternalFS.setTimes(
+                forDescendantAt: resolvedItemName.path, inDir: parentHandle,
+                access: srcBasicInfo.times.lastAccess, modification: nil, creation: nil,
+                followSymlink: false
+            )
+        } else {
+            try? InternalFS.setTimes(
+                forItemAt: resolvedItemName.path,
+                access: srcBasicInfo.times.lastAccess, modification: nil, creation: nil,
+                followSymlink: false
+            )
+        }
     }
     #endif
 
@@ -107,29 +119,6 @@ extension CopyItemHandler {
         if let identifier, identifier != srcBasicInfo.identifier { return false }
         if let accessTime, accessTime == srcBasicInfo.times.lastAccess { return false }
         return true
-    }
-
-
-    static func setTimes(
-        for itemName: ResolvedItemName, 
-        access: FileTimeSpec?, 
-        modification: FileTimeSpec?, 
-        creation: FileTimeSpec?
-    ) throws(LowLevelError) {
-        if let parentHandle = itemName.dirHandle {
-            #if canImport(WinSDK)
-            try parentHandle
-                .reOpen(at: itemName.path, withAccess: .writeAttributes, openOptions: .openReparsePoint)
-                .setTimes(access: access, modification: modification, creation: creation)
-            #else
-            try InternalFS.setTimes(
-                forDescendantAt: itemName.path, inDir: parentHandle,
-                access: access, modification: modification, creation: creation, followSymlink: false
-            )
-            #endif
-        } else {
-            try InternalFS.setTimes(forItemAt: itemName.path, access: access, modification: modification, creation: creation, followSymlink: false)
-        }
     }
 
 }
