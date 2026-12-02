@@ -60,7 +60,7 @@ extension CopyItemHandler {
     #endif
 
 
-    mutating func writeCachedItemFlags(
+    mutating func writeItemFlags(
         forHandle handle: borrowing UnsafeSystemHandle, 
         srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
@@ -117,7 +117,7 @@ extension CopyItemHandler {
 
 
     #if !canImport(WinSDK) && !canImport(Darwin)
-    mutating func writeCachedItemFlags(
+    mutating func writeItemFlags(
         forItemAt resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }

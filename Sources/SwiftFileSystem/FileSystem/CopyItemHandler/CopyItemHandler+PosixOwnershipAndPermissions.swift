@@ -147,7 +147,7 @@ extension CopyItemHandler {
     ///   ``RecursiveCopyResult/ItemOperation/copyPermissions``.
     ///
     /// A symbolic link on Linux has no mode to write (`EOPNOTSUPP`), which is not reported.
-    fileprivate mutating func writeCachedOwnershipAndPermissions(
+    fileprivate mutating func writeOwnershipAndPermissions(
         srcMetadata: borrowing SrcMetadata,
         readInfoOperation: () throws(LowLevelError) -> BasicInfo,
         writeOwnershipOperation: (PlatformIdentity?, PlatformIdentity?) throws(LowLevelError) -> Void,
@@ -233,13 +233,13 @@ extension CopyItemHandler {
 
     /// Writes the owner, group and mode of the source to a regular file or a symbolic link of the copy through
     /// `handle`, as
-    /// ``writeCachedOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``writeOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
-    mutating func writeCachedOwnershipAndPermissions(
+    mutating func writeOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {
-        try writeCachedOwnershipAndPermissions(
+        try writeOwnershipAndPermissions(
             srcMetadata: srcMetadata,
             readInfoOperation: { () throws(LowLevelError) in try Self.basicInfo(forHandle: handle) },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in try handle.fchown(owner: owner, group: group) },
@@ -251,13 +251,13 @@ extension CopyItemHandler {
     #if !canImport(Darwin)
     /// Writes the owner, group and mode of the source to the symbolic link at `resolvedItemName`, which cannot be
     /// opened outside Darwin, as
-    /// ``writeCachedOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``writeOwnershipAndPermissions(srcMetadata:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
-    mutating func writeCachedOwnershipAndPermissions(
+    mutating func writeOwnershipAndPermissions(
         forItemAt resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {
-        try writeCachedOwnershipAndPermissions(
+        try writeOwnershipAndPermissions(
             srcMetadata: srcMetadata,
             readInfoOperation: { () throws(LowLevelError) in 
                 try Self.basicInfo(forItemAt: resolvedItemName)

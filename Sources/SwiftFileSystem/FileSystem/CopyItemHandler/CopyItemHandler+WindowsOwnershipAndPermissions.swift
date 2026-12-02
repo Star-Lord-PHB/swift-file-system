@@ -228,7 +228,7 @@ extension CopyItemHandler {
     /// At most one failure is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership``: that of the owner when
     /// it does not take, then that of the group, then that of the read back. None when the read of the source already
     /// reported a missing member. The DACL reports as it does without the owner and group.
-    mutating func writeCachedOwnershipAndPermissions(
+    mutating func writeOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata,
         finalPermissions: borrowing ItemFinalPermissions,
@@ -311,7 +311,7 @@ extension CopyItemHandler {
 
 
     /// Writes `owner` and `group` (`nil` when they need no writing) with the DACL that goes along, falling back as step 3
-    /// of ``writeCachedOwnershipAndPermissions(forHandle:srcMetadata:finalPermissions:isExistingDir:)`` describes.
+    /// of ``writeOwnershipAndPermissions(forHandle:srcMetadata:finalPermissions:isExistingDir:)`` describes.
     /// Returns the failure of the owner (that of the first write) or else of the group (that of the last write with it),
     /// and that of the final DACL (that of the last write with it).
     fileprivate static func writeOwnershipAndPermissionsBestEffort(

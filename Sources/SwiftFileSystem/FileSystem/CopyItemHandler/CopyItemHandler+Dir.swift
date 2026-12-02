@@ -715,7 +715,7 @@ extension CopyItemHandler {
             }
             #endif
             // Times before the chown, once the directory belongs to someone else we may not set them anymore
-            try writeCachedFileTimes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
+            try writeFileTimes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
         } catch {
             // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
             Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
@@ -734,7 +734,7 @@ extension CopyItemHandler {
         }
         #endif
 
-        try writeCachedItemFlags(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
+        try writeItemFlags(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
 
         #else
 
@@ -747,7 +747,7 @@ extension CopyItemHandler {
 
             do {
                 // Times before the chown, once the directory belongs to someone else we may not set them anymore
-                try writeCachedFileTimes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
+                try writeFileTimes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
                 Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
@@ -760,13 +760,13 @@ extension CopyItemHandler {
                 forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
-            try writeCachedItemFlags(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
+            try writeItemFlags(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
 
         } else {
 
             do {
                 // Times before the chown, once the directory belongs to someone else we may not set them anymore
-                try writeCachedFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
+                try writeFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
                 Self.writeDirOwnershipAndPermissionsBestEffortNoReport(
@@ -781,7 +781,7 @@ extension CopyItemHandler {
                 srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
-            try writeCachedItemFlags(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
+            try writeItemFlags(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
 
         }
 
@@ -980,21 +980,21 @@ extension CopyItemHandler {
     ) throws(RecursiveCopyAbortError) {
 
         do {
-            try writeCachedExtendedAttributes(forHandle: dstHandle, srcMetadata: srcMetadata)
-            try writeCachedFileTimes(forHandle: dstHandle, srcMetadata: srcMetadata)
+            try writeWindowsExtendedAttributes(forHandle: dstHandle, srcMetadata: srcMetadata)
+            try writeFileTimes(forHandle: dstHandle, srcMetadata: srcMetadata)
         } catch {
             Self.writeNonFinalizedPermissionsNoReport(forHandle: dstHandle, finalPermissions: finalPermissions)
             throw error
         }
 
-        try writeCachedOwnershipAndPermissions(
+        try writeOwnershipAndPermissions(
             forHandle: dstHandle,
             srcMetadata: srcMetadata,
             finalPermissions: finalPermissions,
             isExistingDir: isExistingDir
         )
 
-        try writeCachedItemFlags(forHandle: dstHandle, srcMetadata: srcMetadata)
+        try writeItemFlags(forHandle: dstHandle, srcMetadata: srcMetadata)
 
     }
 

@@ -115,7 +115,7 @@ extension CopyItemHandler {
 
 
     /// Writes the extended attributes of `srcMetadata`, skipped silently when the destination file system has none.
-    mutating func writeCachedExtendedAttributes(
+    mutating func writeWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata
     ) throws(RecursiveCopyAbortError) {

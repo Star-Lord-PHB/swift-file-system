@@ -6,7 +6,7 @@ import PlatformCLib
 
 extension CopyItemHandler {
 
-    mutating func writeCachedFileTimes(
+    mutating func writeFileTimes(
         forHandle handle: borrowing UnsafeSystemHandle, 
         srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
@@ -26,7 +26,7 @@ extension CopyItemHandler {
 
 
     #if !canImport(WinSDK) && !canImport(Darwin)
-    mutating func writeCachedFileTimes(
+    mutating func writeFileTimes(
         forItemAt resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }

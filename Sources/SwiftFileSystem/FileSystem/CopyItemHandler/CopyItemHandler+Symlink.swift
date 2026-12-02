@@ -161,18 +161,18 @@ extension CopyItemHandler {
                 if srcMetadataHandle != nil {
                     try copyDarwinExtendedAttrs(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
                 }
-                try writeCachedFileTimes(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
-                try writeCachedOwnershipAndPermissions(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
+                try writeFileTimes(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
+                try writeOwnershipAndPermissions(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
                 if srcMetadataHandle != nil {
                     try copyDarwinACL(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
                 }
             }
             #else
-            try writeCachedFileTimes(
+            try writeFileTimes(
                 forItemAt: resolvedDstTmpName, srcMetadata: srcMetadata, 
                 ignoringErrorIf: { $0.kind == .unsupported }
             )
-            try writeCachedOwnershipAndPermissions(forItemAt: resolvedDstTmpName, srcMetadata: srcMetadata)
+            try writeOwnershipAndPermissions(forItemAt: resolvedDstTmpName, srcMetadata: srcMetadata)
             #endif
         } catch {
             try? Self.unlinkItem(at: resolvedDstTmpName)
@@ -193,10 +193,10 @@ extension CopyItemHandler {
 
         #if canImport(Darwin)
         if dstMetadataHandle != nil {
-            try writeCachedItemFlags(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
+            try writeItemFlags(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
         }
         #else
-        try writeCachedItemFlags(forItemAt: resolvedDstItemName, srcMetadata: srcMetadata)
+        try writeItemFlags(forItemAt: resolvedDstItemName, srcMetadata: srcMetadata)
         #endif
 
         do {

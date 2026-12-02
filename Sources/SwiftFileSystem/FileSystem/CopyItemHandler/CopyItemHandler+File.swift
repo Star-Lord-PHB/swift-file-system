@@ -209,8 +209,8 @@ extension CopyItemHandler {
             try copyDarwinExtendedAttrs(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
             // Times before the chown, once the file belongs to someone else we may not set them anymore
-            try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
-            try writeCachedOwnershipAndPermissions(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeOwnershipAndPermissions(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
             #if canImport(Darwin)
             try copyDarwinACL(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
             #endif
@@ -238,7 +238,7 @@ extension CopyItemHandler {
 
         //// Atributes are written after the rename to avoid immutable bit block the rename operation.
         do {
-            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
         } catch {
             try? context.close()
             throw error
@@ -445,14 +445,14 @@ extension CopyItemHandler {
 
         do {
             //// Write the extended attributes, times, owner, group and DACL, and attributes to the temp item if needed.
-            try writeCachedExtendedAttributes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
-            try writeCachedFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
-            try writeCachedOwnershipAndPermissions(
+            try writeWindowsExtendedAttributes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeOwnershipAndPermissions(
                 forHandle: context.contentContext.dstHandle,
                 srcMetadata: context.srcMetadata,
                 finalPermissions: context.dstFinalPermissions
             )
-            try writeCachedItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
         } catch {
             discardCopyItemWindows(context: context)
             throw error
