@@ -8,7 +8,7 @@ How `copyItem(at:to:options:errorStrategy:)` copies a file, a symbolic link or a
 
 The destination path names the copy itself, and its parent directory must already exist. For example, copying the directory `photos` to `backup/photos` creates `backup/photos`. When `backup` does not exist, nothing is copied.
 
-> Warning: The copy does not check whether the destination is inside the source. Don't copy a directory into a directory below it, such as `photos` to `photos/backup`. The copy would then copy its own new entries again, one level deeper each time. This goes on until it runs out of a resource, such as open files or disk space.
+The copy checks whether the destination is the source directory or a directory inside it. For example, copying `photos` to `photos/backup` copies everything in `photos` except `backup`, and reports `backup`. [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>) gives the details.
 
 `FileSystem` copies synchronously, and its copy cannot be cancelled. `AsyncFileSystem` copies asynchronously in short steps, and stops when its task is cancelled (see [Cancellation](<doc:#Cancellation>)). Otherwise the two copy in the same way.
 
@@ -28,6 +28,7 @@ The sections below cover each part of a copy:
 
 - [Supported Item Types](<doc:#Supported-Item-Types>) and [Symbolic Links](<doc:#Symbolic-Links>) say which items are copied, and how.
 - [Existing Destination Items](<doc:#Existing-Destination-Items>) says what happens to items already at the destination.
+- [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>) says what happens when the destination is the source directory, or one of the two is inside the other.
 - [Metadata](<doc:#Metadata>) says what goes with each item, such as its times, permissions and owner.
 - [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>) and [Source Access Time](<doc:#Source-Access-Time>) cover two more options.
 - [Error Handling](<doc:#Error-Handling>), [Error Strategies](<doc:#Error-Strategies>) and [Cancellation](<doc:#Cancellation>) say what happens when something fails or the copy is stopped.
@@ -70,7 +71,7 @@ Windows junctions and mount points are not symbolic links, and the copy never co
 ``FileOperationOptions/CopyItemOptions/existingTarget`` decides what happens when an item is already at the destination. It applies to the destination path itself and to each item inside a copied directory. Its three values are:
 
 - ``FileOperationOptions/CopyTargetExistOption/overwrite``, the default, replaces the existing item. When both items are directories, it merges them instead. A directory and an item of another kind never replace each other, as the table below shows.
-- ``FileOperationOptions/CopyTargetExistOption/skip`` keeps the existing item without reporting it. A directory still merges into an existing directory. The copy still reads the source item, so a failure to read it is still reported.
+- ``FileOperationOptions/CopyTargetExistOption/skip`` keeps the existing item without reporting it. A directory still merges into an existing directory. The copy still reads the source directory, so a failure to read it is still reported.
 - ``FileOperationOptions/CopyTargetExistOption/error`` keeps the existing item and reports it with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``. A directory does not merge, so nothing below it is copied.
 
 With ``FileOperationOptions/CopyTargetExistOption/overwrite``, the kinds of the two items decide the result:
@@ -97,7 +98,7 @@ A replaced item is not removed first. The rename that puts the new file or link 
 
 ### Merging Directories
 
-A directory merges into an existing directory with ``FileOperationOptions/CopyTargetExistOption/overwrite`` and with ``FileOperationOptions/CopyTargetExistOption/skip``. This also holds at the destination path itself. For example, copying `photos` to an existing directory `backup` merges the entries of `photos` into `backup`. It does not create `backup/photos`.
+A directory merges into an existing directory with ``FileOperationOptions/CopyTargetExistOption/overwrite`` and with ``FileOperationOptions/CopyTargetExistOption/skip``. This also holds at the destination path itself. For example, copying `photos` to an existing directory `backup` merges the entries of `photos` into `backup`. It does not create `backup/photos`. The copy does not merge into an existing directory that is the source itself (see [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>)).
 
 The copy goes through the entries of the source directory:
 
@@ -110,6 +111,22 @@ For example, say the source `photos` holds `a.jpg` and `b.jpg`, and the existing
 With ``FileOperationOptions/CopyTargetExistOption/skip``, the existing directory gets no metadata from the source directory. Only its entries change. This updates its times, as for any directory that gains entries. With ``FileOperationOptions/CopyTargetExistOption/overwrite``, it gets the selected metadata of the source directory once its entries are done. On Windows, it also gets the named streams of the source (see [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>)). It still keeps some of its own metadata, such as its DACL, owner and group on Windows. The sections under [Metadata](<doc:#Metadata>) give the details.
 
 An existing directory may not let the process write into it. The copy may then open it up for the user running the copy while it copies. It undoes this change when it is done with the directory, also when the copy fails or is cancelled. [POSIX Permissions and Ownership](<doc:#POSIX-Permissions-and-Ownership>) and [Windows DACL and Ownership](<doc:#Windows-DACL-and-Ownership>) say when this happens.
+
+## Copying a Directory into Itself
+
+The destination of a directory copy can be the source directory itself, or a directory inside it. It can also be a directory that holds the source. The copy compares the directories themselves, not their paths. So it also finds these cases when a path is spelled another way, for example with `..` or through a symbolic link to a parent directory. With ``FileOperationOptions/CopyItemSymlinkOption/copyTarget``, a source that is a link counts as the directory it leads to.
+
+A directory copied onto itself, such as `photos` to `photos`, is left as it is. With ``FileOperationOptions/CopyTargetExistOption/overwrite`` and ``FileOperationOptions/CopyTargetExistOption/skip``, the copy ends as soon as it finds that the destination is the source. Nothing is written, and this is not reported. The copy reads the metadata of the source directory before that, so a failure to read it is still reported. With ``FileOperationOptions/CopyTargetExistOption/error``, the destination is reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``, as for any other existing directory.
+
+A directory copied to a directory inside it, such as `photos` to `photos/backup`, copies everything in `photos` except `backup`. When the copy comes to `backup` in the source, it reports it with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/invalidInput``, without a system code. It leaves `backup` out with everything in it, and copies the other entries as usual. This holds for a new `photos/backup`, and for an existing one that the copy merges into.
+
+A directory can also be merged into a directory that holds it. An entry of the source can then have the source itself as its destination. For example, say `backup/photos` holds `a.jpg` and a directory `photos`, and is copied to the existing directory `backup`. Its entry `photos` would then merge into `backup/photos`, which is the source. The copy reports this entry with `copyContents` and `invalidInput`, and leaves it out with everything in it. It leaves `backup/photos` as it is, and copies `a.jpg` into `backup` as usual.
+
+These reports go to the error strategy like any other failure. With the default ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, the copy therefore throws once it has ended, even when everything else is in place. With ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError``, it stops at the report, and leaves the destination as [Error Handling](<doc:#Error-Handling>) describes.
+
+Only directories are compared. A file or a symbolic link copied onto itself is handled like any other existing item. With ``FileOperationOptions/CopyTargetExistOption/overwrite``, it is replaced by a copy of itself. On Windows, FAT and exFAT volumes refuse this, and so may network shares. The item is then reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and stays as it is.
+
+The copy tells directories apart by the file IDs that their volume reports, which are the inode numbers on POSIX platforms. When a volume reports no file ID for a directory, or the copy cannot read its file ID, the copy has nothing to compare. It then goes on as if the directories were different.
 
 ## Metadata
 
@@ -230,7 +247,7 @@ With both options on POSIX platforms, a new file or directory stays closed to it
 
 Giving an item another owner usually takes a privilege, and the copy never enables one. An owner and group that a new item already has are not written, so copying your own items with `all` usually needs no privilege.
 
-A failure is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership`` or ``RecursiveCopyResult/ItemOperation/copyPermissions``. On POSIX platforms, when both fail for an item, `copyOwnership` comes first. Unless the error strategy aborts there, the item is still copied. When it aborts, a file or symbolic link is not copied. A directory stays, with as much of its owner, group and permissions as could be written (see [Error Handling](<doc:#Error-Handling>)).
+A failure is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership`` or ``RecursiveCopyResult/ItemOperation/copyPermissions``. On POSIX platforms, when both fail for an item, `copyOwnership` comes first. Unless the error strategy aborts there, the item is still copied. When it aborts, a file or symbolic link is not copied. A directory already at its destination stays, with as much of its owner, group and permissions as could be written (see [Error Handling](<doc:#Error-Handling>)).
 
 #### POSIX Permissions and Ownership
 
@@ -383,11 +400,11 @@ When the strategy lets the copy go on, what a failure does to the item depends o
 
 - ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` means the copy could not read the metadata of the source item. The item is left out. For a directory, everything in it is left out as well.
 - ``RecursiveCopyResult/ItemOperation/copyContents`` means the item itself could not be copied. A file or symbolic link is left out, and an existing item at its destination is not changed. A directory may be missing or incomplete (see below).
-- The metadata steps are ``RecursiveCopyResult/ItemOperation/copyTimes``, ``RecursiveCopyResult/ItemOperation/copyPermissions``, ``RecursiveCopyResult/ItemOperation/copyOwnership``, ``RecursiveCopyResult/ItemOperation/copyFlags``, ``RecursiveCopyResult/ItemOperation/copyExtendedAttributes``, ``RecursiveCopyResult/ItemOperation/copyDarwinACL`` and ``RecursiveCopyResult/ItemOperation/copyMetadata``. Each means that some metadata of the item could not be copied. The item is still copied, without that metadata. Only Apple platforms use `copyMetadata`. It is one report for a symbolic link that the copy could not open to write its metadata. [Metadata](<doc:#Metadata>) gives the details.
+- The metadata steps are ``RecursiveCopyResult/ItemOperation/copyTimes``, ``RecursiveCopyResult/ItemOperation/copyPermissions``, ``RecursiveCopyResult/ItemOperation/copyOwnership``, ``RecursiveCopyResult/ItemOperation/copyFlags``, ``RecursiveCopyResult/ItemOperation/copyExtendedAttributes``, ``RecursiveCopyResult/ItemOperation/copyDarwinACL`` and ``RecursiveCopyResult/ItemOperation/copyMetadata``. Each means that some metadata of the item could not be copied. Such a failure alone does not keep the item from being copied. A copied item then lacks that metadata. Only Apple platforms use `copyMetadata`. It is one report for a symbolic link that the copy could not open to write its metadata. [Metadata](<doc:#Metadata>) gives the details.
 - ``RecursiveCopyResult/ItemOperation/copyAlternateDataStreams`` means that some named streams of the item could not be copied on Windows. The item is still copied, without those streams (see [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>)).
 - ``RecursiveCopyResult/ItemOperation/releaseResources`` means the copy could not clean up after an item it has copied. The item is in place. For example, the copy could not close the item. Or it could not remove a temporary name of the item, which then stays next to it.
 
-The copy also reports `copyContents` for an existing destination item that it may not replace (see [Existing Destination Items](<doc:#Existing-Destination-Items>)). It reports the same step for a source item of a type it cannot copy (see [Supported Item Types](<doc:#Supported-Item-Types>)).
+The copy also reports `copyContents` for an existing destination item that it may not replace (see [Existing Destination Items](<doc:#Existing-Destination-Items>)). It reports the same step for a source item of a type it cannot copy (see [Supported Item Types](<doc:#Supported-Item-Types>)). It also reports it, with the kind ``PlatformErrorKind/invalidInput``, for a directory inside the source that is the destination of the copy, and for one whose destination is the source of the copy. The copy leaves either one out with everything in it (see [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>)).
 
 A directory with a `copyContents` error may be missing or incomplete. If the copy cannot create or open the directory at the destination, nothing in it is copied. If the copy cannot open or read the source directory, the entries it has not read are missing. The directory itself still gets its metadata, also when it is the root.
 

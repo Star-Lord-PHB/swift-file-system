@@ -21,9 +21,11 @@ extension FileOperationOptions {
 
     /// What an operation does when an item is already at its destination
     ///
-    /// A copy applies it to its destination path and to each item inside a copied directory.
+    /// A copy applies it to its destination path and to each item inside a copied directory. A copy does not merge
+    /// into an existing directory that is the source of the copy.
     ///
-    /// See [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>) for how a copy applies it.
+    /// See [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>) for how a copy applies it, and
+    /// [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>) for this exception.
     public enum CopyTargetExistOption: Sendable, Equatable, Hashable {
         /// Keeps the existing item and fails with ``PlatformErrorKind/alreadyExists``
         ///

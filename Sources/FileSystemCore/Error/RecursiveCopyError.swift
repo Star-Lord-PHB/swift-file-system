@@ -132,6 +132,11 @@ extension RecursiveCopyResult {
         /// Copying the item itself
         ///
         /// When it fails, a file or symbolic link is left out, and a directory may be missing or incomplete.
+        ///
+        /// A directory inside the source is also reported with this step and ``PlatformErrorKind/invalidInput`` when it
+        /// is the destination of the copy, or when its destination is the source of the copy. It is left out with
+        /// everything in it (see
+        /// [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)).
         public static var copyContents: Self { .init(.copyContents) }
 
         /// Writing all the metadata of a symbolic link on Apple platforms

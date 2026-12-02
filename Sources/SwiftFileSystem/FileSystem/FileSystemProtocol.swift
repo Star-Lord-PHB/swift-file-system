@@ -116,13 +116,19 @@ public protocol FileSystemProtocol: Sendable {
     /// - A failed item does not stop the copy, unless the error strategy aborts. Some failures at the root, such as a
     ///   source that does not exist, stop it anyway. The copy never removes what it has already copied.
     ///
-    /// - Warning: The copy does not check whether the destination is inside the source. Don't copy a directory into a
-    ///   directory below it. The copy would then copy its own new entries again, until it runs out of a resource.
+    /// - Note: A directory copied onto itself is left as it is, also when a path is spelled another way, for example
+    ///   through a symbolic link to a parent directory. With ``FileOperationOptions/CopyTargetExistOption/overwrite``
+    ///   and ``FileOperationOptions/CopyTargetExistOption/skip``, the copy then ends at once and does not report this.
+    ///   A directory copied to a directory inside it, such as `photos` to `photos/backup`, is copied without `backup`.
+    ///   The copy reports `backup` with ``PlatformErrorKind/invalidInput``, so the default error strategy throws once
+    ///   the copy has ended. Only directories are checked this way. A file or link copied onto itself is handled like
+    ///   any other existing item.
     ///
     /// For the full behavior, see [Recursive Copy](<doc:RecursiveCopy>):
     /// - [Supported Item Types](<doc:RecursiveCopy#Supported-Item-Types>)
     /// - [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
     /// - [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>)
+    /// - [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)
     /// - [Metadata](<doc:RecursiveCopy#Metadata>)
     /// - [Windows Alternate Data Streams](<doc:RecursiveCopy#Windows-Alternate-Data-Streams>)
     /// - [Source Access Time](<doc:RecursiveCopy#Source-Access-Time>)
