@@ -24,7 +24,7 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    fileprivate static func makeWindowsOwnerRightSecurityDescriptor() -> WindowsRawSecurityDescriptor {
+    fileprivate static func makeOwnerRightsSecurityDescriptor() -> WindowsRawSecurityDescriptor {
         let dacl = WindowsRawAcl(entries: [
             .init(
                 permission: .genericAll, 
@@ -160,8 +160,8 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    enum TmpItemCreationResult<CreationResult: ~Copyable>: ~Copyable {
-        case success(creationResult: CreationResult, finalPermissions: ItemFinalPermissions, permissionCopyError: LowLevelError? = nil)
+    enum WindowsItemCreationResult<CreationResult: ~Copyable>: ~Copyable {
+        case success(creationResult: CreationResult, finalPermissions: WindowsItemFinalPermissions, permissionCopyError: LowLevelError? = nil)
         case failure(error: LowLevelError, operation: RecursiveCopyResult.ItemOperation)
     }
 
@@ -174,14 +174,14 @@ extension CopyItemHandler {
     /// a placeholder DACL; when that is refused (under an inheritable OWNER RIGHTS entry without WRITE_DAC every
     /// creation-time SD is), it is created natively all the same if it copies no permissions or that gives it its final
     /// ones, and the streams that cannot be created are reported one by one.
-    func makeWindowsTmpItem<CreationResult: ~Copyable>(
+    fileprivate func makeItemChoosingDacl<CreationResult: ~Copyable>(
         srcSD: WindowsRawSecurityDescriptor.View?,
         context: borrowing CopyContext,
         requiredAccessForNonExclusiveCreate: WindowsAccessMask,
         forNamedStreamCopy: Bool = false,
         isDir: Bool,
         creationOperation: (WindowsRawSecurityDescriptor.View?) throws(LowLevelError) -> CreationResult
-    ) -> TmpItemCreationResult<CreationResult> {
+    ) -> WindowsItemCreationResult<CreationResult> {
 
         // Creating a named stream checks FILE_WRITE_DATA against the DACL of the item, a directory as well (MS-FSA
         // 2.1.5.1.2), and the stream is opened for synchronous I/O.
@@ -271,7 +271,7 @@ extension CopyItemHandler {
                 }
 
                 // Authz cannot misjudge an empty mask. Otherwise, with entries it may misjudge, we fall back to 
-                // creation with a tmp SD, as when it finds the access insufficient.
+                // creation with the placeholder SD, as when it finds the access insufficient.
                 if canCreateNatively, !requiredAccessForNonExclusiveCreate.isEmpty, Self.daclHasEntriesAuthzMayMisjudge(finalPermissions) {
                     canCreateNatively = false
                 }
@@ -291,8 +291,8 @@ extension CopyItemHandler {
         if let srcSD, srcSD.control.contains(.daclProtected) || options.windowsPreserveExactDacl {
 
             do {
-                let tmpSD = Self.makeWindowsOwnerRightSecurityDescriptor()
-                let creationResult = try creationOperation(tmpSD.view)
+                let placeholderSD = Self.makeOwnerRightsSecurityDescriptor()
+                let creationResult = try creationOperation(placeholderSD.view)
                 return .success(creationResult: creationResult, finalPermissions: .some(srcSD.detachAsAbsolute()))
             } catch {
                 return .failure(error: error, operation: .copyContents)
@@ -301,9 +301,9 @@ extension CopyItemHandler {
         } else if options.metadataCopyOptions.contains(.permissions), srcSD == nil {
 
             do {
-                let tmpSD = Self.makeWindowsOwnerRightSecurityDescriptor()
-                let creationResult = try creationOperation(tmpSD.view)
-                return .success(creationResult: creationResult, finalPermissions: .finalized(tmpSD.copy()))
+                let placeholderSD = Self.makeOwnerRightsSecurityDescriptor()
+                let creationResult = try creationOperation(placeholderSD.view)
+                return .success(creationResult: creationResult, finalPermissions: .finalized(placeholderSD.copy()))
             } catch {
                 return .failure(error: error, operation: .copyContents)
             }
@@ -334,8 +334,8 @@ extension CopyItemHandler {
 
             if finalPermissions != nil || options.metadataCopyOptions.contains(.permissions) {
                 do {
-                    let tmpSD = Self.makeWindowsOwnerRightSecurityDescriptor()
-                    let creationResult = try creationOperation(tmpSD.view)
+                    let placeholderSD = Self.makeOwnerRightsSecurityDescriptor()
+                    let creationResult = try creationOperation(placeholderSD.view)
                     return .success(
                         creationResult: creationResult, 
                         finalPermissions: .init(finalPermissions, isRecovery: srcSD == nil), 
@@ -347,8 +347,8 @@ extension CopyItemHandler {
                     {
                         return .failure(error: error, operation: .copyContents)
                     }
-                    // Creation with tmp SD rejected with access denied, which can be caused by an inheritable 
-                    // OWNER RIGHTS entry without WRITE_DAC.
+                    // Creation with the placeholder SD rejected with access denied, which can be caused by an
+                    // inheritable OWNER RIGHTS entry without WRITE_DAC.
                     // Here copying permissions is not required or native creation can provide the final permissions,
                     // so we can try again with native creation.
                 }
@@ -386,27 +386,28 @@ extension CopyItemHandler {
     }
 
 
-    /// Creates the temp file of the copy of the regular file or file link whose metadata is `srcMetadata`, from its
-    /// security descriptor, with `WRITE_OWNER` when its owner and group are to be copied.
-    func makeWindowsTmpFileForCopy(
+    /// Creates the temp file of the copy of the regular file or file link whose metadata is `srcMetadata`, choosing
+    /// its DACL from the security descriptor of that item, and asking for `WRITE_OWNER` as well when its owner and
+    /// group are to be copied.
+    func makeTmpFileChoosingDacl(
         baseOn resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext,
         forNamedStreamCopy: Bool,
         encrypted: Bool
-    ) -> TmpItemCreationResult<UnsafeSystemHandle> {
+    ) -> WindowsItemCreationResult<UnsafeSystemHandle> {
 
         let tmpFileAccess = ([.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask)
             .union(srcMetadata.ownership.isNotEmpty ? .writeOwner : [])
 
-        return makeWindowsTmpItem(
+        return makeItemChoosingDacl(
             srcSD: srcMetadata.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [],
             forNamedStreamCopy: forNamedStreamCopy,
             isDir: false,
-            creationOperation: { permissions throws(LowLevelError) in
-                try Self.windowsCreateRetryingWithoutWriteSecurity(access: tmpFileAccess) { access throws(LowLevelError) in
+            creationOperation: { placeholderSD throws(LowLevelError) in
+                try Self.createItemRetryingWithoutWriteDACOrOwner(access: tmpFileAccess) { access throws(LowLevelError) in
                     try Self.withTmpItemName(baseOn: resolvedItemName) { tmpPath, parentHandle throws(LowLevelError) in
                         if let parentHandle {
                             return try parentHandle.reOpen(
@@ -415,7 +416,7 @@ extension CopyItemHandler {
                                 openOptions: [.openReparsePoint, .synchronousIONonAlert], 
                                 attributes: encrypted ? .windows.isEncrypted : .windows.isNormal, 
                                 creation: .assertMissing,
-                                creationPermissions: permissions
+                                creationPermissions: placeholderSD
                             )
                         } else {
                             let openOptions = UnsafeSystemHandle.OpenOptions(
@@ -428,8 +429,8 @@ extension CopyItemHandler {
                                 windowsExtraAccess: access,
                                 windowsShareMode: [.read, .write, .delete]
                             )
-                            if let permissions {
-                                return try UnsafeSystemHandle.open(at: tmpPath, openOptions: openOptions, creationPermissions: permissions)
+                            if let placeholderSD {
+                                return try UnsafeSystemHandle.open(at: tmpPath, openOptions: openOptions, creationPermissions: placeholderSD)
                             } else {
                                 return try UnsafeSystemHandle.open(at: tmpPath, openOptions: openOptions, creationPermissions: nil)
                             }
@@ -443,25 +444,25 @@ extension CopyItemHandler {
 
 
     /// Creates the temp directory of the copy of the directory link whose metadata is `srcMetadata`, as
-    /// ``makeWindowsTmpFileForCopy(baseOn:srcMetadata:context:forNamedStreamCopy:encrypted:)`` does a temp file.
-    func makeWindowsTmpDirForCopy(
+    /// ``makeTmpFileChoosingDacl(baseOn:srcMetadata:context:forNamedStreamCopy:encrypted:)`` does a temp file.
+    func makeTmpDirChoosingDacl(
         baseOn resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext,
         forNamedStreamCopy: Bool
-    ) -> TmpItemCreationResult<UnsafeSystemHandle> {
+    ) -> WindowsItemCreationResult<UnsafeSystemHandle> {
 
         let tmpDirAccess = ([.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask)
             .union(srcMetadata.ownership.isNotEmpty ? .writeOwner : [])
 
-        return makeWindowsTmpItem(
+        return makeItemChoosingDacl(
             srcSD: srcMetadata.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [],
             forNamedStreamCopy: forNamedStreamCopy,
             isDir: true,
-            creationOperation: { permissions throws(LowLevelError) in
-                try Self.windowsCreateRetryingWithoutWriteSecurity(access: tmpDirAccess) { access throws(LowLevelError) in
+            creationOperation: { placeholderSD throws(LowLevelError) in
+                try Self.createItemRetryingWithoutWriteDACOrOwner(access: tmpDirAccess) { access throws(LowLevelError) in
                     try Self.withTmpItemName(baseOn: resolvedItemName) { tmpPath, parentHandle throws(LowLevelError) in
                         if let parentHandle {
                             return try UnsafeSystemHandle.ntCreateFileWrapped(
@@ -471,7 +472,7 @@ extension CopyItemHandler {
                                 openOptions: [.openReparsePoint, .directoryFile, .synchronousIONonAlert],
                                 attributes: .windows.isDirectory,
                                 creation: .assertMissing,
-                                creationPermissions: permissions
+                                creationPermissions: placeholderSD
                             )
                         } else {
                             var ntPath = try Self.ntAbsolutePath(of: tmpPath)
@@ -483,7 +484,7 @@ extension CopyItemHandler {
                                 openOptions: [.openReparsePoint, .directoryFile, .synchronousIONonAlert],
                                 attributes: .windows.isDirectory,
                                 creation: .assertMissing,
-                                creationPermissions: permissions
+                                creationPermissions: placeholderSD
                             )
                         }    
                     }.result
@@ -495,24 +496,25 @@ extension CopyItemHandler {
 
 
     /// Creates the directory of the copy of the directory whose metadata is `srcMetadata`, as
-    /// ``makeWindowsTmpFileForCopy(baseOn:srcMetadata:context:forNamedStreamCopy:encrypted:)`` does a temp file.
-    func makeWindowsDirForCopy(
+    /// ``makeTmpFileChoosingDacl(baseOn:srcMetadata:context:forNamedStreamCopy:encrypted:)`` does a temp file. Unlike a
+    /// temp item, its DACL also has to grant what later fresh opens of it need to create its children.
+    func makeDirChoosingDacl(
         at resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
-    ) -> TmpItemCreationResult<UnsafeSystemHandle> {
+    ) -> WindowsItemCreationResult<UnsafeSystemHandle> {
 
-        let tmpDirAccess = ([.readAttributes, .readControl, .writeAttributes, .writeExtendedAttrs, .writeDAC] as WindowsAccessMask)
+        let dirAccess = ([.readAttributes, .readControl, .writeAttributes, .writeExtendedAttrs, .writeDAC] as WindowsAccessMask)
             .union(srcMetadata.ownership.isNotEmpty ? .writeOwner : [])
 
-        return makeWindowsTmpItem(
+        return makeItemChoosingDacl(
             srcSD: srcMetadata.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [.addFile, .addSubdirectory, .readAttributes, .synchronize],
             forNamedStreamCopy: false,
             isDir: true,
-            creationOperation: { permissions throws(LowLevelError) in
-                try Self.windowsCreateRetryingWithoutWriteSecurity(access: tmpDirAccess) { access throws(LowLevelError) in
+            creationOperation: { placeholderSD throws(LowLevelError) in
+                try Self.createItemRetryingWithoutWriteDACOrOwner(access: dirAccess) { access throws(LowLevelError) in
                     if let parentHandle = resolvedItemName.dirHandle {
                         return try UnsafeSystemHandle.ntCreateFileWrapped(
                             handle: parentHandle,
@@ -521,7 +523,7 @@ extension CopyItemHandler {
                             openOptions: [.openReparsePoint, .directoryFile],
                             attributes: .windows.isDirectory,
                             creation: .assertMissing,
-                            creationPermissions: permissions
+                            creationPermissions: placeholderSD
                         )
                     } else {
                         var ntPath = try Self.ntAbsolutePath(of: resolvedItemName.path)
@@ -533,7 +535,7 @@ extension CopyItemHandler {
                             openOptions: [.openReparsePoint, .directoryFile],
                             attributes: .windows.isDirectory,
                             creation: .assertMissing,
-                            creationPermissions: permissions
+                            creationPermissions: placeholderSD
                         )
                     }
                 }
@@ -543,8 +545,10 @@ extension CopyItemHandler {
     }
 
 
-
-    fileprivate static func windowsCreateRetryingWithoutWriteSecurity(
+    /// Creates an item through `creationOperation` with `access`. When that is denied and `access` holds `WRITE_DAC` or
+    /// `WRITE_OWNER`, the creation is retried without `WRITE_OWNER`, then without `WRITE_DAC` (when `access` holds
+    /// both), and last without either.
+    fileprivate static func createItemRetryingWithoutWriteDACOrOwner(
         access: WindowsAccessMask,
         _ creationOperation: (WindowsAccessMask) throws(LowLevelError) -> UnsafeSystemHandle
     ) throws(LowLevelError) -> UnsafeSystemHandle {

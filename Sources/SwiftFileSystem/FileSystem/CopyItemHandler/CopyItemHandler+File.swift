@@ -23,7 +23,7 @@ extension CopyItemHandler {
         let srcMetadata: SrcMetadata
 
         #if canImport(WinSDK)
-        let dstFinalPermissions: ItemFinalPermissions
+        let dstFinalPermissions: WindowsItemFinalPermissions
         #endif
 
         /// Whether closing the context writes back the access time cached for the source (`preserveSrcAccessTime`).
@@ -346,9 +346,9 @@ extension CopyItemHandler {
 
         // Named streams are created on the temp file through fresh opens, so unlike everything else they need its
         // DACL to grant write access: whether the source has any must be known before the temp file is created.
-        var alternateStreams = try listWindowsAlternateDataStreamsForCopy(forHandle: srcHandle)
+        var alternateStreams = try listAlternateDataStreamsForCopy(forHandle: srcHandle)
 
-        let creationResult = makeWindowsTmpFileForCopy(
+        let creationResult = makeTmpFileChoosingDacl(
             baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
             srcMetadata: srcMetadata,
             context: context,
@@ -356,7 +356,7 @@ extension CopyItemHandler {
             encrypted: isEncrypted
         )
 
-        let finalPermissions: ItemFinalPermissions
+        let finalPermissions: WindowsItemFinalPermissions
         let dstHandle: UnsafeSystemHandle
 
         switch consume creationResult {

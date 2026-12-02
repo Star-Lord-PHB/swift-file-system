@@ -8,14 +8,14 @@ import PlatformCLib
 extension CopyItemHandler {
 
 
-    enum RenameResult {
+    enum PosixRenameResult {
         case success
         case srcNotDeleted(LowLevelError)
         case failure(LowLevelError)
     }
 
 
-    static func renameTmpFile(at srcName: ResolvedItemName, to dstName: ResolvedItemName, replace: Bool) -> RenameResult {
+    static func renameTmpFile(at srcName: ResolvedItemName, to dstName: ResolvedItemName, replace: Bool) -> PosixRenameResult {
         switch (srcName, dstName) {
             case (.fullPath(let srcPath), .fullPath(let dstPath)):
                 return renameFile(at: srcPath, to: dstPath, replace: replace)
@@ -33,7 +33,7 @@ extension CopyItemHandler {
     
 
     /// Rename a file from `srcPath` to `dstPath`. (Only for non-directory files)
-    fileprivate static func renameFile(at srcPath: FilePath, to dstPath: FilePath, replace: Bool) -> RenameResult {
+    fileprivate static func renameFile(at srcPath: FilePath, to dstPath: FilePath, replace: Bool) -> PosixRenameResult {
 
         #if os(FreeBSD) || os(OpenBSD)
 
@@ -137,7 +137,7 @@ extension CopyItemHandler {
     }
 
 
-    fileprivate static func renameFile(at srcName: FilePath, to dstName: FilePath, inDir dirHandle: UnsafeUnownedSystemHandle, replace: Bool) -> RenameResult {
+    fileprivate static func renameFile(at srcName: FilePath, to dstName: FilePath, inDir dirHandle: UnsafeUnownedSystemHandle, replace: Bool) -> PosixRenameResult {
 
         if replace {
             do {

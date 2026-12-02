@@ -330,7 +330,7 @@ extension CopyItemHandler {
 
         // The named streams of the link itself, which are created on the temp item through fresh opens: whether the
         // link has any must be known before the temp item is created.
-        var alternateStreams = try listWindowsAlternateDataStreamsForCopy(forHandle: srcHandle!)
+        var alternateStreams = try listAlternateDataStreamsForCopy(forHandle: srcHandle!)
 
         // The named streams of an encrypted link are not copied: nothing would encrypt them on the destination, unlike
         // the temp file of an encrypted regular file, which is created encrypted.
@@ -346,14 +346,14 @@ extension CopyItemHandler {
         }
 
         let creationResult = if basicInfo.attributes.contains(.windows.isDirectory) {
-            makeWindowsTmpDirForCopy(
+            makeTmpDirChoosingDacl(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 srcMetadata: srcMetadata,
                 context: context,
                 forNamedStreamCopy: !alternateStreams.isEmpty
             )
         } else {
-            makeWindowsTmpFileForCopy(
+            makeTmpFileChoosingDacl(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 srcMetadata: srcMetadata,
                 context: context,
@@ -363,7 +363,7 @@ extension CopyItemHandler {
         }
 
         let dstHandle: UnsafeSystemHandle
-        let finalPermissions: ItemFinalPermissions
+        let finalPermissions: WindowsItemFinalPermissions
 
         switch consume creationResult {
             case .success(let handle, let permissions, let permissionCopyError):

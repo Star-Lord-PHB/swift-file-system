@@ -112,7 +112,7 @@ extension CopyItemHandler {
         }
         /// The extended attributes of the item. Only read when they are to be copied, and `nil` as well when the
         /// item has none.
-        let extendedAttributes: OpaqueExtendedAttributeList?
+        let extendedAttributes: WindowsOpaqueExtendedAttributeList?
         #else
         /// The mode of the source with its special bits, when ``FileOperationOptions/MetadataCopyOptions/permissions``
         /// is selected.
@@ -158,7 +158,7 @@ extension CopyItemHandler {
             basicInfo: BasicInfo,
             securityDescriptor: consuming WindowsRawSecurityDescriptor?,
             ownership: WindowsOwnership,
-            extendedAttributes: consuming OpaqueExtendedAttributeList?,
+            extendedAttributes: consuming WindowsOpaqueExtendedAttributeList?,
             membersToWrite: FileOperationOptions.MetadataCopyOptions
         ) {
             self.basicInfo = basicInfo

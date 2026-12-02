@@ -78,7 +78,7 @@ extension CopyItemHandler {
 
     #if canImport(WinSDK)
 
-    private mutating func makeCurrentUserExtendedPermissionsForDirCopy(
+    private mutating func makeCurrentUserExtendedDaclForDirCopy(
         _ sd: consuming WindowsRawSecurityDescriptor
     ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
         guard sd.dacl.case == .acl else {
@@ -105,7 +105,7 @@ extension CopyItemHandler {
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
-        let creationResult = makeWindowsDirForCopy(
+        let creationResult = makeDirChoosingDacl(
             at: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
             srcMetadata: srcMetadata,
             context: context
@@ -221,8 +221,8 @@ extension CopyItemHandler {
                 withAccess: .writeDAC, 
                 openOptions: [.directoryFile, .openReparsePoint]
             )
-            let extendedSD = try makeCurrentUserExtendedPermissionsForDirCopy(existingSD.makeAbsolute())
-            try Self.setWindowsDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
+            let extendedSD = try makeCurrentUserExtendedDaclForDirCopy(existingSD.makeAbsolute())
+            try Self.setDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
             do {
                 handle = try Self.reOpenHandleBestEffort(
                     handle.unownedHandle(),
@@ -300,8 +300,8 @@ extension CopyItemHandler {
                 withAccess: .writeDAC, 
                 openOptions: [.directoryFile, .openReparsePoint]
             )
-            let extendedSD = try makeCurrentUserExtendedPermissionsForDirCopy(existingSD.makeAbsolute())
-            try Self.setWindowsDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
+            let extendedSD = try makeCurrentUserExtendedDaclForDirCopy(existingSD.makeAbsolute())
+            try Self.setDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
             do {
                 handle = try Self.reOpenHandleBestEffort(
                     handle.unownedHandle(),
@@ -376,7 +376,7 @@ extension CopyItemHandler {
         }
         let resolvedDstItemName = resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle))
         do {
-            try Self.makeDir(baseOn: resolvedDstItemName, permissions: creationPermissions)
+            try Self.makeDir(at: resolvedDstItemName, permissions: creationPermissions)
         } catch where error.kind == .alreadyExists {
             return .failure(error)
         } catch {
@@ -393,7 +393,7 @@ extension CopyItemHandler {
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
         } catch {
-            Self.writeDirOwnershipAndPermissionsNoReport(
+            Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
                 srcMetadata: srcMetadata,
                 dirPermissionsState: permissionsState,
@@ -440,7 +440,7 @@ extension CopyItemHandler {
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
         } catch {
-            Self.writeDirOwnershipAndPermissionsNoReport(
+            Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
                 srcMetadata: srcMetadata,
                 dirPermissionsState: permissionsState,
@@ -481,7 +481,7 @@ extension CopyItemHandler {
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
         } catch {
-            Self.writeDirOwnershipAndPermissionsNoReport(
+            Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
                 srcMetadata: .init(basicInfo: srcMetadata.basicInfo, membersToWrite: []),
                 dirPermissionsState: permissionsState,
@@ -619,19 +619,19 @@ extension CopyItemHandler {
             // SILGen on the conversion of a non-throwing closure.
             try? context.removeTopAndPerform { (_, _, state) throws(RecursiveCopyAbortError) in
                 #if canImport(WinSDK)
-                Self.writeNonFinalizedPermissionsNoReport(
+                Self.writeWindowsNonFinalizedPermissionsNoReport(
                     forHandle: state.dstHandle,
                     finalPermissions: state.permissionsState.finalPermissions
                 )
                 #elseif os(Linux) || os(Android)
-                Self.writeDirOwnershipAndPermissionsNoReport(
+                Self.writePosixDirOwnershipAndPermissionsNoReport(
                     forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
                     srcMetadata: state.srcMetadata,
                     dirPermissionsState: state.permissionsState,
                     isExistingDir: state.isExistingDir
                 )
                 #else
-                Self.writeDirOwnershipAndPermissionsNoReport(
+                Self.writePosixDirOwnershipAndPermissionsNoReport(
                     forHandle: state.dstHandle,
                     srcMetadata: state.srcMetadata,
                     dirPermissionsState: state.permissionsState,
@@ -718,13 +718,13 @@ extension CopyItemHandler {
             try writeFileTimes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
         } catch {
             // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-            Self.writeDirOwnershipAndPermissionsNoReport(
+            Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
             throw error
         }
 
-        try writeDirOwnershipAndPermissions(
+        try writePosixDirOwnershipAndPermissions(
             forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
         )
 
@@ -750,13 +750,13 @@ extension CopyItemHandler {
                 try writeFileTimes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-                Self.writeDirOwnershipAndPermissionsNoReport(
+                Self.writePosixDirOwnershipAndPermissionsNoReport(
                     forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
                 )
                 throw error
             }
 
-            try writeDirOwnershipAndPermissions(
+            try writePosixDirOwnershipAndPermissions(
                 forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
@@ -769,14 +769,14 @@ extension CopyItemHandler {
                 try writeFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
             } catch {
                 // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-                Self.writeDirOwnershipAndPermissionsNoReport(
+                Self.writePosixDirOwnershipAndPermissionsNoReport(
                     forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
                     srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
                 )
                 throw error
             }
 
-            try writeDirOwnershipAndPermissions(
+            try writePosixDirOwnershipAndPermissions(
                 forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
                 srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
@@ -813,7 +813,7 @@ extension CopyItemHandler {
         // An existing directory the copy skips only gets back the permissions it had before the copy.
         let dirIsSkipped = state.isExistingDir && options.existingTarget == .skip
         guard !dirIsSkipped else {
-            Self.writeNonFinalizedPermissionsNoReport(
+            Self.writeWindowsNonFinalizedPermissionsNoReport(
                 forHandle: state.dstHandle,
                 finalPermissions: state.permissionsState.finalPermissions
             )
@@ -847,7 +847,7 @@ extension CopyItemHandler {
 
             if handle.hasValue {
                 alternateStreams = try handle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
-                    try listWindowsAlternateDataStreamsForCopy(forHandle: ownedHandle)
+                    try listAlternateDataStreamsForCopy(forHandle: ownedHandle)
                 }!
                 // The named streams of an encrypted directory are not copied, as those of an encrypted link.
                 if !alternateStreams.isEmpty {
@@ -879,7 +879,7 @@ extension CopyItemHandler {
             }
 
         } catch {
-            Self.writeNonFinalizedPermissionsNoReport(
+            Self.writeWindowsNonFinalizedPermissionsNoReport(
                 forHandle: state.dstHandle,
                 finalPermissions: state.permissionsState.finalPermissions
             )
@@ -931,7 +931,7 @@ extension CopyItemHandler {
         do {
             contentResult = try copyItemContentStep(&pendingDirCommit.contentContext)
         } catch {
-            Self.writeNonFinalizedPermissionsNoReport(
+            Self.writeWindowsNonFinalizedPermissionsNoReport(
                 forHandle: pendingDirCommit.contentContext.dstHandle,
                 finalPermissions: pendingDirCommit.permissionsState.finalPermissions
             )
@@ -975,7 +975,7 @@ extension CopyItemHandler {
     fileprivate mutating func writeDirMetadataWindows(
         dstHandle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata,
-        finalPermissions: borrowing ItemFinalPermissions,
+        finalPermissions: borrowing WindowsItemFinalPermissions,
         isExistingDir: Bool
     ) throws(RecursiveCopyAbortError) {
 
@@ -983,7 +983,7 @@ extension CopyItemHandler {
             try writeWindowsExtendedAttributes(forHandle: dstHandle, srcMetadata: srcMetadata)
             try writeFileTimes(forHandle: dstHandle, srcMetadata: srcMetadata)
         } catch {
-            Self.writeNonFinalizedPermissionsNoReport(forHandle: dstHandle, finalPermissions: finalPermissions)
+            Self.writeWindowsNonFinalizedPermissionsNoReport(forHandle: dstHandle, finalPermissions: finalPermissions)
             throw error
         }
 

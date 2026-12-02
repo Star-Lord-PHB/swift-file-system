@@ -13,7 +13,7 @@ extension CopyItemHandler {
         /// What the commit of a directory needs to finish its permissions: the DACL it is to end with, or the one an
         /// existing directory had before the copy widened it.
         struct DirPermissionsState: ~Copyable {
-            let finalPermissions: ItemFinalPermissions
+            let finalPermissions: WindowsItemFinalPermissions
         }
         #else
         /// What entering a directory of the copy did to its mode, kept until the directory is committed.

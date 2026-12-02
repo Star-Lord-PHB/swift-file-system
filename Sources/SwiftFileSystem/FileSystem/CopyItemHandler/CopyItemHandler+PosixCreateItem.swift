@@ -39,7 +39,7 @@ extension CopyItemHandler {
     }
 
 
-    static func makeDir(baseOn resolvedItemName: ResolvedItemName, permissions: FilePermissions?) throws(LowLevelError) {
+    static func makeDir(at resolvedItemName: ResolvedItemName, permissions: FilePermissions?) throws(LowLevelError) {
         if let dirHandle = resolvedItemName.dirHandle {
             try InternalFS.mkdirat(dir: dirHandle, relativePath: resolvedItemName.path, permissions: permissions)
         } else {

@@ -140,7 +140,7 @@ extension CopyItemHandler {
         //// The main stream or a named stream is complete, or none has started yet: the named streams are copied one
         //// after another. The callers write the times and the DACL only once the content is complete, as writing a
         //// stream changes the former and creating one needs the latter to grant write access.
-        try openNextWindowsAlternateDataStream(of: &context)
+        try openNextAlternateDataStream(of: &context)
         return context.alternateStreamContext != nil ? .paused : .completed
 
         #else
@@ -320,7 +320,7 @@ extension CopyItemHandler {
     /// handle of a temp item, which holds `DELETE`, keeps working. A stream that has gone since it was listed is passed
     /// over; one that cannot be opened on either side is reported and passed over. Once a source stream is opened, the
     /// source counts as read (`context.srcContentRead`).
-    fileprivate mutating func openNextWindowsAlternateDataStream(
+    fileprivate mutating func openNextAlternateDataStream(
         of context: inout CopyItemContentContext
     ) throws(RecursiveCopyAbortError) {
 

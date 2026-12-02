@@ -9,7 +9,7 @@ extension CopyItemHandler {
 
     /// Every extended attribute of a file, kept opaque: the `FILE_FULL_EA_INFORMATION` chain `NtQueryEaFile` returns,
     /// which `NtSetEaFile` accepts unchanged.
-    struct OpaqueExtendedAttributeList: ~Copyable {
+    struct WindowsOpaqueExtendedAttributeList: ~Copyable {
         /// The chain, `ULONG`-aligned as `NtSetEaFile` requires.
         let buffer: UnsafeOwnedMutableRawAutoPointer
         /// The length of the chain in bytes, never 0.
@@ -23,7 +23,7 @@ extension CopyItemHandler {
     /// A file system without extended attributes fails with kind `.unsupported`.
     fileprivate static func getWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle
-    ) throws(LowLevelError) -> OpaqueExtendedAttributeList? {
+    ) throws(LowLevelError) -> WindowsOpaqueExtendedAttributeList? {
 
         var lastError = LowLevelError.unknown
         var lastSize = 0 as ULONG
@@ -83,7 +83,7 @@ extension CopyItemHandler {
     /// source file system has none. A failure to read them is reported, and the item is copied without them.
     mutating func readWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle
-    ) throws(RecursiveCopyAbortError) -> OpaqueExtendedAttributeList? {
+    ) throws(RecursiveCopyAbortError) -> WindowsOpaqueExtendedAttributeList? {
         if options.metadataCopyOptions.contains(.extendedAttributes) {
             do {
                 return try Self.getWindowsExtendedAttributes(forHandle: handle)
@@ -104,7 +104,7 @@ extension CopyItemHandler {
     /// extended attributes fails with kind `.unsupported`.
     fileprivate static func setWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle,
-        with list: borrowing OpaqueExtendedAttributeList
+        with list: borrowing WindowsOpaqueExtendedAttributeList
     ) throws(LowLevelError) {
         do {
             try execThrowingCFunction {

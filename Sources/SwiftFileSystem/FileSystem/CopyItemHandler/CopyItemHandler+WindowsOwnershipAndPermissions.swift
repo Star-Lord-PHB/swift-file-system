@@ -27,7 +27,7 @@ import PlatformCLib
 
 extension CopyItemHandler {
 
-    enum ItemFinalPermissions: ~Copyable {
+    enum WindowsItemFinalPermissions: ~Copyable {
 
         case finalized(WindowsRawSecurityDescriptor?)
         case inheritanceFinalized(WindowsRawSecurityDescriptor?)
@@ -231,7 +231,7 @@ extension CopyItemHandler {
     mutating func writeOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
         srcMetadata: borrowing SrcMetadata,
-        finalPermissions: borrowing ItemFinalPermissions,
+        finalPermissions: borrowing WindowsItemFinalPermissions,
         isExistingDir: Bool = false
     ) throws(RecursiveCopyAbortError) {
 
@@ -243,7 +243,7 @@ extension CopyItemHandler {
             !isExistingDir,
             Self.windowsVolumeStoresAcls(forHandle: handle)
         else {
-            try writeNonFinalizedPermissions(forHandle: handle, finalPermissions)
+            try writeWindowsNonFinalizedPermissions(forHandle: handle, finalPermissions)
             return
         }
 
@@ -253,7 +253,7 @@ extension CopyItemHandler {
         do {
             currentSD = try handle.kernelObjectSecurity([.owner, .group, .dacl])
         } catch {
-            try writeNonFinalizedPermissions(forHandle: handle, finalPermissions)
+            try writeWindowsNonFinalizedPermissions(forHandle: handle, finalPermissions)
             if srcOwnership.isComplete {
                 try errorCollector.handleError(error, operation: .copyOwnership)
             }
@@ -265,7 +265,7 @@ extension CopyItemHandler {
         let groupToWrite = Self.windowsSid(srcOwnership.group, ifDifferentFrom: currentSD.view.group)
 
         guard ownerToWrite != nil || groupToWrite != nil else {
-            try writeNonFinalizedPermissions(forHandle: handle, finalPermissions)
+            try writeWindowsNonFinalizedPermissions(forHandle: handle, finalPermissions)
             return
         }
 
@@ -319,7 +319,7 @@ extension CopyItemHandler {
         forHandle handle: borrowing UnsafeSystemHandle,
         owner: WindowsSid?,
         group: WindowsSid?,
-        finalPermissions: borrowing ItemFinalPermissions,
+        finalPermissions: borrowing WindowsItemFinalPermissions,
         currentSD: borrowing WindowsRawSecurityDescriptor
     ) -> (ownershipError: LowLevelError?, permissionsError: LowLevelError?) {
 
@@ -330,11 +330,11 @@ extension CopyItemHandler {
 
         do {
             if let nonFinalizedPermissions = finalPermissions.nonFinalizedPermissions {
-                try setWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: nonFinalizedPermissions)
+                try setSecurity(forHandle: handle, owner: owner, group: group, daclOf: nonFinalizedPermissions)
             } else if owner != nil, Self.hasOwnerRightsEntries(inDaclOf: currentSD.view) {
-                try setWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: currentSD.view)
+                try setSecurity(forHandle: handle, owner: owner, group: group, daclOf: currentSD.view)
             } else {
-                try setWindowsSecurity(forHandle: handle, owner: owner, group: group, daclOf: nil)
+                try setSecurity(forHandle: handle, owner: owner, group: group, daclOf: nil)
             }
             return (nil, nil)
         } catch {
@@ -346,7 +346,7 @@ extension CopyItemHandler {
             ownershipError = lastError
             if group != nil || finalPermissions.hasNonFinalizedPermissions {
                 do {
-                    try setWindowsSecurity(forHandle: handle, owner: nil, group: group, daclOf: finalPermissions.nonFinalizedPermissions)
+                    try setSecurity(forHandle: handle, owner: nil, group: group, daclOf: finalPermissions.nonFinalizedPermissions)
                     return (ownershipError, nil)
                 } catch {
                     lastError = error
@@ -359,12 +359,12 @@ extension CopyItemHandler {
         if group != nil, finalPermissions.hasNonFinalizedPermissions {
             // Group and DACL apart. Only when both are left: with one of them, the last write was that one alone already
             do throws(LowLevelError) {
-                try setWindowsSecurity(forHandle: handle, owner: nil, group: group, daclOf: nil)
+                try setSecurity(forHandle: handle, owner: nil, group: group, daclOf: nil)
             } catch {
                 ownershipError = ownershipError ?? error
             }
             do throws(LowLevelError) {
-                try setWindowsSecurity(forHandle: handle, owner: nil, group: nil, daclOf: finalPermissions.nonFinalizedPermissions)
+                try setSecurity(forHandle: handle, owner: nil, group: nil, daclOf: finalPermissions.nonFinalizedPermissions)
             } catch {
                 permissionsError = error
             }
@@ -384,15 +384,15 @@ extension CopyItemHandler {
 
     /// Writes the DACL `finalPermissions` still holds through `handle`, as it is written without the owner and group: a
     /// failure is reported unless the DACL only restores the item.
-    fileprivate mutating func writeNonFinalizedPermissions(
+    fileprivate mutating func writeWindowsNonFinalizedPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
-        _ finalPermissions: borrowing ItemFinalPermissions
+        _ finalPermissions: borrowing WindowsItemFinalPermissions
     ) throws(RecursiveCopyAbortError) {
         guard let permissions = finalPermissions.nonFinalizedPermissions else {
             return
         }
         do {
-            try Self.setWindowsDacl(forHandle: handle, with: permissions)
+            try Self.setDacl(forHandle: handle, with: permissions)
         } catch {
             if !finalPermissions.isRecovery {
                 try errorCollector.handleError(error, operation: .copyPermissions)
@@ -405,19 +405,19 @@ extension CopyItemHandler {
     /// is still to get, or the one an existing directory had before the copy widened it. Only for a directory whose DACL
     /// its commit does not try: a skipped existing directory, and one an abort or a cancellation leaves before its
     /// commit writes the DACL.
-    static func writeNonFinalizedPermissionsNoReport(
+    static func writeWindowsNonFinalizedPermissionsNoReport(
         forHandle handle: borrowing UnsafeSystemHandle, 
-        finalPermissions: borrowing ItemFinalPermissions
+        finalPermissions: borrowing WindowsItemFinalPermissions
     ) {
         guard let permissions = finalPermissions.nonFinalizedPermissions else { return }
-        try? Self.setWindowsDacl(forHandle: handle, with: permissions)
+        try? Self.setDacl(forHandle: handle, with: permissions)
     }
 
 
     /// Writes `owner`, `group` and the DACL of `sd` through `handle` in one call, leaving out the `nil` members. The
     /// owner and group `sd` may have are not written. A DACL marked auto-inherited is written with
     /// `SE_DACL_AUTO_INHERIT_REQ`, as without the owner and group.
-    fileprivate static func setWindowsSecurity(
+    fileprivate static func setSecurity(
         forHandle handle: borrowing UnsafeSystemHandle,
         owner: WindowsSid?,
         group: WindowsSid?,
@@ -531,7 +531,7 @@ extension CopyItemHandler {
 // MARK: - Helpers
 extension CopyItemHandler {
 
-    static func setWindowsDacl(
+    static func setDacl(
         forHandle handle: borrowing UnsafeSystemHandle, 
         with sdView: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
