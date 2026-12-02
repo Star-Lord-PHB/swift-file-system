@@ -330,17 +330,17 @@ extension CopyItemHandler {
 
         // The named streams of the link itself, which are created on the temp item through fresh opens: whether the
         // link has any must be known before the temp item is created.
-        var alternateStreams = try listAlternateDataStreams(forHandle: srcHandle!)
+        var alternateDataStreams = try listAlternateDataStreams(forHandle: srcHandle!)
 
         // The named streams of an encrypted link are not copied: nothing would encrypt them on the destination, unlike
         // the temp file of an encrypted regular file, which is created encrypted.
-        if !alternateStreams.isEmpty {
+        if !alternateDataStreams.isEmpty {
             do throws(LowLevelError) {
                 if try srcHandle!.attributes().contains(.windows.isEncrypted) {
                     throw .init(kind: .unsupported)
                 }
             } catch {
-                alternateStreams = []
+                alternateDataStreams = []
                 try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
             }
         }
@@ -350,14 +350,14 @@ extension CopyItemHandler {
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 srcMetadata: srcMetadata,
                 context: context,
-                forNamedStreamCopy: !alternateStreams.isEmpty
+                forAlternateDataStreamCopy: !alternateDataStreams.isEmpty
             )
         } else {
             makeTmpFileChoosingDacl(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 srcMetadata: srcMetadata,
                 context: context,
-                forNamedStreamCopy: !alternateStreams.isEmpty,
+                forAlternateDataStreamCopy: !alternateDataStreams.isEmpty,
                 encrypted: false
             )
         }
@@ -392,8 +392,8 @@ extension CopyItemHandler {
             return
         }
 
-        if !alternateStreams.isEmpty, !Self.windowsVolumeSupportsNamedStreams(forHandle: dstHandle) {
-            alternateStreams = []
+        if !alternateDataStreams.isEmpty, !Self.windowsVolumeSupportsAlternateDataStreams(forHandle: dstHandle) {
+            alternateDataStreams = []
         }
 
         context.itemContext = .init(
@@ -405,7 +405,7 @@ extension CopyItemHandler {
                 srcHandle: srcHandle.take()!,
                 dstHandle: dstHandle,
                 hasMainStream: false,
-                pendingAlternateStreams: alternateStreams,
+                pendingAlternateDataStreams: alternateDataStreams,
                 srcContentRead: true
             )
         )

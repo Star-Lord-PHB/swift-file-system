@@ -51,7 +51,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         /// An explicit entry: `.all` creates the copy with the placeholder.
         case explicitEntry
         /// A named stream: the metadata is written at the deferred commit.
-        case namedStream
+        case alternateDataStream
     }
 
 
@@ -184,7 +184,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
     @Test(arguments: [
         ([.ownership], .plain),
         (.all, .explicitEntry),
-        (.all, .namedStream),
+        (.all, .alternateDataStream),
     ] as [(FileOperationOptions.MetadataCopyOptions, NewDirSource)])
     func `A new directory takes the owner and group of its source`(
         metadata: FileOperationOptions.MetadataCopyOptions,
@@ -197,7 +197,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         switch source {
             case .plain: break
             case .explicitEntry: try addExplicitEntry(at: src)
-            case .namedStream: try Support.writeWindowsAlternateDataStream("stream", contents: Data([1, 2, 3]), at: src)
+            case .alternateDataStream: try Support.writeWindowsAlternateDataStream("stream", contents: Data([1, 2, 3]), at: src)
         }
         let group = try Support.requireReplacementGroup(excluding: security(of: src).group.rawId)
         try setOwnership(owner: owner, group: group, at: src)
@@ -211,7 +211,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
             #expect(ownership.owner == owner, "\(copy)")
             #expect(ownership.group == group, "\(copy)")
         }
-        if source == .namedStream {
+        if source == .alternateDataStream {
             #expect(try Support.captureWindowsAlternateDataStreams(at: dst) == ["stream": Data([1, 2, 3])])
         }
 
@@ -221,7 +221,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
     @Test(arguments: [
         ([.ownership], .plain),
         (.all, .explicitEntry),
-        (.all, .namedStream),
+        (.all, .alternateDataStream),
     ] as [(FileOperationOptions.MetadataCopyOptions, NewDirSource)])
     func `A new directory takes the group of its source under a parent whose inheritable entry grants only Modify`(
         metadata: FileOperationOptions.MetadataCopyOptions,
@@ -236,7 +236,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         switch source {
             case .plain: break
             case .explicitEntry: try addExplicitEntry(at: src)
-            case .namedStream: try Support.writeWindowsAlternateDataStream("stream", contents: Data([1, 2, 3]), at: src)
+            case .alternateDataStream: try Support.writeWindowsAlternateDataStream("stream", contents: Data([1, 2, 3]), at: src)
         }
         let group = try moveToAnotherGroup(src, file)
         let dst = parent.appending("dst")
@@ -254,7 +254,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         for copy in [dst, dst.appending("file.txt")] {
             #expect(try security(of: copy).group == group, "\(copy)")
         }
-        if source == .namedStream {
+        if source == .alternateDataStream {
             #expect(try Support.captureWindowsAlternateDataStreams(at: dst) == ["stream": Data([1, 2, 3])])
         }
 

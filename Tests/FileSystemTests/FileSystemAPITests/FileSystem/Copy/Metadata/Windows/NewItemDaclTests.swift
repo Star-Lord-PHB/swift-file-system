@@ -125,7 +125,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
         case directoryLinkWithStream
 
 
-        var hasNamedStream: Bool {
+        var hasAlternateDataStream: Bool {
             self == .streamFile || self == .fileLinkWithStream || self == .directoryLinkWithStream
         }
     }
@@ -237,7 +237,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
                 )
                 try workspace.makeSymlink(at: itemPath, pointingTo: target, sourceLocation: sourceLocation)
         }
-        if source.hasNamedStream {
+        if source.hasAlternateDataStream {
             try Support.writeWindowsAlternateDataStream(
                 "stream",
                 contents: Data([1, 2, 3]),
@@ -461,7 +461,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
 
         #expect(report == nil)
         try Support.expectTree(at: dst, matches: srcSnapshot, using: .logicalContents)
-        if source.hasNamedStream {
+        if source.hasAlternateDataStream {
             #expect(
                 try Support.captureWindowsAlternateDataStreams(at: dst.pushing(item)) == ["stream": Data([1, 2, 3])]
             )
@@ -774,7 +774,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
         let refusals = entry == .objectDeny && source == .tree ? layout.treeEntriesRefusedNatively : [:]
         let referenceRoot = layout.destination(in: reference)
         try makeNativeReference(of: newItems, from: srcSnapshot, at: referenceRoot, refusing: refusals)
-        if source.hasNamedStream {
+        if source.hasAlternateDataStream {
             let stream = FilePath("\(referenceRoot.pushing(item).string):stream:$DATA")
             let handle = stream.withPlatformString { streamPointer in
                 CreateFileW(
@@ -807,7 +807,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
 
         #expect(report == nil)
         try Support.expectTree(at: dst, matches: srcSnapshot, using: .logicalContents)
-        if source.hasNamedStream {
+        if source.hasAlternateDataStream {
             #expect(
                 try Support.captureWindowsAlternateDataStreams(at: dst.pushing(item)) == ["stream": Data([1, 2, 3])]
             )

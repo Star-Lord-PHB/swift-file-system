@@ -127,7 +127,7 @@ extension CopyItemHandler {
 
     /// Whether the file system behind `handle` has named streams. When it cannot be told, it is assumed to have
     /// them, and any stream that cannot be created is reported.
-    static func windowsVolumeSupportsNamedStreams(forHandle handle: borrowing UnsafeSystemHandle) -> Bool {
+    static func windowsVolumeSupportsAlternateDataStreams(forHandle handle: borrowing UnsafeSystemHandle) -> Bool {
         var fileSystemFlags = 0 as DWORD
         guard GetVolumeInformationByHandleW(handle.unsafeRawHandle, nil, 0, nil, nil, &fileSystemFlags, nil, 0) else {
             return true

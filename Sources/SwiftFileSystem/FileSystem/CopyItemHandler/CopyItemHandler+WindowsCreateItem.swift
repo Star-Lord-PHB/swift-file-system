@@ -169,23 +169,23 @@ extension CopyItemHandler {
     /// Creates an item through `creationOperation`, choosing its DACL. `requiredAccessForNonExclusiveCreate` is what
     /// later fresh opens of the item need its DACL to grant.
     ///
-    /// An item made `forNamedStreamCopy` also needs its DACL to grant what creating a named stream takes, as each
-    /// creation is a fresh access check against its current DACL. An item whose DACL would not grant it is created with
-    /// a placeholder DACL; when that is refused (under an inheritable OWNER RIGHTS entry without WRITE_DAC every
+    /// An item made `forAlternateDataStreamCopy` also needs its DACL to grant what creating a named stream takes, as
+    /// each creation is a fresh access check against its current DACL. An item whose DACL would not grant it is created
+    /// with a placeholder DACL; when that is refused (under an inheritable OWNER RIGHTS entry without WRITE_DAC every
     /// creation-time SD is), it is created natively all the same if it copies no permissions or that gives it its final
     /// ones, and the streams that cannot be created are reported one by one.
     fileprivate func makeItemChoosingDacl<CreationResult: ~Copyable>(
         srcSD: WindowsRawSecurityDescriptor.View?,
         context: borrowing CopyContext,
         requiredAccessForNonExclusiveCreate: WindowsAccessMask,
-        forNamedStreamCopy: Bool = false,
+        forAlternateDataStreamCopy: Bool = false,
         isDir: Bool,
         creationOperation: (WindowsRawSecurityDescriptor.View?) throws(LowLevelError) -> CreationResult
     ) -> WindowsItemCreationResult<CreationResult> {
 
         // Creating a named stream checks FILE_WRITE_DATA against the DACL of the item, a directory as well (MS-FSA
         // 2.1.5.1.2), and the stream is opened for synchronous I/O.
-        let streamAccess = forNamedStreamCopy ? [.writeData, .synchronize] : [] as WindowsAccessMask
+        let streamAccess = forAlternateDataStreamCopy ? [.writeData, .synchronize] : [] as WindowsAccessMask
         let requiredAccessForNonExclusiveCreate = requiredAccessForNonExclusiveCreate.union(streamAccess)
 
         lazy var rootParentPath: FilePath? = {
@@ -393,7 +393,7 @@ extension CopyItemHandler {
         baseOn resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext,
-        forNamedStreamCopy: Bool,
+        forAlternateDataStreamCopy: Bool,
         encrypted: Bool
     ) -> WindowsItemCreationResult<UnsafeSystemHandle> {
 
@@ -404,7 +404,7 @@ extension CopyItemHandler {
             srcSD: srcMetadata.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [],
-            forNamedStreamCopy: forNamedStreamCopy,
+            forAlternateDataStreamCopy: forAlternateDataStreamCopy,
             isDir: false,
             creationOperation: { placeholderSD throws(LowLevelError) in
                 try Self.createItemRetryingWithoutWriteDACOrOwner(access: tmpFileAccess) { access throws(LowLevelError) in
@@ -444,12 +444,12 @@ extension CopyItemHandler {
 
 
     /// Creates the temp directory of the copy of the directory link whose metadata is `srcMetadata`, as
-    /// ``makeTmpFileChoosingDacl(baseOn:srcMetadata:context:forNamedStreamCopy:encrypted:)`` does a temp file.
+    /// ``makeTmpFileChoosingDacl(baseOn:srcMetadata:context:forAlternateDataStreamCopy:encrypted:)`` does a temp file.
     func makeTmpDirChoosingDacl(
         baseOn resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         context: borrowing CopyContext,
-        forNamedStreamCopy: Bool
+        forAlternateDataStreamCopy: Bool
     ) -> WindowsItemCreationResult<UnsafeSystemHandle> {
 
         let tmpDirAccess = ([.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask)
@@ -459,7 +459,7 @@ extension CopyItemHandler {
             srcSD: srcMetadata.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [],
-            forNamedStreamCopy: forNamedStreamCopy,
+            forAlternateDataStreamCopy: forAlternateDataStreamCopy,
             isDir: true,
             creationOperation: { placeholderSD throws(LowLevelError) in
                 try Self.createItemRetryingWithoutWriteDACOrOwner(access: tmpDirAccess) { access throws(LowLevelError) in
@@ -496,8 +496,8 @@ extension CopyItemHandler {
 
 
     /// Creates the directory of the copy of the directory whose metadata is `srcMetadata`, as
-    /// ``makeTmpFileChoosingDacl(baseOn:srcMetadata:context:forNamedStreamCopy:encrypted:)`` does a temp file. Unlike a
-    /// temp item, its DACL also has to grant what later fresh opens of it need to create its children.
+    /// ``makeTmpFileChoosingDacl(baseOn:srcMetadata:context:forAlternateDataStreamCopy:encrypted:)`` does a temp file.
+    /// Unlike a temp item, its DACL also has to grant what later fresh opens of it need to create its children.
     func makeDirChoosingDacl(
         at resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
@@ -511,7 +511,7 @@ extension CopyItemHandler {
             srcSD: srcMetadata.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [.addFile, .addSubdirectory, .readAttributes, .synchronize],
-            forNamedStreamCopy: false,
+            forAlternateDataStreamCopy: false,
             isDir: true,
             creationOperation: { placeholderSD throws(LowLevelError) in
                 try Self.createItemRetryingWithoutWriteDACOrOwner(access: dirAccess) { access throws(LowLevelError) in

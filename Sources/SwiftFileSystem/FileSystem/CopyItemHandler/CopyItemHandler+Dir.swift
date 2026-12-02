@@ -844,7 +844,7 @@ extension CopyItemHandler {
         }
 
         var srcHandle: UnsafeSystemHandle? = nil
-        var alternateStreams = [WindowsAlternateDataStream]()
+        var alternateDataStreams = [WindowsAlternateDataStream]()
 
         // The directory is off the stack already: until its permissions are handed over, an abort writes them back
         // here.
@@ -869,22 +869,22 @@ extension CopyItemHandler {
             }
 
             if handle.hasValue {
-                alternateStreams = try handle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
+                alternateDataStreams = try handle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
                     try listAlternateDataStreams(forHandle: ownedHandle)
                 }!
                 // The named streams of an encrypted directory are not copied, as those of an encrypted link.
-                if !alternateStreams.isEmpty {
+                if !alternateDataStreams.isEmpty {
                     do throws(LowLevelError) {
                         let attributes = try handle.withOwnedHandle { ownedHandle throws(LowLevelError) in try ownedHandle.attributes() }!
                         if attributes.contains(.windows.isEncrypted) {
                             throw .init(kind: .unsupported)
                         }
                     } catch {
-                        alternateStreams = []
+                        alternateDataStreams = []
                         try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
                     }
                 }
-                if !alternateStreams.isEmpty {
+                if !alternateDataStreams.isEmpty {
                     do {
                         srcHandle = switch consume handle {
                             case .none: nil
@@ -897,8 +897,8 @@ extension CopyItemHandler {
                 }
             }
 
-            if !alternateStreams.isEmpty, !Self.windowsVolumeSupportsNamedStreams(forHandle: state.dstHandle) {
-                alternateStreams = []
+            if !alternateDataStreams.isEmpty, !Self.windowsVolumeSupportsAlternateDataStreams(forHandle: state.dstHandle) {
+                alternateDataStreams = []
             }
 
         } catch {
@@ -909,7 +909,7 @@ extension CopyItemHandler {
             throw error
         }
 
-        if !alternateStreams.isEmpty, let srcHandle = srcHandle.take() {
+        if !alternateDataStreams.isEmpty, let srcHandle = srcHandle.take() {
             return .init(
                 srcMetadata: state.srcMetadata,
                 permissionsState: state.permissionsState,
@@ -918,7 +918,7 @@ extension CopyItemHandler {
                     srcHandle: srcHandle,
                     dstHandle: state.dstHandle,
                     hasMainStream: false,
-                    pendingAlternateStreams: alternateStreams
+                    pendingAlternateDataStreams: alternateDataStreams
                 )
             )
         }

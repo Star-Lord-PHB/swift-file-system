@@ -21,9 +21,9 @@ extension CopyItemHandler {
         /// Whether the item has an unnamed data stream, copied before its named streams: a regular file.
         let hasMainStream: Bool
         /// The named streams still to copy, in order.
-        var pendingAlternateStreams: [WindowsAlternateDataStream]
+        var pendingAlternateDataStreams: [WindowsAlternateDataStream]
         /// The named stream being copied. `nil` while the main stream is, and otherwise only within a step.
-        var alternateStreamContext: WindowsADSCopyContext? = nil
+        var alternateDataStreamContext: WindowsADSCopyContext? = nil
         /// The offset of the next block to read from the stream being copied: the main stream, then each named stream
         /// from 0. Source handles are opened for asynchronous I/O, which has no file position.
         var srcOffset: Int64 = 0
@@ -95,18 +95,18 @@ extension CopyItemHandler {
         do {
             try checkCancellationRequest()
         } catch {
-            if let streamContext = context.alternateStreamContext.take() {
+            if let streamContext = context.alternateDataStreamContext.take() {
                 try? streamContext.close(discardingDst: true)
             }
             throw error
         }
 
-        let copyingAlternateStream = context.alternateStreamContext != nil
+        let copyingAlternateDataStream = context.alternateDataStreamContext != nil
 
-        if copyingAlternateStream || context.hasMainStream {
+        if copyingAlternateDataStream || context.hasMainStream {
 
             let blockResult = Result { () throws(LowLevelError) in
-                switch context.alternateStreamContext {
+                switch context.alternateDataStreamContext {
                     case .some(let streamContext):
                         try copyWindowsDataBlock(from: streamContext.srcHandle, to: streamContext.dstHandle, offset: &context.srcOffset)
                     case .none:
@@ -117,8 +117,8 @@ extension CopyItemHandler {
             switch blockResult {
                 case .success(.paused):
                     return .paused
-                case .success(.completed) where copyingAlternateStream:
-                    let streamContext = context.alternateStreamContext.take()!
+                case .success(.completed) where copyingAlternateDataStream:
+                    let streamContext = context.alternateDataStreamContext.take()!
                     do {
                         try streamContext.close(discardingDst: false)
                     } catch {
@@ -126,9 +126,9 @@ extension CopyItemHandler {
                     }
                 case .success(.completed):
                     break
-                case .failure(let error) where copyingAlternateStream:
+                case .failure(let error) where copyingAlternateDataStream:
                     // A named stream that cannot be copied is left out, the item is still copied.
-                    let streamContext = context.alternateStreamContext.take()!
+                    let streamContext = context.alternateDataStreamContext.take()!
                     try? streamContext.close(discardingDst: true)
                     try errorCollector.handleError(error, operation: .copyAlternateDataStreams)
                 case .failure(let error):
@@ -141,7 +141,7 @@ extension CopyItemHandler {
         //// after another. The callers write the times and the DACL only once the content is complete, as writing a
         //// stream changes the former and creating one needs the latter to grant write access.
         try openNextAlternateDataStream(of: &context)
-        return context.alternateStreamContext != nil ? .paused : .completed
+        return context.alternateDataStreamContext != nil ? .paused : .completed
 
         #else
 
@@ -308,8 +308,9 @@ extension CopyItemHandler {
     }
 
 
-    /// Opens the next stream of `context.pendingAlternateStreams` on both sides, removing the streams it goes through
-    /// from the list, and stores it in `context.alternateStreamContext`; leaves that `nil` when none is left.
+    /// Opens the next stream of `context.pendingAlternateDataStreams` on both sides, removing the streams it goes
+    /// through from the list, and stores it in `context.alternateDataStreamContext`; leaves that `nil` when none is
+    /// left.
     ///
     /// The source stream is opened relative to the source handle, the destination stream is created relative to the
     /// destination handle: the handle of the temp item, or the copied directory itself, both with
@@ -324,9 +325,9 @@ extension CopyItemHandler {
         of context: inout CopyItemContentContext
     ) throws(RecursiveCopyAbortError) {
 
-        while !context.pendingAlternateStreams.isEmpty {
+        while !context.pendingAlternateDataStreams.isEmpty {
 
-            let stream = context.pendingAlternateStreams.removeFirst()
+            let stream = context.pendingAlternateDataStreams.removeFirst()
 
             let srcStreamHandle: UnsafeSystemHandle
             do {
@@ -353,7 +354,7 @@ extension CopyItemHandler {
                     truncate: true,
                     shareMode: .delete
                 )
-                context.alternateStreamContext = .init(srcHandle: srcStreamHandle, dstHandle: dstStreamHandle)
+                context.alternateDataStreamContext = .init(srcHandle: srcStreamHandle, dstHandle: dstStreamHandle)
                 context.srcOffset = 0
                 return
             } catch {

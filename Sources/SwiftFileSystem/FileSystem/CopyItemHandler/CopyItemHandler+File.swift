@@ -346,13 +346,13 @@ extension CopyItemHandler {
 
         // Named streams are created on the temp file through fresh opens, so unlike everything else they need its
         // DACL to grant write access: whether the source has any must be known before the temp file is created.
-        var alternateStreams = try listAlternateDataStreams(forHandle: srcHandle)
+        var alternateDataStreams = try listAlternateDataStreams(forHandle: srcHandle)
 
         let creationResult = makeTmpFileChoosingDacl(
             baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
             srcMetadata: srcMetadata,
             context: context,
-            forNamedStreamCopy: !alternateStreams.isEmpty,
+            forAlternateDataStreamCopy: !alternateDataStreams.isEmpty,
             encrypted: isEncrypted
         )
 
@@ -390,8 +390,8 @@ extension CopyItemHandler {
             }
         }
 
-        if !alternateStreams.isEmpty, !Self.windowsVolumeSupportsNamedStreams(forHandle: dstHandle) {
-            alternateStreams = []
+        if !alternateDataStreams.isEmpty, !Self.windowsVolumeSupportsAlternateDataStreams(forHandle: dstHandle) {
+            alternateDataStreams = []
         }
 
         context.itemContext = .init(
@@ -403,7 +403,7 @@ extension CopyItemHandler {
                 srcHandle: srcDataHandle.take()!,
                 dstHandle: dstHandle,
                 hasMainStream: true,
-                pendingAlternateStreams: alternateStreams,
+                pendingAlternateDataStreams: alternateDataStreams,
                 srcContentRead: true
             )
         )
