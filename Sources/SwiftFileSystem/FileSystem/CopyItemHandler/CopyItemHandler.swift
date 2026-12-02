@@ -317,6 +317,21 @@ extension CopyItemHandler {
                 case .none: nil
             }
         }
+        /// ``CopyDirContext/requireNotSrcRootDir(_:)`` of the directory copy in progress, passing outside one.
+        func requireNotSrcRootDir(_ identifier: CheckedFileIdentifier?) throws(LowLevelError) {
+            switch dirContext {
+                case .some(let dirContext): try dirContext.requireNotSrcRootDir(identifier)
+                case .none: break
+            }
+        }
+        /// ``CopyDirContext/requireNotDstRootDir(_:)`` of the directory copy in progress, passing outside one, as for
+        /// the source root, read before the context is made.
+        func requireNotDstRootDir(_ identifier: CheckedFileIdentifier?) throws(LowLevelError) {
+            switch dirContext {
+                case .some(let dirContext): try dirContext.requireNotDstRootDir(identifier)
+                case .none: break
+            }
+        }
         #if canImport(WinSDK)
         var dirStackTopHasPermissionsInheritanceFinalized: Bool {
             switch dirContext {
@@ -436,7 +451,7 @@ extension CopyItemHandler {
 
         /// Aborts without registering a new item error: for use where the error has already been
         /// reported through ``handleError(_:operation:)`` but the copy cannot continue regardless of
-        /// what the strategy decided.
+        /// what the strategy decided, or where the copy is to end with nothing to report.
         mutating func abort() throws(RecursiveCopyAbortError) -> Never {
             assert(aborted == false, "Should not abort after aborted")
             aborted = true

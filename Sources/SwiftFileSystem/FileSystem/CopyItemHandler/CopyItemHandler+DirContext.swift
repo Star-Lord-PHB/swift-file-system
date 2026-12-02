@@ -1,6 +1,7 @@
 import SystemPackage
 import FileSystemCore
 import BasicContainers
+import PlatformCLib
 
 
 
@@ -129,6 +130,13 @@ extension CopyItemHandler {
 
         private var dirStack: DstDirStack = .init()
         private var enumerator: DirectoryEntryRecursiveEnumerator
+        /// The identifier of the source root, read before the root is copied. No existing destination directory the
+        /// copy merges or skips into is to be it (``requireNotSrcRootDir(_:)``).
+        private let srcRootDirIdentifier: CheckedFileIdentifier
+        /// The identifier of the destination root, from the handle held on it once it is pushed
+        /// (``push(name:state:)``): `nil` until then, or when it cannot be read. No directory the enumeration of the
+        /// source reaches is to be it (``requireNotDstRootDir(_:)``).
+        private var dstRootDirIdentifier: CheckedFileIdentifier? = nil
         /// Whether removing a directory the enumerator entered from the stack writes back the access time cached for
         /// its source (`preserveSrcAccessTime`), see ``removeTopAndPerform(_:)``.
         let restoresSrcAccessTime: Bool
@@ -143,8 +151,9 @@ extension CopyItemHandler {
         var isStackNotEmpty: Bool { !isStackEmpty }
         var currentDirRelativePath: FilePath { dirStack.currDirRelativePath }
 
-        init(enumerator: consuming DirectoryEntryRecursiveEnumerator, restoresSrcAccessTime: Bool) {
+        init(enumerator: consuming DirectoryEntryRecursiveEnumerator, srcRootDirIdentifier: CheckedFileIdentifier, restoresSrcAccessTime: Bool) {
             self.enumerator = enumerator
+            self.srcRootDirIdentifier = srcRootDirIdentifier
             self.restoresSrcAccessTime = restoresSrcAccessTime
         }
 
@@ -195,12 +204,50 @@ extension CopyItemHandler {
         #endif
 
 
+        /// Throws `.invalidInput` when `identifier`, that of an existing destination directory the copy is about to
+        /// merge or skip into, is known to be the source root. Passes when it is not known to be: `nil`, or either file
+        /// id unknown.
+        ///
+        /// The caller checks this before changing anything on the directory. The destination root being the source root
+        /// is the root copied onto itself: the copy ends at once without reporting it, the tree being its own copy
+        /// already, and keeps what reading the source root reported before. Any other directory of the destination
+        /// being the source root is reported and left out with what the source has for it: the entries merged or added
+        /// into it would be written into the source root while it is being copied.
+        func requireNotSrcRootDir(_ identifier: CheckedFileIdentifier?) throws(LowLevelError) {
+            guard let identifier else { return }
+            if !identifier.isKnownSame(as: srcRootDirIdentifier) { return }
+            throw .init(kind: .invalidInput)
+        }
+
+
+        /// Throws `.invalidInput` when `identifier`, that of a directory the enumeration of the source has reached, is
+        /// known to be the destination root: the source has reached the copy itself, which is not to be copied into
+        /// itself. The caller reports it and leaves the directory out. Passes when either identifier is unknown, and
+        /// until the root is pushed.
+        func requireNotDstRootDir(_ identifier: CheckedFileIdentifier?) throws(LowLevelError) {
+            guard let dstRootDirIdentifier, let identifier else { return }
+            if !identifier.isKnownSame(as: dstRootDirIdentifier) { return }
+            throw .init(kind: .invalidInput)
+        }
+
+
         /// Add a new directory to the stack, `state` holding the handle of its dst side: the directory the copy
-        /// created, or the existing one it merges or skips into.
+        /// created, or the existing one it merges or skips into. The root, pushed first (`name` `nil`), gives
+        /// ``dstRootDirIdentifier`` from that handle, so that it identifies the directory the copy writes into.
         mutating func push(name: FilePath.Component?, state: consuming DirState) {
             precondition(enumerator.currentDepth == dirStack.currentDepth)
             precondition(enumerator.dirEntering?.name == name)
             precondition(enumerator.delayedStreamHandle == nil)
+            if name == nil {
+                #if canImport(WinSDK)
+                dstRootDirIdentifier = try? .init(
+                    state.dstHandle.identifier(),
+                    treatZeroFileIdAsValid: IsRootDirectory(state.dstHandle.unsafeRawHandle)
+                )
+                #else
+                dstRootDirIdentifier = try? .init(state.dstHandle.info().fileIdentifier)
+                #endif
+            }
             dirStack.push(name: name, state: state)
             srcEnteringDir = true
         }

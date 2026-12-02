@@ -195,6 +195,16 @@ extension CopyItemHandler {
                 return .failure(error)
         }
 
+        do {
+            try context.requireNotSrcRootDir(
+                try? .init(handle.identifier(), treatZeroFileIdAsValid: itemName.isCopyRoot && IsRootDirectory(handle.unsafeRawHandle))
+            )
+        } catch {
+            if itemName.isCopyRoot { try errorCollector.abort() }
+            try errorCollector.handleError(error, operation: .copyContents)
+            return .failure(error)
+        }
+
         guard let existingSD = try? handle.kernelObjectSecurity([.dacl, .owner, .group]) else {
             return .success(permissionsState: .init(finalPermissions: .finalized(nil)), handle: handle)
         }
@@ -261,6 +271,16 @@ extension CopyItemHandler {
             case .failure(let error):
                 try errorCollector.handleError(error, operation: .copyContents)
                 return .error
+        }
+
+        do {
+            try context.requireNotSrcRootDir(
+                try? .init(handle.identifier(), treatZeroFileIdAsValid: itemName.isCopyRoot && IsRootDirectory(handle.unsafeRawHandle))
+            )
+        } catch {
+            if itemName.isCopyRoot { try errorCollector.abort() }
+            try errorCollector.handleError(error, operation: .copyContents)
+            return .error
         }
 
         guard let existingSD = try? handle.kernelObjectSecurity([.dacl, .owner, .group]) else {
@@ -385,8 +405,9 @@ extension CopyItemHandler {
         return .success(permissionsState: permissionsState, handle: handle)
     }
 
-    /// Enters the existing directory `itemName` to merge the source into it. Neither its owner and group nor the mode
-    /// of the source are written before its commit: it only gets the owner bits it lacks.
+    /// Enters the existing directory `itemName` to merge the source into it, unless it is the source root
+    /// (``CopyDirContext/requireNotSrcRootDir(_:)``). Neither its owner and group nor the mode of the source are
+    /// written before its commit: it only gets the owner bits it lacks.
     private mutating func overwriteDirectoryForCopy(
         itemName: ItemName,
         srcAttrs: borrowing CachedCopySrcItemAttrs, 
@@ -406,6 +427,13 @@ extension CopyItemHandler {
         guard dstInfo.type == .directory else {
             try errorCollector.handleError(.init(kind: .notADirectory), operation: .copyContents)
             return .failure(.init(kind: .notADirectory))
+        }
+        do {
+            try context.requireNotSrcRootDir(.init(dstInfo.identifier))
+        } catch {
+            if itemName.isCopyRoot { try errorCollector.abort() }
+            try errorCollector.handleError(error, operation: .copyContents)
+            return .failure(error)
         }
         let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
@@ -441,6 +469,13 @@ extension CopyItemHandler {
             return .error
         }
         guard dstInfo.type == .directory else { return .skippedNonDir }
+        do {
+            try context.requireNotSrcRootDir(.init(dstInfo.identifier))
+        } catch {
+            if itemName.isCopyRoot { try errorCollector.abort() }
+            try errorCollector.handleError(error, operation: .copyContents)
+            return .error
+        }
         let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
@@ -464,7 +499,8 @@ extension CopyItemHandler {
     /// Copies the directory `itemName`, the copy root included, without its entries, from `srcAttrs`, the attributes
     /// read of its source (``cacheAndVerifySrcDirAttrs(itemName:context:)``): creates the directory of the copy, or
     /// enters the existing one to merge or skip into. The attributes are kept for its commit, only the basic info for a
-    /// directory skipped into, which has none written.
+    /// directory skipped into, which has none written. An existing one that is the source root is not entered
+    /// (``CopyDirContext/requireNotSrcRootDir(_:)``).
     fileprivate mutating func copyDir(
         itemName: ItemName,
         srcAttrs: consuming CachedCopySrcItemAttrs,
@@ -501,16 +537,26 @@ extension CopyItemHandler {
     }
 
 
+    /// What ``cacheAndVerifySrcDirAttrs(itemName:context:)`` reads of a source directory: the attributes its copy is to
+    /// write, and its identifier, which for the source root is what the destination directories are compared with.
+    fileprivate struct SrcDirAttrsResult: ~Copyable {
+        let attrs: CachedCopySrcItemAttrs
+        let checkedIdentifier: CheckedFileIdentifier
+    }
+
+
     /// Reads the source directory `itemName`, the copy root included, for its copy, before the destination is touched,
     /// as creating or entering it needs the attributes: the basic info first, then the rest
     /// (``completeSrcAttrsForCopy(_:forHandle:)``), on Windows through one handle, closed once they are read.
     ///
-    /// Returns `nil`, once the error is reported, when the directory is left out: its basic info cannot be read, or it
-    /// is no longer a directory.
+    /// Returns `nil`, once the error is reported, when the directory is left out: its basic info cannot be read, it is
+    /// no longer a directory, or it is the destination root (``CopyDirContext/requireNotDstRootDir(_:)``), which is
+    /// checked before the rest is read. Only on Windows, and only for a copy root that is the root of its volume or of
+    /// a share, does the identifier keep a file id of 0 (``CheckedFileIdentifier``).
     fileprivate mutating func cacheAndVerifySrcDirAttrs(
         itemName: ItemName, 
         context: borrowing CopyContext
-    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs? {
+    ) throws(RecursiveCopyAbortError) -> SrcDirAttrsResult? {
 
         let resolvedSrcDirName = resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))
 
@@ -523,17 +569,30 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .getSrcMetadata)
             return nil
         }
+        let rawSrcHandle = srcHandle.unsafeRawHandle // for bypassing compiler bug
 
         guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return nil }
+        let checkedIdentifier = CheckedFileIdentifier(
+            basicInfo.identifier,
+            treatZeroFileIdAsValid: itemName.isCopyRoot && IsRootDirectory(rawSrcHandle)
+        )
 
         #else
 
         guard let basicInfo = try getSrcBasicInfo(forItemAt: resolvedSrcDirName) else { return nil }
+        let checkedIdentifier = CheckedFileIdentifier(basicInfo.identifier)
 
         #endif
 
         guard basicInfo.type == .directory else {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
+            return nil
+        }
+
+        do {
+            try context.requireNotDstRootDir(checkedIdentifier)
+        } catch {
+            try errorCollector.handleError(error, operation: .copyContents)
             return nil
         }
 
@@ -543,7 +602,7 @@ extension CopyItemHandler {
         let attrs = try completeSrcAttrsForCopy(basicInfo, forItemAt: resolvedSrcDirName)
         #endif
 
-        return attrs
+        return .init(attrs: attrs, checkedIdentifier: checkedIdentifier)
         
     }
 
@@ -950,8 +1009,8 @@ extension CopyItemHandler {
 extension CopyItemHandler {
 
     /// Starts the copy of the source root, a directory: reads it (``cacheAndVerifySrcDirAttrs(itemName:context:)``),
-    /// makes the directory context, then copies the root without its entries, which the following steps enumerate.
-    /// The copy ends here when the root is left out.
+    /// makes the directory context with its identifier, then copies the root without its entries, which the following
+    /// steps enumerate. The copy ends here when the root is left out.
     mutating func startCopyDirectoryRecursive(context: inout CopyContext) throws(RecursiveCopyAbortError) {
 
         precondition(context.dirContext == nil, "There is already an in-progress directory copy context")
@@ -959,16 +1018,17 @@ extension CopyItemHandler {
 
         try checkCancellationRequest()
 
-        guard let srcAttrs = try cacheAndVerifySrcDirAttrs(itemName: .copyRoot, context: context) else {
+        guard let srcAttrsResult = try cacheAndVerifySrcDirAttrs(itemName: .copyRoot, context: context) else {
             return
         }
 
         context.dirContext = .init(
             enumerator: .init(path: srcAbsolutePath(of: .init()), delayStreamClose: true),
+            srcRootDirIdentifier: srcAttrsResult.checkedIdentifier,
             restoresSrcAccessTime: options.preserveSrcAccessTime
         )
 
-        switch try copyDir(itemName: .copyRoot, srcAttrs: srcAttrs, context: context) {
+        switch try copyDir(itemName: .copyRoot, srcAttrs: srcAttrsResult.attrs, context: context) {
             case .success(let dirState):
                 context.dirContext?.push(name: nil, state: dirState)
             case .skippedNonDir:                    // dst is an existing non-directory and overwrite is .skip
@@ -1083,8 +1143,8 @@ extension CopyItemHandler {
             case .symlink:
                 try copySymlink(itemName: itemName, context: &context)
             case .directory:
-                if let srcAttrs = try cacheAndVerifySrcDirAttrs(itemName: itemName, context: context) {
-                    switch try copyDir(itemName: itemName, srcAttrs: srcAttrs, context: context) {
+                if let srcAttrsResult = try cacheAndVerifySrcDirAttrs(itemName: itemName, context: context) {
+                    switch try copyDir(itemName: itemName, srcAttrs: srcAttrsResult.attrs, context: context) {
                         case .success(let state):
                             dirContext.push(name: entry.name, state: state)
                         case .skippedNonDir:

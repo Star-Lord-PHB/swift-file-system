@@ -6,6 +6,33 @@ import PlatformCLib
 
 extension CopyItemHandler {
 
+    /// The identifier of a directory as the copy compares it with a copy root, to tell when the source and the
+    /// destination meet: the enumeration of the source reaching the destination root, or the source root among the
+    /// existing directories the copy merges or skips into.
+    ///
+    /// A file id of 0 is unknown, as a file system that cannot number its files may report it for all of them. On
+    /// Windows FAT gives it to the root of a volume, which has no directory entry to be numbered from: there, a copy
+    /// root that is the root of its volume, or of a share on a remote file system (`IsRootDirectory`), keeps it
+    /// (`treatZeroFileIdAsValid`). No directory below a copy root is such a root.
+    struct CheckedFileIdentifier {
+        /// `nil` when unknown.
+        let fileId: PlatformInteropTypes.FileId?
+        let deviceId: PlatformInteropTypes.DeviceId
+        /// `treatZeroFileIdAsValid` is only evaluated for a file id of 0.
+        init(_ identifier: FileIdentifier, treatZeroFileIdAsValid: @autoclosure () -> Bool = false) {
+            // Without treatZeroFileIdAsValid, a 0 fileId is treated as unknown.
+            self.fileId = (identifier.fileId != 0 || treatZeroFileIdAsValid()) ? identifier.fileId : nil
+            self.deviceId = identifier.deviceId
+        }
+        /// Whether `self` and `other` are known to identify the same directory: never when either file id is
+        /// unknown, not even for `self` compared with itself.
+        func isKnownSame(as other: CheckedFileIdentifier) -> Bool {
+            // nil fileIds are not compared and always treated as different from any other fileId.
+            guard let fileId, let otherFileId = other.fileId else { return false }
+            return fileId == otherFileId && deviceId == other.deviceId
+        }
+    }
+
     /// What the copy reads of an item first: its kind, identifier, times and attributes, and on POSIX its mode and its
     /// owner and group, which come with the same `stat`. The copy decides from it what to do with the
     /// item, and writes back the access time of a source from it. For a source, ``CachedCopySrcItemAttrs`` completes it
