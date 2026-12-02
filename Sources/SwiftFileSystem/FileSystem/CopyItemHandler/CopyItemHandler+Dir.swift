@@ -107,9 +107,8 @@ extension CopyItemHandler {
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
         let creationResult = makeWindowsDirForCopy(
             at: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-            srcSD: srcAttrs.sdView,
-            context: context,
-            forOwnershipCopy: srcAttrs.ownership.isNotEmpty
+            srcAttrs: srcAttrs,
+            context: context
         )
         switch consume creationResult {
             case .success(let handle, .finalized(.none), let permissionCopyError):
@@ -300,8 +299,8 @@ extension CopyItemHandler {
 
     #else
 
-    /// Adds the owner bits u+rwx that the directory at `path`, whose status is `stat`, lacks, so that the entries of
-    /// the copy can be written into it, and returns what was done for its commit.
+    /// Adds the owner bits u+rwx that the directory at `resolvedName`, whose basic info is `info`, lacks, so that the
+    /// entries of the copy can be written into it, and returns what was done for its commit.
     ///
     /// Only a directory of the effective user gets them, and one with set-group-ID only when the process is in its
     /// group (the effective group or a supplementary one): the chmod of a process outside the group drops that bit,
@@ -309,15 +308,16 @@ extension CopyItemHandler {
     /// then), since retrying with fewer special bits would only drop the directory's own set-ID bits. When the
     /// directory has set-ID bits, its mode is read back: a kernel judging the group otherwise (another file system
     /// group id, an id unmapped in a user namespace) drops set-group-ID and still succeeds.
-    private func addOwnerBitsForDirCopy(forDirAt resolvedName: ResolvedItemName, stat: PlatformInteropTypes.Stat) -> CopyDirContext.DirPermissionsState {
-        let mode = FilePermissions(rawValue: stat.st_mode & 0o7777)
+    private func addOwnerBitsForDirCopy(forDirAt resolvedName: ResolvedItemName, info: BasicInfo) -> CopyDirContext.DirPermissionsState {
+        let mode = info.permissions
         let addedOwnerBits = FilePermissions.ownerReadWriteExecute.subtracting(mode)
+        let group = info.ownership.group
         // Only our own directory, and with setgid only when we are in its group. A chmod from outside the group drops
         // that bit for good
         guard
             !addedOwnerBits.isEmpty,
-            geteuid() == stat.st_uid,
-            !mode.contains(.setGroupID) || getegid() == stat.st_gid || (try? Self.getGroups().contains(stat.st_gid)) == true
+            geteuid() == info.ownership.owner,
+            !mode.contains(.setGroupID) || getegid() == group || (try? Self.getGroups().contains(group)) == true
         else {
             return .init(addedOwnerPermissionBits: [], existingSetIDBitsLost: false)
         }
@@ -331,17 +331,17 @@ extension CopyItemHandler {
         // Read the mode back when it had set-ID bits. A kernel that sees the group differently drops setgid and still
         // returns success
         let setIDBits = mode.intersection([.setUserID, .setGroupID])
-        let setIDBitsLost = if !setIDBits.isEmpty, let stat = try? Self.posixStat(forItemAt: resolvedName) {
-            setIDBits.subtracting(.init(rawValue: stat.st_mode & 0o7777))
+        let setIDBitsLost = if !setIDBits.isEmpty, let infoReadBack = try? Self.basicInfo(forItemAt: resolvedName) {
+            setIDBits.subtracting(infoReadBack.permissions)
         } else {
             [] as FilePermissions
         }
         return .init(addedOwnerPermissionBits: addedOwnerBits, existingSetIDBitsLost: !setIDBitsLost.isEmpty)
     }
 
-    /// Makes a directory of the copy at `path`, without special bits: they are written at its commit, after its owner
-    /// and group. With the owner and group to copy as well, the directory stays closed to its group and to others until
-    /// then, as a regular file does, and for its whole subtree.
+    /// Makes the directory `itemName` of the copy, without special bits: they are written at its commit, after its
+    /// owner and group. With the owner and group to copy as well, the directory stays closed to its group and to others
+    /// until then, as a regular file does, and for its whole subtree.
     private mutating func createDirectory(
         itemName: ItemName,
         srcAttrs: borrowing CachedCopySrcItemAttrs, 
@@ -363,9 +363,9 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .copyContents)
             return .failure(error)
         }
-        let stat = try? Self.posixStat(forItemAt: resolvedDstItemName)
-        let permissionsState = if let stat {
-            addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, stat: stat)
+        let dstInfo = try? Self.basicInfo(forItemAt: resolvedDstItemName)
+        let permissionsState = if let dstInfo {
+            addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
         } else {
             CopyDirContext.DirPermissionsState(addedOwnerPermissionBits: [], existingSetIDBitsLost: false)
         }
@@ -385,17 +385,17 @@ extension CopyItemHandler {
         return .success(permissionsState: permissionsState, handle: handle)
     }
 
-    /// Enters the existing directory at `path` to merge the source into it. Neither its owner and group nor the mode of
-    /// the source are written before its commit: it only gets the owner bits it lacks.
+    /// Enters the existing directory `itemName` to merge the source into it. Neither its owner and group nor the mode
+    /// of the source are written before its commit: it only gets the owner bits it lacks.
     private mutating func overwriteDirectoryForCopy(
         itemName: ItemName,
         srcAttrs: borrowing CachedCopySrcItemAttrs, 
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCreationOrOverwriteResult {
         let resolvedDstItemName = resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle))
-        let stat: PlatformInteropTypes.Stat
+        let dstInfo: BasicInfo
         do {
-            stat = try Self.posixStat(forItemAt: resolvedDstItemName)
+            dstInfo = try Self.basicInfo(forItemAt: resolvedDstItemName)
         } catch where error.kind == .notFound {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
             return .failure(.init(kind: .unknown))
@@ -403,11 +403,11 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .copyContents)
             return .failure(error)
         }
-        guard FileKind(mode: stat.st_mode) == .directory else {
+        guard dstInfo.type == .directory else {
             try errorCollector.handleError(.init(kind: .notADirectory), operation: .copyContents)
             return .failure(.init(kind: .notADirectory))
         }
-        let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, stat: stat)
+        let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
@@ -430,9 +430,9 @@ extension CopyItemHandler {
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirSkipResult {
         let resolvedDstItemName = resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle))
-        let stat: PlatformInteropTypes.Stat
+        let dstInfo: BasicInfo
         do {
-            stat = try Self.posixStat(forItemAt: resolvedDstItemName)
+            dstInfo = try Self.basicInfo(forItemAt: resolvedDstItemName)
         } catch where error.kind == .notFound {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
             return .error
@@ -440,8 +440,8 @@ extension CopyItemHandler {
             try errorCollector.handleError(error, operation: .copyContents)
             return .error
         }
-        guard FileKind(mode: stat.st_mode) == .directory else { return .skippedNonDir }
-        let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, stat: stat)
+        guard dstInfo.type == .directory else { return .skippedNonDir }
+        let permissionsState = addOwnerBitsForDirCopy(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
             handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
@@ -461,42 +461,36 @@ extension CopyItemHandler {
     #endif
 
 
+    /// Copies the directory `itemName`, the copy root included, without its entries, from `srcAttrs`, the attributes
+    /// read of its source (``cacheAndVerifySrcDirAttrs(itemName:context:)``): creates the directory of the copy, or
+    /// enters the existing one to merge or skip into. The attributes are kept for its commit, only the basic info for a
+    /// directory skipped into, which has none written.
     fileprivate mutating func copyDir(
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs? = nil,
+        srcAttrs: consuming CachedCopySrcItemAttrs,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) -> DirCopyResult {
-        let resolvedSrcItemName = resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))
-        let srcAttrsInternal = switch consume srcAttrs {
-            case .some(let srcAttrs): srcAttrs
-            case .none: try cacheItemAttrsForCopy(forItemAt: resolvedSrcItemName)
-        }
-        guard let srcAttrsInternal else { return .error }
-        guard srcAttrsInternal.type == .directory else {
-            try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
-            return .error
-        }
-        switch try createDirectory(itemName: itemName, srcAttrs: srcAttrsInternal, context: context) {
+        switch try createDirectory(itemName: itemName, srcAttrs: srcAttrs, context: context) {
             case .success(let permissionsState, let handle):
-                return .copied(srcAttrsInternal, permissionsState: permissionsState, isExistingDir: false, dstHandle: handle)
+                return .copied(srcAttrs, permissionsState: permissionsState, isExistingDir: false, dstHandle: handle)
             case .failure(let error) where error.kind == .alreadyExists:
                 switch options.existingTarget {
                     case .error: 
                         try errorCollector.handleError(error, operation: .copyContents)
                         return .error
                     case .skip: 
-                        switch try skipDirectoryForCopy(itemName: itemName, srcAttrs: srcAttrsInternal, context: context) {
+                        switch try skipDirectoryForCopy(itemName: itemName, srcAttrs: srcAttrs, context: context) {
                             case .error: 
                                 return .error
                             case .skippedNonDir: 
                                 return .skippedNonDir
                             case .skipped(let permissionsState, let handle): 
-                                return .skipped(srcAttrsInternal, permissionsState: permissionsState, dstHandle: handle)
+                                return .skipped(srcAttrs, permissionsState: permissionsState, dstHandle: handle)
                         }
                     case .overwrite:
-                        switch try overwriteDirectoryForCopy(itemName: itemName, srcAttrs: srcAttrsInternal, context: context) {
+                        switch try overwriteDirectoryForCopy(itemName: itemName, srcAttrs: srcAttrs, context: context) {
                             case .success(let permissionsState, let handle):
-                                return .copied(srcAttrsInternal, permissionsState: permissionsState, isExistingDir: true, dstHandle: handle)
+                                return .copied(srcAttrs, permissionsState: permissionsState, isExistingDir: true, dstHandle: handle)
                             case .failure(_):
                                 return .error
                         }
@@ -504,6 +498,53 @@ extension CopyItemHandler {
             case .failure(_):
                 return .error
         }
+    }
+
+
+    /// Reads the source directory `itemName`, the copy root included, for its copy, before the destination is touched,
+    /// as creating or entering it needs the attributes: the basic info first, then the rest
+    /// (``completeSrcAttrsForCopy(_:forHandle:)``), on Windows through one handle, closed once they are read.
+    ///
+    /// Returns `nil`, once the error is reported, when the directory is left out: its basic info cannot be read, or it
+    /// is no longer a directory.
+    fileprivate mutating func cacheAndVerifySrcDirAttrs(
+        itemName: ItemName, 
+        context: borrowing CopyContext
+    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs? {
+
+        let resolvedSrcDirName = resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))
+
+        #if canImport(WinSDK)
+
+        let srcHandle: UnsafeSystemHandle
+        do {
+            srcHandle = try openWindowsSrcMetadataHandle(forItemAt: resolvedSrcDirName, allowDir: true)
+        } catch {
+            try errorCollector.handleError(error, operation: .getSrcMetadata)
+            return nil
+        }
+
+        guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return nil }
+
+        #else
+
+        guard let basicInfo = try getSrcBasicInfo(forItemAt: resolvedSrcDirName) else { return nil }
+
+        #endif
+
+        guard basicInfo.type == .directory else {
+            try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
+            return nil
+        }
+
+        #if canImport(WinSDK)
+        let attrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle)
+        #else
+        let attrs = try completeSrcAttrsForCopy(basicInfo, forItemAt: resolvedSrcDirName)
+        #endif
+
+        return attrs
+        
     }
 
 }
@@ -908,14 +949,19 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    mutating func startCopyDirectoryRecursive(srcAttrs: consuming CachedCopySrcItemAttrs, context: inout CopyContext) throws(RecursiveCopyAbortError) {
+    /// Starts the copy of the source root, a directory: reads it (``cacheAndVerifySrcDirAttrs(itemName:context:)``),
+    /// makes the directory context, then copies the root without its entries, which the following steps enumerate.
+    /// The copy ends here when the root is left out.
+    mutating func startCopyDirectoryRecursive(context: inout CopyContext) throws(RecursiveCopyAbortError) {
 
         precondition(context.dirContext == nil, "There is already an in-progress directory copy context")
         precondition(context.itemContext == nil, "There is already an in-progress item copy context")
 
         try checkCancellationRequest()
 
-        assert(srcAttrs.type == .directory, "srcAttrs must represent a directory")
+        guard let srcAttrs = try cacheAndVerifySrcDirAttrs(itemName: .copyRoot, context: context) else {
+            return
+        }
 
         context.dirContext = .init(
             enumerator: .init(path: srcAbsolutePath(of: .init()), delayStreamClose: true),
@@ -1037,13 +1083,17 @@ extension CopyItemHandler {
             case .symlink:
                 try copySymlink(itemName: itemName, context: &context)
             case .directory:
-                switch try copyDir(itemName: itemName, context: context) {
-                    case .success(let state):
-                        dirContext.push(name: entry.name, state: state)
-                    case .skippedNonDir:
-                        dirContext.skipDescendants = true
-                    case .error:
-                        dirContext.skipDescendants = true
+                if let srcAttrs = try cacheAndVerifySrcDirAttrs(itemName: itemName, context: context) {
+                    switch try copyDir(itemName: itemName, srcAttrs: srcAttrs, context: context) {
+                        case .success(let state):
+                            dirContext.push(name: entry.name, state: state)
+                        case .skippedNonDir:
+                            dirContext.skipDescendants = true
+                        case .error:
+                            dirContext.skipDescendants = true
+                    }
+                } else {
+                    dirContext.skipDescendants = true
                 }
             default:
                 // sockets, fifos, devices, and (on Windows) reparse points that are not symlinks cannot be

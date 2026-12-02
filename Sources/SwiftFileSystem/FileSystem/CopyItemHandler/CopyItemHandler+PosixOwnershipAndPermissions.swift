@@ -133,7 +133,7 @@ extension CopyItemHandler {
 extension CopyItemHandler {
 
     /// Writes the owner, group and mode of the source to a regular file or a symbolic link of the copy, through
-    /// `readStatOperation`, `writeOwnershipOperation` and `writeModeOperation`, and reports what is not copied.
+    /// `readInfoOperation`, `writeOwnershipOperation` and `writeModeOperation`, and reports what is not copied.
     ///
     /// - The owner and group, with ``FileOperationOptions/MetadataCopyOptions/ownership``: only the fields that differ
     ///   are written, a chown clearing set-ID bits and pushing the change time even when nothing changes, and they
@@ -149,7 +149,7 @@ extension CopyItemHandler {
     /// A symbolic link on Linux has no mode to write (`EOPNOTSUPP`), which is not reported.
     fileprivate mutating func writeCachedOwnershipAndPermissions(
         cachedAttrs: borrowing CachedCopySrcItemAttrs,
-        readStatOperation: () throws(LowLevelError) -> PlatformInteropTypes.Stat,
+        readInfoOperation: () throws(LowLevelError) -> BasicInfo,
         writeOwnershipOperation: (PlatformIdentity?, PlatformIdentity?) throws(LowLevelError) -> Void,
         writeModeOperation: (FilePermissions) throws(LowLevelError) -> Void
     ) throws(RecursiveCopyAbortError) {
@@ -162,20 +162,20 @@ extension CopyItemHandler {
         // Owner and group first, since a successful chown clears the set-ID bits
         if let ownership = cachedAttrs.ownership {
             do throws(LowLevelError) {
-                var stat = try readStatOperation()
+                var info = try readInfoOperation()
                 // Only write the fields that differ, a chown to the same value still clears set-ID bits and bumps ctime
-                let owner = stat.st_uid != ownership.owner ? ownership.owner : nil
-                let group = stat.st_gid != ownership.group ? ownership.group : nil
+                let owner = info.ownership.owner != ownership.owner ? ownership.owner : nil
+                let group = info.ownership.group != ownership.group ? ownership.group : nil
                 if owner != nil || group != nil {
                     ownershipFailure = Self.writeOwnershipFallingBackToGroup(
                         owner: owner, group: group, writeOwnershipOperation: writeOwnershipOperation
                     )
                     // Read back, a volume that ignores owners returns success without changing anything
-                    stat = try readStatOperation()
+                    info = try readInfoOperation()
                 }
                 // This read also gives the current mode for the chmod below
-                currentMode = .init(rawValue: stat.st_mode & 0o7777)
-                if ownershipFailure == nil, PosixOwnership(stat: stat) != ownership {
+                currentMode = info.permissions
+                if ownershipFailure == nil, info.ownership != ownership {
                     ownershipFailure = .init(kind: .permissionDenied)
                 }
                 hasSrcOwnershipWritten = ownershipFailure == nil
@@ -193,7 +193,7 @@ extension CopyItemHandler {
             // Nothing read yet, or the read back failed. If this read fails too it is not reported, every mode of the
             // chain just gets written
             if currentMode == nil {
-                currentMode = try? FilePermissions(rawValue: readStatOperation().st_mode & 0o7777)
+                currentMode = try? readInfoOperation().permissions
             }
             switch Self.writeModeRetryingSpecialBits(modeToWrite, currentMode: currentMode, writeModeOperation: writeModeOperation) {
                 case .unchanged:
@@ -209,7 +209,7 @@ extension CopyItemHandler {
                     // Only special bits get dropped without an error, so without them there is nothing to check
                     guard !modeToWrite.isDisjoint(with: [.setUserID, .setGroupID, .saveText]) else { break }
                     do throws(LowLevelError) {
-                        let modeReadBack = FilePermissions(rawValue: try readStatOperation().st_mode & 0o7777)
+                        let modeReadBack = try readInfoOperation().permissions
                         // Missing bits go with the first refusal, or with no errno when they were dropped silently
                         if !modeToWrite.isSubset(of: modeReadBack) {
                             permissionsFailure = firstRefusal ?? .init(kind: .permissionDenied)
@@ -233,7 +233,7 @@ extension CopyItemHandler {
 
     /// Writes the owner, group and mode of the source to a regular file or a symbolic link of the copy through
     /// `handle`, as
-    /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readStatOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeCachedOwnershipAndPermissions(
         forHandle handle: borrowing UnsafeSystemHandle,
@@ -241,7 +241,7 @@ extension CopyItemHandler {
     ) throws(RecursiveCopyAbortError) {
         try writeCachedOwnershipAndPermissions(
             cachedAttrs: cachedAttrs,
-            readStatOperation: { () throws(LowLevelError) in try handle.fstat() },
+            readInfoOperation: { () throws(LowLevelError) in try Self.basicInfo(forHandle: handle) },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in try handle.fchown(owner: owner, group: group) },
             writeModeOperation: { (mode) throws(LowLevelError) in try handle.setPosixPermissions(mode) }
         )
@@ -249,9 +249,9 @@ extension CopyItemHandler {
 
 
     #if !canImport(Darwin)
-    /// Writes the owner, group and mode of the source to the symbolic link at `path`, which cannot be opened outside
-    /// Darwin, as
-    /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readStatOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// Writes the owner, group and mode of the source to the symbolic link at `resolvedItemName`, which cannot be
+    /// opened outside Darwin, as
+    /// ``writeCachedOwnershipAndPermissions(cachedAttrs:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes.
     mutating func writeCachedOwnershipAndPermissions(
         forItemAt resolvedItemName: ResolvedItemName,
@@ -259,8 +259,8 @@ extension CopyItemHandler {
     ) throws(RecursiveCopyAbortError) {
         try writeCachedOwnershipAndPermissions(
             cachedAttrs: cachedAttrs,
-            readStatOperation: { () throws(LowLevelError) in 
-                try Self.posixStat(forItemAt: resolvedItemName)
+            readInfoOperation: { () throws(LowLevelError) in 
+                try Self.basicInfo(forItemAt: resolvedItemName)
             },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
                 try Self.chown(forItemAt: resolvedItemName, owner: owner, group: group)
@@ -281,7 +281,7 @@ extension CopyItemHandler {
 extension CopyItemHandler {
 
     /// Writes the owner, group and mode of a directory of the copy once its entries are copied, through
-    /// `readStatOperation`, `writeOwnershipOperation` and `writeModeOperation`, and returns the failures to report:
+    /// `readInfoOperation`, `writeOwnershipOperation` and `writeModeOperation`, and returns the failures to report:
     /// with ``RecursiveCopyResult/ItemOperation/copyOwnership`` and with
     /// ``RecursiveCopyResult/ItemOperation/copyPermissions``.
     ///
@@ -315,7 +315,7 @@ extension CopyItemHandler {
         ownership: PosixOwnership?,
         dirPermissionsState: CopyDirContext.DirPermissionsState,
         isExistingDir: Bool,
-        readStatOperation: () throws(LowLevelError) -> PlatformInteropTypes.Stat,
+        readInfoOperation: () throws(LowLevelError) -> BasicInfo,
         writeOwnershipOperation: (PlatformIdentity?, PlatformIdentity?) throws(LowLevelError) -> Void,
         writeModeOperation: (FilePermissions) throws(LowLevelError) -> Void
     ) -> (ownershipFailure: LowLevelError?, permissionsFailure: LowLevelError?) {
@@ -328,14 +328,14 @@ extension CopyItemHandler {
         guard srcPermissions != nil || ownership != nil || !addedOwnerBits.isEmpty else { return (nil, nil) }
 
         // C0 is read before the chown, which may clear the set-ID bits of a directory. They get written back from here
-        let statBefore: PlatformInteropTypes.Stat
+        let infoBefore: BasicInfo
         do {
-            statBefore = try readStatOperation()
+            infoBefore = try readInfoOperation()
         } catch {
             // Without C0 nothing is safe to write, so the read failure goes to whatever was to be written
             return (ownership != nil ? error : nil, srcPermissions != nil ? error : nil)
         }
-        let modeBeforeOwnershipSet = FilePermissions(rawValue: statBefore.st_mode & 0o7777)
+        let modeBeforeOwnershipSet = infoBefore.permissions
         // The directory's own set-ID bits, inherited by a new one or already there on an existing one
         let existingSetIDBits = modeBeforeOwnershipSet.intersection(setIDBits)
 
@@ -359,14 +359,14 @@ extension CopyItemHandler {
 
         // Same as for a file, write the fields that differ and read them back
         if let ownership {
-            let owner = statBefore.st_uid != ownership.owner ? ownership.owner : nil
-            let group = statBefore.st_gid != ownership.group ? ownership.group : nil
+            let owner = infoBefore.ownership.owner != ownership.owner ? ownership.owner : nil
+            let group = infoBefore.ownership.group != ownership.group ? ownership.group : nil
             if owner != nil || group != nil {
                 ownershipFailure = writeOwnershipFallingBackToGroup(owner: owner, group: group, writeOwnershipOperation: writeOwnershipOperation)
                 do throws(LowLevelError) {
-                    let stat = try readStatOperation()
-                    currentMode = .init(rawValue: stat.st_mode & 0o7777)
-                    if ownershipFailure == nil, PosixOwnership(stat: stat) != ownership {
+                    let info = try readInfoOperation()
+                    currentMode = info.permissions
+                    if ownershipFailure == nil, info.ownership != ownership {
                         ownershipFailure = .init(kind: .permissionDenied)
                     }
                 } catch {
@@ -381,7 +381,7 @@ extension CopyItemHandler {
         // This is C1. A failed read back counts as no read, so try once more, and if that fails too every mode of the
         // chain gets written
         if currentMode == nil {
-            currentMode = try? FilePermissions(rawValue: readStatOperation().st_mode & 0o7777)
+            currentMode = try? readInfoOperation().permissions
         }
 
         // Without .permissions only take back the added owner bits and put back set-ID bits a chown cleared, and
@@ -407,7 +407,7 @@ extension CopyItemHandler {
             case .written(let firstRefusal):
                 guard !modeToWrite.isDisjoint(with: specialBits) else { break }
                 do throws(LowLevelError) {
-                    let modeReadBack = FilePermissions(rawValue: try readStatOperation().st_mode & 0o7777)
+                    let modeReadBack = try readInfoOperation().permissions
                     var bitsLost = modeToWrite.intersection(specialBits).subtracting(modeReadBack)
                     // A new directory losing an inherited set-ID bit is no failure, the kernel put that bit there
                     // anyway. Inherited set-ID bits are used only when ownership is not fully written, so only exclude
@@ -434,7 +434,7 @@ extension CopyItemHandler {
 
 
     /// Writes the owner, group and mode of a directory of the copy through `handle` at its commit, as
-    /// ``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readStatOperation:writeOwnershipOperation:writeModeOperation:)``
+    /// ``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``
     /// describes, then reports the failures: with ``RecursiveCopyResult/ItemOperation/copyOwnership`` first, then with
     /// ``RecursiveCopyResult/ItemOperation/copyPermissions``.
     ///
@@ -452,7 +452,7 @@ extension CopyItemHandler {
             ownership: cachedAttrs.ownership,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
-            readStatOperation: { () throws(LowLevelError) in try handle.fstat() },
+            readInfoOperation: { () throws(LowLevelError) in try Self.basicInfo(forHandle: handle) },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in try handle.fchown(owner: owner, group: group) },
             writeModeOperation: { (mode) throws(LowLevelError) in try handle.setPosixPermissions(mode) }
         )
@@ -477,8 +477,8 @@ extension CopyItemHandler {
             ownership: cachedAttrs.ownership,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
-            readStatOperation: { () throws(LowLevelError) in 
-                try Self.posixStat(forItemAt: resolvedItemName)
+            readInfoOperation: { () throws(LowLevelError) in 
+                try Self.basicInfo(forItemAt: resolvedItemName)
             },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
                 try Self.chown(forItemAt: resolvedItemName, owner: owner, group: group)
@@ -504,7 +504,7 @@ extension CopyItemHandler {
     ///
     /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`cachedAttrs.permission` is set),
     /// the commit is gone through as usual, owner and group included
-    /// (``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readStatOperation:writeOwnershipOperation:writeModeOperation:)``).
+    /// (``writeDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``).
     /// Otherwise, as for a skipped directory, the owner and group are left, and only the owner bits added on entry
     /// are removed.
     static func writeDirOwnershipAndPermissionsBestEffortNoReport(
@@ -520,8 +520,8 @@ extension CopyItemHandler {
             ownership: cachedAttrs.permission != nil ? cachedAttrs.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
-            readStatOperation: { () throws(LowLevelError) in 
-                try handle.fstat()
+            readInfoOperation: { () throws(LowLevelError) in 
+                try Self.basicInfo(forHandle: handle)
             },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
                 try handle.fchown(owner: owner, group: group)
@@ -546,8 +546,8 @@ extension CopyItemHandler {
             ownership: cachedAttrs.permission != nil ? cachedAttrs.ownership : nil,
             dirPermissionsState: dirPermissionsState,
             isExistingDir: isExistingDir,
-            readStatOperation: { () throws(LowLevelError) in
-                try posixStat(forItemAt: resolvedItemName)
+            readInfoOperation: { () throws(LowLevelError) in
+                try Self.basicInfo(forItemAt: resolvedItemName)
             },
             writeOwnershipOperation: { (owner, group) throws(LowLevelError) in
                 try chown(forItemAt: resolvedItemName, owner: owner, group: group)

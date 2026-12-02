@@ -229,21 +229,21 @@ extension CopyItemHandler {
                         try errorCollector.handleErrorAndAbort(error, operation: .getSrcMetadata)
                     }
                 }
-                guard let srcAttrs = try cacheItemAttrsForCopy(forItemAt: resolveItemName(.copyRoot, relativeTo: .src(nil))) else {
+                // Only the kind of the root: each copy reads the root again as it reads an item of its kind in a tree,
+                // through the handle it opens of it, or by name where it reads it by name
+                guard let rootBasicInfo = try getSrcBasicInfo(forItemAt: resolveItemName(.copyRoot, relativeTo: .src(nil))) else {
                     try errorCollector.abort()
                 }
 
-                let type = srcAttrs.type
-
                 var context = CopyContext()
 
-                switch type {
-                    case .regular: 
-                        try startCopyFile(itemName: .copyRoot, srcAttrs: srcAttrs, context: &context)
-                    case .directory: 
-                        try startCopyDirectoryRecursive(srcAttrs: srcAttrs, context: &context)
+                switch rootBasicInfo.type {
+                    case .regular:
+                        try startCopyFile(itemName: .copyRoot, context: &context)
+                    case .directory:
+                        try startCopyDirectoryRecursive(context: &context)
                     case .symlink:
-                        try copySymlink(itemName: .copyRoot, srcAttrs: srcAttrs, context: &context)
+                        try copySymlink(itemName: .copyRoot, context: &context)
                     default: 
                         try errorCollector.handleErrorAndAbort(.init(kind: .unsupported), operation: .copyContents)
                 }

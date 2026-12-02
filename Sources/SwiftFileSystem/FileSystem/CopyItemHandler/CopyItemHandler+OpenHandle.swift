@@ -234,6 +234,33 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
+    #if canImport(WinSDK)
+    /// Opens the source item at `resolvedItemName`, without following it, for its metadata: with
+    /// `FILE_READ_ATTRIBUTES`, `SYNCHRONIZE` as well when `requireSynchronize`, and best effort the rights the metadata
+    /// selected needs besides: `READ_CONTROL` for the permissions or the owner and group, `FILE_READ_EA` for the
+    /// extended attributes. A source denying them is copied without them, the failure reported when they are read
+    /// (``completeSrcAttrsForCopy(_:forHandle:)``).
+    ///
+    /// An item of a tree opens relative to its parent, whatever its kind. A copy root opens by path, which always takes
+    /// `SYNCHRONIZE` for synchronous I/O, and with backup semantics when `allowDir`, which a directory needs.
+    func openWindowsSrcMetadataHandle(
+        forItemAt resolvedItemName: ResolvedItemName,
+        requireSynchronize: Bool = false,
+        allowDir: Bool = false
+    ) throws(LowLevelError) -> UnsafeSystemHandle {
+        var access = [WindowsAccessMask]()
+        if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { access.append(.readControl) }
+        if options.metadataCopyOptions.contains(.extendedAttributes) { access.append(.readExtentedAttrs) }
+        return try Self.openHandleBestEffort(
+            forItemAt: resolvedItemName,
+            requiredAccess: [.readAttributes, requireSynchronize ? .synchronize : []],
+            bestEffortAccess: access,
+            followSymlink: false,
+            isDir: allowDir
+        )
+    }
+    #endif
+
     /// Closes `handle`, a handle that read a source. Given `srcBasicInfo`, the access time cached in it is written back
     /// as the handle is closed, whether the close succeeds or not, through
     /// ``restoreSrcAccessTime(forHandle:srcBasicInfo:)``. Throws the error of the close.
@@ -246,7 +273,7 @@ extension CopyItemHandler {
     /// link itself, without a filter owning a reparse point acting on it.
     static func closeSrcHandle(
         _ handle: consuming UnsafeSystemHandle,
-        restoringAccessTimeWith srcBasicInfo: FileInfo?
+        restoringAccessTimeWith srcBasicInfo: BasicInfo?
     ) throws(LowLevelError) {
         #if canImport(WinSDK)
         let srcTimesHandle = if srcBasicInfo != nil {

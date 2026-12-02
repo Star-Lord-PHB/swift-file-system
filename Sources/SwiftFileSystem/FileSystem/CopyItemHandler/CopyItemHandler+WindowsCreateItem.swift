@@ -386,20 +386,21 @@ extension CopyItemHandler {
     }
 
 
+    /// Creates the temp file of the copy of the regular file or file link whose attributes are `srcAttrs`, from its
+    /// security descriptor, with `WRITE_OWNER` when its owner and group are to be copied.
     func makeWindowsTmpFileForCopy(
         baseOn resolvedItemName: ResolvedItemName,
-        srcSD: WindowsRawSecurityDescriptor.View?,
+        srcAttrs: borrowing CachedCopySrcItemAttrs,
         context: borrowing CopyContext,
         forNamedStreamCopy: Bool,
-        forOwnershipCopy: Bool,
         encrypted: Bool
     ) -> TmpItemCreationResult<UnsafeSystemHandle> {
 
         let tmpFileAccess = ([.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask)
-            .union(forOwnershipCopy ? .writeOwner : [])
+            .union(srcAttrs.ownership.isNotEmpty ? .writeOwner : [])
 
         return makeWindowsTmpItem(
-            srcSD: srcSD,
+            srcSD: srcAttrs.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [],
             forNamedStreamCopy: forNamedStreamCopy,
@@ -441,19 +442,20 @@ extension CopyItemHandler {
     }
 
 
+    /// Creates the temp directory of the copy of the directory link whose attributes are `srcAttrs`, as
+    /// ``makeWindowsTmpFileForCopy(baseOn:srcAttrs:context:forNamedStreamCopy:encrypted:)`` does a temp file.
     func makeWindowsTmpDirForCopy(
         baseOn resolvedItemName: ResolvedItemName,
-        srcSD: WindowsRawSecurityDescriptor.View?,
+        srcAttrs: borrowing CachedCopySrcItemAttrs,
         context: borrowing CopyContext,
-        forNamedStreamCopy: Bool,
-        forOwnershipCopy: Bool
+        forNamedStreamCopy: Bool
     ) -> TmpItemCreationResult<UnsafeSystemHandle> {
 
         let tmpDirAccess = ([.mappedGenericWrite, .readAttributes, .writeDAC, .delete] as WindowsAccessMask)
-            .union(forOwnershipCopy ? .writeOwner : [])
+            .union(srcAttrs.ownership.isNotEmpty ? .writeOwner : [])
 
         return makeWindowsTmpItem(
-            srcSD: srcSD,
+            srcSD: srcAttrs.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [],
             forNamedStreamCopy: forNamedStreamCopy,
@@ -492,18 +494,19 @@ extension CopyItemHandler {
     }
 
 
+    /// Creates the directory of the copy of the directory whose attributes are `srcAttrs`, as
+    /// ``makeWindowsTmpFileForCopy(baseOn:srcAttrs:context:forNamedStreamCopy:encrypted:)`` does a temp file.
     func makeWindowsDirForCopy(
         at resolvedItemName: ResolvedItemName,
-        srcSD: WindowsRawSecurityDescriptor.View?,
-        context: borrowing CopyContext,
-        forOwnershipCopy: Bool
+        srcAttrs: borrowing CachedCopySrcItemAttrs,
+        context: borrowing CopyContext
     ) -> TmpItemCreationResult<UnsafeSystemHandle> {
 
         let tmpDirAccess = ([.readAttributes, .readControl, .writeAttributes, .writeExtendedAttrs, .writeDAC] as WindowsAccessMask)
-            .union(forOwnershipCopy ? .writeOwner : [])
+            .union(srcAttrs.ownership.isNotEmpty ? .writeOwner : [])
 
         return makeWindowsTmpItem(
-            srcSD: srcSD,
+            srcSD: srcAttrs.sdView,
             context: context,
             requiredAccessForNonExclusiveCreate: [.addFile, .addSubdirectory, .readAttributes, .synchronize],
             forNamedStreamCopy: false,

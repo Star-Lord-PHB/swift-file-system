@@ -49,9 +49,11 @@ extension CopyItemHandler {
     }
     
 
+    /// Starts the copy of the regular file `itemName`, the copy root included: opens it, reads its basic info through
+    /// that handle, and leaves the handle to the rest of its copy, which on Windows reads the content through a reopen
+    /// of it.
     mutating func startCopyFile(
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs? = nil,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
@@ -59,45 +61,28 @@ extension CopyItemHandler {
 
         try checkCancellationRequest()
 
-        #if canImport(WinSDK)
-        // Only metadata access: the content is read through a reopen once the target check has passed. Share modes
-        // do not apply to such an open, so a source another process keeps from readers can still be skipped. The
-        // DACL and the extended attributes are read best effort: a source denying them is copied without them, and
-        // the failure reported.
         let srcHandle: UnsafeSystemHandle
         do {
-            var bestEffortAccess = [WindowsAccessMask]()
-            if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { bestEffortAccess.append(.readControl) }
-            if options.metadataCopyOptions.contains(.extendedAttributes) { bestEffortAccess.append(.readExtentedAttrs) }
-            srcHandle = try Self.openHandleBestEffort(
-                forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), 
-                requiredAccess: .readAttributes, 
-                bestEffortAccess: bestEffortAccess,
-                followSymlink: false
-            )
-        } catch {
-            try errorCollector.handleError(error, operation: .copyContents)
-            return
-        }
-        #else
-        let srcHandle: UnsafeSystemHandle
-        do {
+            #if canImport(WinSDK)
+            // Only metadata access: the content is read through a reopen once the target check has passed. Share modes
+            // do not apply to such an open, so a source another process keeps from readers can still be skipped. The
+            // DACL and the extended attributes are read best effort: a source denying them is copied without them, and
+            // the failure reported.
+            srcHandle = try openWindowsSrcMetadataHandle(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)))
+            #else
             srcHandle = try Self.openHandle(for: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), access: .readOnly)
+            #endif
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)
             return
         }
-        #endif
-        let srcCachedAttrs = switch consume srcAttrs {
-            case .some(let srcAttrs): srcAttrs
-            case .none: try cacheItemAttrsForCopy(forHandle: srcHandle)
-        }
-        guard let srcCachedAttrs else { return }
+
+        guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return }
 
         #if canImport(WinSDK)
-        try startCopyFileWindows(from: srcHandle, itemName: itemName, srcAttrs: srcCachedAttrs, context: &context)
+        try startCopyFileWindows(from: srcHandle, itemName: itemName, basicInfo: basicInfo, context: &context)
         #else
-        try startCopyFilePosix(from: srcHandle, itemName: itemName, srcFileAttrs: srcCachedAttrs, context: &context)
+        try startCopyFilePosix(from: srcHandle, itemName: itemName, basicInfo: basicInfo, context: &context)
         #endif
 
     }
@@ -123,11 +108,11 @@ extension CopyItemHandler {
     fileprivate mutating func startCopyFilePosix(
         from srcHandle: consuming UnsafeSystemHandle,
         itemName: ItemName,
-        srcFileAttrs: consuming CachedCopySrcItemAttrs,
+        basicInfo: BasicInfo,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
-        guard srcFileAttrs.type == .regular else {
+        guard basicInfo.type == .regular else {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
             return
         }
@@ -159,6 +144,8 @@ extension CopyItemHandler {
                     return
                 }
         }
+
+        let srcFileAttrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle)
 
         // Created without special bits, they come after the owner and group. With the owner and group to copy too, the
         // file stays closed to group and others until then. It starts with the group of its parent or of the process,
@@ -282,11 +269,11 @@ extension CopyItemHandler {
     fileprivate mutating func startCopyFileWindows(
         from srcHandle: consuming UnsafeSystemHandle,
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs,
+        basicInfo: BasicInfo,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
-        guard srcAttrs.type == .regular else {
+        guard basicInfo.type == .regular else {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
             return
         }
@@ -335,19 +322,20 @@ extension CopyItemHandler {
         // The source counts as read from here on: an exit before its copy goes on through its item context writes the
         // access time of the source back as the item context does. The item context, made as read, writes it back
         // itself on every exit once it exists.
-        let srcBasicInfo = srcAttrs.basicInfo
         defer {
             if let readHandle = srcDataHandle.take() {
                 try? Self.closeSrcHandle(
                     readHandle,
-                    restoringAccessTimeWith: options.preserveSrcAccessTime ? srcBasicInfo : nil
+                    restoringAccessTimeWith: options.preserveSrcAccessTime ? basicInfo : nil
                 )
             }
         }
         guard srcDataHandle != nil else { return }
 
+        let srcAttrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle)
+
         // An encrypted source is copied into a file encrypted for the copier alone. This is decided from the file
-        // actually read: attributes cached by path may describe an earlier one.
+        // actually read, through the handle that reads its content.
         let isEncrypted: Bool
         do throws(LowLevelError) {
             isEncrypted = try srcDataHandle!.attributes().contains(.windows.isEncrypted)
@@ -362,10 +350,9 @@ extension CopyItemHandler {
 
         let creationResult = makeWindowsTmpFileForCopy(
             baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-            srcSD: srcAttrs.sdView,
+            srcAttrs: srcAttrs,
             context: context,
             forNamedStreamCopy: !alternateStreams.isEmpty,
-            forOwnershipCopy: srcAttrs.ownership.isNotEmpty,
             encrypted: isEncrypted
         )
 

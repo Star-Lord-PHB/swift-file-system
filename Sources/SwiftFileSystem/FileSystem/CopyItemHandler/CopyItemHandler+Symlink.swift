@@ -6,11 +6,11 @@ import PlatformCLib
 
 extension CopyItemHandler {
 
-    /// Copies the symbolic link at `itemRelativePath`. On Windows a link leaves its item context in `context` while one
-    /// of its named streams is being copied, the rest of the copy going on in the following steps.
+    /// Copies the symbolic link `itemName`, the copy root included, from the basic info read of it: through the handle
+    /// its copy goes on with on Windows, by name on POSIX. On Windows a link leaves its item context in `context` while
+    /// one of its named streams is being copied, the rest of the copy going on in the following steps.
     mutating func copySymlink(
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs? = nil,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
@@ -24,37 +24,26 @@ extension CopyItemHandler {
         // effort, as for a regular file. The handle is kept: the named streams of the link are opened relative to it.
         let srcHandle: UnsafeSystemHandle
         do {
-            var bestEffortAccess = [WindowsAccessMask]()
-            if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { bestEffortAccess.append(.readControl) }
-            if options.metadataCopyOptions.contains(.extendedAttributes) { bestEffortAccess.append(.readExtentedAttrs) }
-            srcHandle = try Self.openHandleBestEffort(
-                forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), 
-                requiredAccess: [.readAttributes, .synchronize], 
-                bestEffortAccess: bestEffortAccess,
-                followSymlink: false,
-                isDir: true
+            srcHandle = try openWindowsSrcMetadataHandle(
+                forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)),
+                requireSynchronize: true,
+                allowDir: true
             )
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)
             return
         }
-        let srcAttrs = switch consume srcAttrs {
-            case .some(let srcAttrs): srcAttrs
-            case .none: try cacheItemAttrsForCopy(forHandle: srcHandle)
-        }
-        guard let srcAttrs else { return }
+        guard let basicInfo = try getSrcBasicInfo(forHandle: srcHandle) else { return }
 
-        try copySymlinkWindows(from: srcHandle, itemName: itemName, srcAttrs: srcAttrs, context: &context)
+        try copySymlinkWindows(from: srcHandle, itemName: itemName, basicInfo: basicInfo, context: &context)
 
         #else
 
-        let srcAttrs = switch consume srcAttrs {
-            case .some(let srcAttrs): srcAttrs
-            case .none: try cacheItemAttrsForCopy(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)))
+        guard let basicInfo = try getSrcBasicInfo(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle))) else {
+            return
         }
-        guard let srcAttrs else { return }
 
-        try copySymlinkPosix(itemName: itemName, srcAttrs: srcAttrs, context: context)
+        try copySymlinkPosix(itemName: itemName, basicInfo: basicInfo, context: context)
 
         #endif
 
@@ -67,14 +56,15 @@ extension CopyItemHandler {
 #if !canImport(WinSDK)
 extension CopyItemHandler {
 
-    // assume that the item at `itemRelativePath` directly points to a symlink (not a regular file or directory)
+    // Copies the symbolic link `itemName` from `basicInfo`, read of it by name; an item that is no longer a link is
+    // reported (`.unknown`)
     fileprivate mutating func copySymlinkPosix(
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs,
+        basicInfo: BasicInfo,
         context: borrowing CopyContext
     ) throws(RecursiveCopyAbortError) {
 
-        guard srcAttrs.type == .symlink else {
+        guard basicInfo.type == .symlink else {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
             return
         }
@@ -112,9 +102,11 @@ extension CopyItemHandler {
         // link, even when it fails.
         defer {
             if options.preserveSrcAccessTime {
-                Self.restoreSrcAccessTime(forItemAt: resolvedSrcItemName, srcBasicInfo: srcAttrs.basicInfo)
+                Self.restoreSrcAccessTime(forItemAt: resolvedSrcItemName, srcBasicInfo: basicInfo)
             }
         }
+
+        let srcAttrs = try completeSrcAttrsForCopy(basicInfo, forItemAt: resolvedSrcItemName)
 
         let dstTmpName: DstTmpItemName
         do {
@@ -269,7 +261,7 @@ extension CopyItemHandler {
     }
 
 
-    /// Copies the symbolic link at `itemRelativePath`.
+    /// Copies the symbolic link `itemName` from `basicInfo`, the basic info read of it through `srcHandle`.
     ///
     /// The link is read through `srcHandle`, a handle to the link itself opened for metadata only like the source of a
     /// regular file, and its reparse data is written as is onto a temp item of the same kind: a directory for a
@@ -279,11 +271,11 @@ extension CopyItemHandler {
     fileprivate mutating func copySymlinkWindows(
         from srcHandle: consuming UnsafeSystemHandle,
         itemName: ItemName,
-        srcAttrs: consuming CachedCopySrcItemAttrs,
+        basicInfo: BasicInfo,
         context: inout CopyContext
     ) throws(RecursiveCopyAbortError) {
 
-        guard srcAttrs.type == .symlink else {
+        guard basicInfo.type == .symlink else {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
             return
         }
@@ -317,15 +309,16 @@ extension CopyItemHandler {
         // context writes the access time of the source back as the item context does. The item context, made as read,
         // writes it back itself on every exit once it exists.
         var srcHandle = Optional(srcHandle)
-        let srcBasicInfo = srcAttrs.basicInfo
         defer {
             if let readHandle = srcHandle.take() {
                 try? Self.closeSrcHandle(
                     readHandle,
-                    restoringAccessTimeWith: options.preserveSrcAccessTime ? srcBasicInfo : nil
+                    restoringAccessTimeWith: options.preserveSrcAccessTime ? basicInfo : nil
                 )
             }
         }
+
+        let srcAttrs = try completeSrcAttrsForCopy(basicInfo, forHandle: srcHandle!)
 
         let reparseDataBuffer: UnsafeOwnedMutableAutoPointer<MAPPED_REPARSE_DATA_BUFFER>
         do {
@@ -352,21 +345,19 @@ extension CopyItemHandler {
             }
         }
 
-        let creationResult = if srcAttrs.basicInfo.attributes.contains(.windows.isDirectory) {
+        let creationResult = if basicInfo.attributes.contains(.windows.isDirectory) {
             makeWindowsTmpDirForCopy(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-                srcSD: srcAttrs.sdView,
+                srcAttrs: srcAttrs,
                 context: context,
-                forNamedStreamCopy: !alternateStreams.isEmpty,
-                forOwnershipCopy: srcAttrs.ownership.isNotEmpty
+                forNamedStreamCopy: !alternateStreams.isEmpty
             )
         } else {
             makeWindowsTmpFileForCopy(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
-                srcSD: srcAttrs.sdView,
+                srcAttrs: srcAttrs,
                 context: context,
                 forNamedStreamCopy: !alternateStreams.isEmpty,
-                forOwnershipCopy: srcAttrs.ownership.isNotEmpty,
                 encrypted: false
             )
         }

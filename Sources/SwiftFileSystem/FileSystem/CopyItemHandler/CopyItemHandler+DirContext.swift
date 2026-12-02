@@ -195,7 +195,8 @@ extension CopyItemHandler {
         #endif
 
 
-        /// Add a new directory to the stack, which should have been created and opened on the dst side.
+        /// Add a new directory to the stack, `state` holding the handle of its dst side: the directory the copy
+        /// created, or the existing one it merges or skips into.
         mutating func push(name: FilePath.Component?, state: consuming DirState) {
             precondition(enumerator.currentDepth == dirStack.currentDepth)
             precondition(enumerator.dirEntering?.name == name)
@@ -281,7 +282,7 @@ extension CopyItemHandler {
             // The cached info of the source dir being popped, assigned by the closure given to
             // `dirStack.removeTopAndPerform` below before it calls `action`: nothing before it throws, so the defer
             // always finds it set.
-            var srcBasicInfo: FileInfo!
+            var srcBasicInfo: BasicInfo!
 
             defer {
                 if !srcEnteringDir, enumerator.delayedStreamHandle == nil {

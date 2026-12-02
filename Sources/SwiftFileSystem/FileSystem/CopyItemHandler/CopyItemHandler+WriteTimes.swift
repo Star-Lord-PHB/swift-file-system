@@ -63,7 +63,7 @@ extension CopyItemHandler {
     /// moved since, as each write pushes the change time on Linux and on Windows, where an indexed file is then read
     /// again by Windows Search, which pushes its access time. A source whose identifier or access time cannot be read
     /// back is written to regardless.
-    static func restoreSrcAccessTime(forHandle handle: borrowing UnsafeSystemHandle, srcBasicInfo: FileInfo) {
+    static func restoreSrcAccessTime(forHandle handle: borrowing UnsafeSystemHandle, srcBasicInfo: BasicInfo) {
         #if canImport(WinSDK)
         let identifier = try? handle.identifier()
         let accessTime = try? handle.times().lastAccess
@@ -84,11 +84,11 @@ extension CopyItemHandler {
     /// following it, ignoring errors, as ``restoreSrcAccessTime(forHandle:srcBasicInfo:)`` does through a handle: for a
     /// symbolic link, which the copy reads without opening it. The item is looked up by name to be read again and
     /// again to be written, so an item put there in between can get the time.
-    static func restoreSrcAccessTime(forItemAt resolvedItemName: ResolvedItemName, srcBasicInfo: FileInfo) {
-        let currentInfo = (try? posixStat(forItemAt: resolvedItemName)).map(FileInfo.init(stat:))
+    static func restoreSrcAccessTime(forItemAt resolvedItemName: ResolvedItemName, srcBasicInfo: BasicInfo) {
+        let currentInfo = try? basicInfo(forItemAt: resolvedItemName)
         let needsRestore = srcAccessTimeNeedsRestore(
             srcBasicInfo: srcBasicInfo,
-            identifier: currentInfo?.fileIdentifier,
+            identifier: currentInfo?.identifier,
             accessTime: currentInfo?.times.lastAccess
         )
         guard needsRestore else { return }
@@ -100,11 +100,11 @@ extension CopyItemHandler {
     /// Whether the source read back as `identifier` and `accessTime`, `nil` where they cannot be read, is to get the
     /// access time cached in `srcBasicInfo` back: unless it is another item or its access time has not moved.
     fileprivate static func srcAccessTimeNeedsRestore(
-        srcBasicInfo: FileInfo,
+        srcBasicInfo: BasicInfo,
         identifier: FileIdentifier?,
         accessTime: FileTimeSpec?
     ) -> Bool {
-        if let identifier, identifier != srcBasicInfo.fileIdentifier { return false }
+        if let identifier, identifier != srcBasicInfo.identifier { return false }
         if let accessTime, accessTime == srcBasicInfo.times.lastAccess { return false }
         return true
     }

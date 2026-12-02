@@ -4,11 +4,46 @@ import PlatformCLib
 
 
 
-extension CopyItemHandler {    
+extension CopyItemHandler {
 
+    /// What the copy reads of an item first: its kind, identifier, times and attributes, and on POSIX its mode and its
+    /// owner and group, which come with the same `stat`. The copy decides from it what to do with the
+    /// item, and writes back the access time of a source from it. For a source, ``CachedCopySrcItemAttrs`` completes it
+    /// with what the platform reads apart.
+    struct BasicInfo {
+
+        let info: FileInfo
+        #if !canImport(WinSDK)
+        /// The mode, with its special bits.
+        let permissions: FilePermissions
+        let ownership: PosixOwnership
+        #endif
+
+        var type: FileKind { info.type }
+        var identifier: FileIdentifier { info.fileIdentifier }
+        var times: FileTimes { info.times }
+        var attributes: PlatformFileAttributes { info.attributes }
+
+        #if canImport(WinSDK)
+        init(info: FileInfo) {
+            self.info = info
+        }
+        #else
+        init(stat: PlatformInteropTypes.Stat) {
+            self.info = .init(stat: stat)
+            self.permissions = .init(rawValue: stat.st_mode & 0o7777)
+            self.ownership = .init(stat: stat)
+        }
+        #endif
+
+    }
+
+    /// The attributes of a source item as the copy is to write them: its ``BasicInfo``, completed with what the
+    /// platform reads apart (``completeSrcAttrsForCopy(_:forHandle:)``). A member not selected in `membersToWrite` is
+    /// left out.
     struct CachedCopySrcItemAttrs: ~Copyable {
 
-        let basicInfo: FileInfo
+        let basicInfo: BasicInfo
         let membersToWrite: FileOperationOptions.MetadataCopyOptions
 
         var type: FileKind { basicInfo.type }
@@ -24,14 +59,14 @@ extension CopyItemHandler {
         }
 
         #if os(Linux) || os(Android)
-        // on Linux, inode flags are not available for symlinks
+        // on Linux, inode flags are read apart, and are not available for symlinks
         let attributes: LinuxInodeFlags?
         #else
-        // on other platforms, file flags should always be available
+        // on other platforms, file flags come with the basic info
         var attributes: PlatformFileAttributes? {
             membersToWrite.contains(.attributes) ? basicInfo.attributes : nil
         }
-        #endif 
+        #endif
 
         #if canImport(WinSDK)
         /// The security descriptor of the source, when ``FileOperationOptions/MetadataCopyOptions/permissions`` is
@@ -54,25 +89,28 @@ extension CopyItemHandler {
         #else
         /// The mode of the source with its special bits, when ``FileOperationOptions/MetadataCopyOptions/permissions``
         /// is selected.
-        let permission: FilePermissions?
+        var permission: FilePermissions? {
+            membersToWrite.contains(.permissions) ? basicInfo.permissions : nil
+        }
         /// The owner and group of the source, when ``FileOperationOptions/MetadataCopyOptions/ownership`` is
         /// selected.
-        let ownership: PosixOwnership?
+        var ownership: PosixOwnership? {
+            membersToWrite.contains(.ownership) ? basicInfo.ownership : nil
+        }
         #endif
 
 
-        init(basicInfo: FileInfo, membersToWrite: FileOperationOptions.MetadataCopyOptions) {
+        /// Nothing beyond `basicInfo`. On Darwin and the BSDs that is all there is to read. On Linux and Android, an
+        /// item without its inode flags: not selected, not read, or a link, which has none. Everywhere, what a skipped
+        /// directory keeps (`membersToWrite` empty).
+        init(basicInfo: BasicInfo, membersToWrite: FileOperationOptions.MetadataCopyOptions) {
             self.basicInfo = basicInfo
             self.membersToWrite = membersToWrite
             #if canImport(WinSDK)
             self.securityDescriptor = nil
             self.ownership = .init()
             self.extendedAttributes = nil
-            #else
-            self.permission = nil
-            self.ownership = nil
-            #endif
-            #if os(Linux) || os(Android)
+            #elseif os(Linux) || os(Android)
             self.attributes = nil
             #endif
         }
@@ -80,35 +118,23 @@ extension CopyItemHandler {
 
         #if os(Linux) || os(Android)
         init(
-            stat: PlatformInteropTypes.Stat, 
-            attributes: LinuxInodeFlags?, 
+            basicInfo: BasicInfo,
+            attributes: LinuxInodeFlags?,
             membersToWrite: FileOperationOptions.MetadataCopyOptions
         ) {
-            self.basicInfo = .init(stat: stat)
+            self.basicInfo = basicInfo
             self.attributes = membersToWrite.contains(.attributes) ? attributes : nil
-            self.permission = membersToWrite.contains(.permissions) ? .init(rawValue: stat.st_mode & 0o7777) : nil
-            self.ownership = membersToWrite.contains(.ownership) ? .init(stat: stat) : nil
-            self.membersToWrite = membersToWrite
-        }
-        #elseif canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
-        init(
-            stat: PlatformInteropTypes.Stat, 
-            membersToWrite: FileOperationOptions.MetadataCopyOptions
-        ) {
-            self.basicInfo = .init(stat: stat)
-            self.permission = membersToWrite.contains(.permissions) ? .init(rawValue: stat.st_mode & 0o7777) : nil
-            self.ownership = membersToWrite.contains(.ownership) ? .init(stat: stat) : nil
             self.membersToWrite = membersToWrite
         }
         #elseif canImport(WinSDK)
         init(
-            info: FileInfo,
+            basicInfo: BasicInfo,
             securityDescriptor: consuming WindowsRawSecurityDescriptor?,
             ownership: WindowsOwnership,
             extendedAttributes: consuming OpaqueExtendedAttributeList?,
             membersToWrite: FileOperationOptions.MetadataCopyOptions
         ) {
-            self.basicInfo = info
+            self.basicInfo = basicInfo
             self.securityDescriptor = membersToWrite.contains(.permissions) ? securityDescriptor : nil
             self.ownership = membersToWrite.contains(.ownership) ? ownership : .init()
             self.extendedAttributes = membersToWrite.contains(.extendedAttributes) ? extendedAttributes : nil
@@ -125,17 +151,6 @@ extension CopyItemHandler {
 
 extension CopyItemHandler {
 
-    #if !canImport(WinSDK)
-    static func posixStat(forItemAt itemName: ResolvedItemName) throws(LowLevelError) -> PlatformInteropTypes.Stat {
-        if let parentHandle = itemName.dirHandle {
-            return try InternalFS.fstatat(dir: parentHandle, relativePath: itemName.path, followSymlink: false)
-        } else {
-            return try InternalFS.ulstat(itemName.path)
-        }
-    }
-    #endif
-
-
     static func type(of itemName: ResolvedItemName) throws(LowLevelError) -> FileKind {
         if let parentDirHandle = itemName.dirHandle {
             #if canImport(WinSDK)
@@ -151,98 +166,114 @@ extension CopyItemHandler {
     }
 
 
-    mutating func cacheItemAttrsForCopy(
+    /// The ``BasicInfo`` of the item `handle` refers to.
+    static func basicInfo(forHandle handle: borrowing UnsafeSystemHandle) throws(LowLevelError) -> BasicInfo {
+        #if canImport(WinSDK)
+        return .init(info: try handle.info())
+        #else
+        return .init(stat: try handle.fstat())
+        #endif
+    }
+
+
+    /// The ``BasicInfo`` of the item at `itemName`, without following it: on POSIX from a `stat` by name, on Windows
+    /// through a handle opened for it with `FILE_READ_ATTRIBUTES` and no right asked for best effort: relative to its
+    /// parent, or by path with `SYNCHRONIZE` as well and backup semantics, so that a directory opens too.
+    static func basicInfo(forItemAt itemName: ResolvedItemName) throws(LowLevelError) -> BasicInfo {
+        #if canImport(WinSDK)
+        let handle = try openHandleBestEffort(forItemAt: itemName, requiredAccess: .readAttributes, followSymlink: false, isDir: true)
+        return try basicInfo(forHandle: handle)
+        #else
+        if let parentHandle = itemName.dirHandle {
+            return .init(stat: try InternalFS.fstatat(dir: parentHandle, relativePath: itemName.path, followSymlink: false))
+        } else {
+            return .init(stat: try InternalFS.ulstat(itemName.path))
+        }
+        #endif
+    }
+
+
+    /// Reads the ``BasicInfo`` of the source item `handle` refers to. Returns `nil`, once the error is reported
+    /// (``RecursiveCopyResult/ItemOperation/getSrcMetadata``), when it cannot be read: the item is then left out.
+    mutating func getSrcBasicInfo(forHandle handle: borrowing UnsafeSystemHandle) throws(RecursiveCopyAbortError) -> BasicInfo? {
+        return try errorCollector.execute(operation: .getSrcMetadata) {
+            try Self.basicInfo(forHandle: handle)
+        }
+    }
+
+
+    /// Reads the ``BasicInfo`` of the source item at `resolvedItemName`, without following it, as
+    /// ``getSrcBasicInfo(forHandle:)`` does through a handle.
+    mutating func getSrcBasicInfo(forItemAt resolvedItemName: ResolvedItemName) throws(RecursiveCopyAbortError) -> BasicInfo? {
+        return try errorCollector.execute(operation: .getSrcMetadata) {
+            try Self.basicInfo(forItemAt: resolvedItemName)
+        }
+    }
+
+
+    /// Completes `basicInfo`, read through `handle`, into the attributes of the source item as the copy is to write
+    /// them, reading through the same handle what the selected metadata needs besides: on Windows the security
+    /// descriptor (the permissions, the owner and group) and the extended attributes, on Linux and Android the inode
+    /// flags. A member that cannot be read is reported with its own operation and left out: the item is still copied.
+    ///
+    /// A regular file or a link is completed once the check of its destination has passed, so an item left as it is,
+    /// or that fails before, has only its basic info read. A directory is completed before it is created or entered,
+    /// which needs it.
+    mutating func completeSrcAttrsForCopy(
+        _ basicInfo: BasicInfo,
         forHandle handle: borrowing UnsafeSystemHandle
-    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs? {
+    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs {
 
         #if canImport(WinSDK)
-
-        let info = try errorCollector.execute(operation: .getSrcMetadata) {
-            try handle.info()
-        }
-        guard let info else { return nil }
 
         let securityResult = try readWindowsSrcSecurityForCopy(forHandle: handle)
         let extendedAttributes = try getWindowsExtendedAttributes(forHandle: handle)
 
         return .init(
-            info: info,
+            basicInfo: basicInfo,
             securityDescriptor: securityResult.sd,
             ownership: securityResult.ownership,
             extendedAttributes: extendedAttributes,
             membersToWrite: options.metadataCopyOptions
         )
 
-        #else 
+        #elseif os(Linux) || os(Android)
 
-        let stat = try errorCollector.execute(operation: .getSrcMetadata) {
-            try handle.fstat()
-        }
-        guard let stat else { return nil }
-
-        #if os(Linux) || os(Android)
-
-        do {
-            if options.metadataCopyOptions.contains(.attributes) {
-                let flags = try handle.inodeFlags()
-                return .init(stat: stat, attributes: flags, membersToWrite: options.metadataCopyOptions)
-            } else {
-                return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
+        if options.metadataCopyOptions.contains(.attributes) {
+            do {
+                return .init(basicInfo: basicInfo, attributes: try handle.inodeFlags(), membersToWrite: options.metadataCopyOptions)
+            } catch let error where error.kind == .unsupported {
+                // ignored
+            } catch {
+                try errorCollector.handleError(error, operation: .copyFlags)
             }
-        } catch let error where error.kind == .unsupported {
-            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
-        } catch {
-            try errorCollector.handleError(error, operation: .copyFlags)
-            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
         }
+        return .init(basicInfo: basicInfo, membersToWrite: options.metadataCopyOptions)
 
         #else
 
-        return .init(stat: stat, membersToWrite: options.metadataCopyOptions)
+        return .init(basicInfo: basicInfo, membersToWrite: options.metadataCopyOptions)
 
         #endif
-
-        #endif 
 
     }
 
 
-    mutating func cacheItemAttrsForCopy(forItemAt resolvedItemName: ResolvedItemName) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs? {
-
-        #if canImport(WinSDK)
-
-        let handle: UnsafeSystemHandle
-        do {
-            handle = try Self.openHandleBestEffort(
-                forItemAt: resolvedItemName,
-                requiredAccess: .readAttributes,
-                bestEffortAccess: [.readControl, .readExtentedAttrs],
-                followSymlink: false,
-                isDir: true
-            )
-        } catch {
-            try errorCollector.handleError(error, operation: .getSrcMetadata)
-            return nil
-        }
-
-        return try cacheItemAttrsForCopy(forHandle: handle)
-
-        #else 
-
-        let stat = try errorCollector.execute(operation: .getSrcMetadata) {
-            try Self.posixStat(forItemAt: resolvedItemName)
-        }
-        guard let stat else { return nil }
+    #if !canImport(WinSDK)
+    /// Completes `basicInfo`, read by name from the item at `resolvedItemName`, as
+    /// ``completeSrcAttrsForCopy(_:forHandle:)`` does through a handle. On Linux and Android, the inode flags of a
+    /// directory or a regular file are read through an open of their own: a link has none, and a special file is not
+    /// opened, as a fifo would block the open.
+    mutating func completeSrcAttrsForCopy(
+        _ basicInfo: BasicInfo,
+        forItemAt resolvedItemName: ResolvedItemName
+    ) throws(RecursiveCopyAbortError) -> CachedCopySrcItemAttrs {
 
         #if os(Linux) || os(Android)
 
-        do {
-            // Reading inode flags requires opening the item. Only regular files and directories
-            // qualify: symlinks have no flags, and special files (a fifo would block the open)
-            // are reported as unsupported before their flags could matter.
-            let kind = FileKind(mode: stat.st_mode)
-            var flags: LinuxInodeFlags? = nil
-            if options.metadataCopyOptions.contains(.attributes), kind == .regular || kind == .directory {
+        if options.metadataCopyOptions.contains(.attributes), basicInfo.type == .regular || basicInfo.type == .directory {
+            do {
+                let flags: LinuxInodeFlags
                 if let dirHandle = resolvedItemName.dirHandle {
                     let handle = try dirHandle.openDescendant(at: resolvedItemName.path, options: .init(access: .readOnly, followSymlink: false))
                     flags = try handle.inodeFlags()
@@ -250,23 +281,22 @@ extension CopyItemHandler {
                 } else {
                     flags = try InternalFS.readInodeFlags(forItemAt: resolvedItemName.path, followSymlink: false)
                 }
+                return .init(basicInfo: basicInfo, attributes: flags, membersToWrite: options.metadataCopyOptions)
+            } catch let error where error.kind == .unsupported {
+                // ignored
+            } catch {
+                try errorCollector.handleError(error, operation: .copyFlags)
             }
-            return .init(stat: stat, attributes: flags, membersToWrite: options.metadataCopyOptions)
-        } catch let error where error.kind == .unsupported {
-            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
-        } catch {
-            try errorCollector.handleError(error, operation: .copyFlags)
-            return .init(stat: stat, attributes: nil, membersToWrite: options.metadataCopyOptions)
         }
+        return .init(basicInfo: basicInfo, membersToWrite: options.metadataCopyOptions)
 
         #else
 
-        return .init(stat: stat, membersToWrite: options.metadataCopyOptions)
-
-        #endif
+        return .init(basicInfo: basicInfo, membersToWrite: options.metadataCopyOptions)
 
         #endif
 
     }
+    #endif
 
 }
