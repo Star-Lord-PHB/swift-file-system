@@ -138,7 +138,7 @@ extension CopyItemHandler {
             #if canImport(Darwin)
             do {
                 if options.hasMetadataToCopy {
-                    dstMetadataHandle = try Self.openHandle(for: resolvedDstTmpName, access: .readOnly, followSymlink: false)
+                    dstMetadataHandle = try Self.openHandle(forItemAt: resolvedDstTmpName, access: .readOnly, followSymlink: false)
                 }
             } catch {
                 try errorCollector.handleError(error, operation: .copyMetadata)
@@ -147,7 +147,7 @@ extension CopyItemHandler {
             let copyDarwinACLRequired = options.metadataCopyOptions.contains([.darwinACL, .permissions])
             do {
                 if dstMetadataHandle != nil, copyEARequired || copyDarwinACLRequired {
-                    srcMetadataHandle = try Self.openHandle(for: resolvedSrcItemName, access: .readOnly, followSymlink: false)
+                    srcMetadataHandle = try Self.openHandle(forItemAt: resolvedSrcItemName, access: .readOnly, followSymlink: false)
                 }
             } catch {
                 if copyEARequired {

@@ -181,12 +181,12 @@ extension CopyItemHandler {
 
         var handle: UnsafeSystemHandle
         do {
-            handle = try Self.openHandleBestEffort(
+            handle = try Self.openHandle(
                 forItemAt: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 requiredAccess: .readAttributes,
                 bestEffortAccess: requiredAccessArrForMetadataWrite + CollectionOfOne(.readControl),
                 followSymlink: false,
-                isDir: true
+                allowDir: true
             )
         } catch where error.kind == .notFound {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
@@ -236,7 +236,7 @@ extension CopyItemHandler {
             let extendedSD = try makeCurrentUserExtendedDacl(existingSD.makeAbsolute())
             try Self.setDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
             do {
-                handle = try Self.reOpenHandleBestEffort(
+                handle = try Self.reOpenHandle(
                     handle.unownedHandle(),
                     requiredAccess: .readAttributes,
                     bestEffortAccess: requiredAccessArrForMetadataWrite + CollectionOfOne(.writeDAC),
@@ -266,12 +266,12 @@ extension CopyItemHandler {
 
         var handle: UnsafeSystemHandle
         do {
-            handle = try Self.openHandleBestEffort(
+            handle = try Self.openHandle(
                 forItemAt: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 requiredAccess: .readAttributes,
                 bestEffortAccess: [.readControl],
                 followSymlink: false,
-                isDir: true
+                allowDir: true
             )
         } catch where error.kind == .notFound {
             try errorCollector.handleError(.init(kind: .unknown), operation: .copyContents)
@@ -321,7 +321,7 @@ extension CopyItemHandler {
             let extendedSD = try makeCurrentUserExtendedDacl(existingSD.makeAbsolute())
             try Self.setDacl(forHandle: permissionExtensionHandle, with: extendedSD.view)
             do {
-                handle = try Self.reOpenHandleBestEffort(
+                handle = try Self.reOpenHandle(
                     handle.unownedHandle(),
                     requiredAccess: .readAttributes,
                     bestEffortAccess: [.writeDAC],
@@ -409,7 +409,7 @@ extension CopyItemHandler {
         }
         let handle: UnsafeSystemHandle
         do {
-            handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
+            handle = try Self.openDirSearchHandle(forItemAt: resolvedDstItemName)
         } catch {
             Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
@@ -456,7 +456,7 @@ extension CopyItemHandler {
         let permissionsState = addOwnerBits(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
-            handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
+            handle = try Self.openDirSearchHandle(forItemAt: resolvedDstItemName)
         } catch {
             Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
@@ -502,7 +502,7 @@ extension CopyItemHandler {
         let permissionsState = addOwnerBits(forDirAt: resolvedDstItemName, info: dstInfo)
         let handle: UnsafeSystemHandle
         do {
-            handle = try Self.openDirSearchHandle(for: resolvedDstItemName)
+            handle = try Self.openDirSearchHandle(forItemAt: resolvedDstItemName)
         } catch {
             Self.writePosixDirOwnershipAndPermissionsNoReport(
                 forItemAt: resolvedDstItemName,
@@ -724,7 +724,7 @@ extension CopyItemHandler {
                         srcHandle = .view(handle)
                     } else {
                         srcHandle = .owned(try Self.openHandle(
-                            for: resolveItemName(dirName, relativeTo: .src(srcHandleState.parentHandle)),
+                            forItemAt: resolveItemName(dirName, relativeTo: .src(srcHandleState.parentHandle)),
                             access: .readOnly, followSymlink: false, flags: [.posix.directory]
                         ))
                     }
@@ -856,11 +856,11 @@ extension CopyItemHandler {
                     if let h = srcHandleState.handle {
                         handle = .view(h)
                     } else {
-                        handle = .owned(try Self.openHandleBestEffort(
+                        handle = .owned(try Self.openHandle(
                             forItemAt: resolveItemName(dirName, relativeTo: .src(srcHandleState.parentHandle)),
                             requiredAccess: .readAttributes,
                             followSymlink: false,
-                            isDir: true
+                            allowDir: true
                         ))
                     }
                 } catch {

@@ -70,7 +70,7 @@ extension CopyItemHandler {
             // the failure reported.
             srcHandle = try openWindowsSrcMetadataHandle(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)))
             #else
-            srcHandle = try Self.openHandle(for: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), access: .readOnly)
+            srcHandle = try Self.openHandle(forItemAt: resolveItemName(itemName, relativeTo: .src(context.dirStackTopSrcDirHandle)), access: .readOnly)
             #endif
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)

@@ -350,7 +350,7 @@ extension CopyItemHandler {
                 // handle holds a duplicate of it, the last handle of the file object that read the directory once the
                 // enumeration handle is closed below.
                 let srcTimesHandle = if restoresSrcAccessTime, pendingDirCommit == nil, let handle = enumerator.delayedStreamHandle {
-                    try? CopyItemHandler.reOpenHandleBestEffort(
+                    try? CopyItemHandler.reOpenHandle(
                         handle,
                         requiredAccess: .writeAttributes,
                         bestEffortAccess: [.readAttributes],

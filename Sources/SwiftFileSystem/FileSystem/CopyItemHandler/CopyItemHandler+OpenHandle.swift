@@ -8,7 +8,7 @@ import PlatformCLib
 extension CopyItemHandler {
 
     static func openHandle(
-        for resolvedItemName: ResolvedItemName,
+        forItemAt resolvedItemName: ResolvedItemName,
         access: UnsafeSystemHandle.OpenOptions.AccessMode,
         followSymlink: Bool = false,
         flags: UnsafeSystemHandle.OpenOptions.NativeOpenFlag = []
@@ -36,7 +36,7 @@ extension CopyItemHandler {
     /// - Darwin and FreeBSD: `O_SEARCH`, requiring execute permission
     /// - Linux: `O_PATH`, requiring no permission, but does not allow writing metadata directly
     /// - OpenBSD: `O_RDONLY`, requiring read permission (does not provide O_SEARCH or O_PATH)
-    static func openDirSearchHandle(for resolvedItemName: ResolvedItemName) throws(LowLevelError) -> UnsafeSystemHandle {
+    static func openDirSearchHandle(forItemAt resolvedItemName: ResolvedItemName) throws(LowLevelError) -> UnsafeSystemHandle {
 
         #if canImport(Darwin) || os(FreeBSD)
         let flags = O_SEARCH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
@@ -71,13 +71,15 @@ extension CopyItemHandler {
 #if canImport(WinSDK)
 extension CopyItemHandler {
 
-    static func reOpenHandleBestEffort(
+    /// Reopens `handle` with `requiredAccess` and as much of `bestEffortAccess` as is granted: only `requiredAccess` can
+    /// fail the reopen. The new handle is for synchronous I/O only when the rights it gets include `SYNCHRONIZE`.
+    static func reOpenHandle(
         _ handle: UnsafeUnownedSystemHandle,
         requiredAccess: WindowsAccessMask,
         bestEffortAccess: [WindowsAccessMask],
         options: WindowsNtOpenFlags = []
     ) throws(LowLevelError) -> UnsafeSystemHandle {
-        return try reOpenHandleBestEffort(
+        return try _reOpenHandle(
             at: .init(),
             handle: handle,
             requiredAccess: requiredAccess,
@@ -88,13 +90,13 @@ extension CopyItemHandler {
 
     /// Reopens `handle` as the overload taking an unowned handle does. The handle is only borrowed for the call: the
     /// caller can still close it afterwards, which it cannot once it has taken an unowned view of it itself.
-    static func reOpenHandleBestEffort(
+    static func reOpenHandle(
         _ handle: borrowing UnsafeSystemHandle,
         requiredAccess: WindowsAccessMask,
         bestEffortAccess: [WindowsAccessMask],
         options: WindowsNtOpenFlags = []
     ) throws(LowLevelError) -> UnsafeSystemHandle {
-        return try reOpenHandleBestEffort(
+        return try reOpenHandle(
             handle.unownedHandle(),
             requiredAccess: requiredAccess,
             bestEffortAccess: bestEffortAccess,
@@ -102,15 +104,21 @@ extension CopyItemHandler {
         )
     }
 
-    static func openHandleBestEffort(
+    /// Opens the existing item at `resolvedItemName` with `requiredAccess` and as much of `bestEffortAccess` as is
+    /// granted: only `requiredAccess` can fail the open.
+    ///
+    /// An item relative to its parent opens through a reopen of the parent handle, for synchronous I/O only when the
+    /// rights it gets include `SYNCHRONIZE`. An item by path always gets `SYNCHRONIZE` and synchronous I/O, and opens
+    /// with backup semantics when `allowDir`, which a directory needs.
+    static func openHandle(
         forItemAt resolvedItemName: ResolvedItemName,
         requiredAccess: WindowsAccessMask,
         bestEffortAccess: [WindowsAccessMask] = [],
         followSymlink: Bool = false,
-        isDir: Bool = false
+        allowDir: Bool = false
     ) throws(LowLevelError) -> UnsafeSystemHandle {
         if let parentHandle = resolvedItemName.dirHandle {
-            return try reOpenHandleBestEffort(
+            return try _reOpenHandle(
                 at: resolvedItemName.path,
                 handle: parentHandle,
                 requiredAccess: requiredAccess,
@@ -118,12 +126,12 @@ extension CopyItemHandler {
                 options: followSymlink ? [] : .openReparsePoint
             )
         } else {
-            return try openHandleBestEffort(
+            return try _openHandle(
                 forItemAt: resolvedItemName.path,
                 requiredAccess: requiredAccess,
                 bestEffortAccess: bestEffortAccess,
                 followSymlink: followSymlink,
-                platformOpenFlagsDiff: .inserted(isDir ? .windows.backupSemantics : [])
+                platformOpenFlagsDiff: .inserted(allowDir ? .windows.backupSemantics : [])
             )
         }
     }
@@ -135,7 +143,7 @@ extension CopyItemHandler {
     /// The item is first opened with every right at once. When that is denied, it is opened with `requiredAccess`
     /// alone, whose failure is the one reported, and each mask of `bestEffortAccess` is then added in turn through
     /// a reopen, leaving out the ones that are denied.
-    fileprivate static func openHandleBestEffort(
+    fileprivate static func _openHandle(
         forItemAt path: FilePath,
         requiredAccess: WindowsAccessMask,
         bestEffortAccess: [WindowsAccessMask],
@@ -183,7 +191,7 @@ extension CopyItemHandler {
     }
 
 
-    fileprivate static func reOpenHandleBestEffort(
+    fileprivate static func _reOpenHandle(
         at relativePath: FilePath, 
         handle: UnsafeUnownedSystemHandle, 
         requiredAccess: WindowsAccessMask, 
@@ -251,12 +259,12 @@ extension CopyItemHandler {
         var access = [WindowsAccessMask]()
         if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { access.append(.readControl) }
         if options.metadataCopyOptions.contains(.extendedAttributes) { access.append(.readExtentedAttrs) }
-        return try Self.openHandleBestEffort(
+        return try Self.openHandle(
             forItemAt: resolvedItemName,
             requiredAccess: [.readAttributes, requireSynchronize ? .synchronize : []],
             bestEffortAccess: access,
             followSymlink: false,
-            isDir: allowDir
+            allowDir: allowDir
         )
     }
     #endif
@@ -277,7 +285,7 @@ extension CopyItemHandler {
     ) throws(LowLevelError) {
         #if canImport(WinSDK)
         let srcTimesHandle = if srcBasicInfo != nil {
-            try? reOpenHandleBestEffort(
+            try? reOpenHandle(
                 handle,
                 requiredAccess: .writeAttributes,
                 bestEffortAccess: [.readAttributes],

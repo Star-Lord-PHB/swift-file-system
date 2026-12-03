@@ -208,7 +208,7 @@ extension CopyItemHandler {
     /// parent, or by path with `SYNCHRONIZE` as well and backup semantics, so that a directory opens too.
     static func basicInfo(forItemAt itemName: ResolvedItemName) throws(LowLevelError) -> BasicInfo {
         #if canImport(WinSDK)
-        let handle = try openHandleBestEffort(forItemAt: itemName, requiredAccess: .readAttributes, followSymlink: false, isDir: true)
+        let handle = try openHandle(forItemAt: itemName, requiredAccess: .readAttributes, followSymlink: false, allowDir: true)
         return try basicInfo(forHandle: handle)
         #else
         if let parentHandle = itemName.dirHandle {

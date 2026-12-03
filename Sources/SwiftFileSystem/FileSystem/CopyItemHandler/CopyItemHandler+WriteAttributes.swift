@@ -158,7 +158,7 @@ extension CopyItemHandler {
             }
             #else
             if let flags = srcMetadata.attributes {
-                let handle = try Self.openHandle(for: resolvedItemName, access: .readOnly, followSymlink: false)
+                let handle = try Self.openHandle(forItemAt: resolvedItemName, access: .readOnly, followSymlink: false)
                 let originalFlags = try handle.inodeFlags()
                 if originalFlags == flags { return }
                 do {
