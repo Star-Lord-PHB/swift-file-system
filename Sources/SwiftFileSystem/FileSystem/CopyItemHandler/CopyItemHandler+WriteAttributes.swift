@@ -7,7 +7,7 @@ import PlatformCLib
 extension CopyItemHandler {
 
     #if !os(Linux) && !os(Android)
-    fileprivate var writableFlags: PlatformFileAttributes {
+    fileprivate var writableAttributes: PlatformFileAttributes {
         #if canImport(WinSDK)
         // ARCHIVE is left out on purpose: the system manages it on the copy.
         return [.windows.isReadOnly, .windows.isHidden, .windows.isSystem, .windows.isTemporary, .windows.isNotContentIndexed]
@@ -31,7 +31,7 @@ extension CopyItemHandler {
         return []
         #endif
     }
-    fileprivate var privilegeRequiredWritableFlags: PlatformFileAttributes {
+    fileprivate var privilegeRequiredWritableAttributes: PlatformFileAttributes {
         #if canImport(WinSDK)
         return []
         #elseif canImport(Darwin)
@@ -44,23 +44,23 @@ extension CopyItemHandler {
         return []
         #endif
     }
-    fileprivate var nonPrivilegedWritableFlags: PlatformFileAttributes {
-        return writableFlags.subtracting(privilegeRequiredWritableFlags)
+    fileprivate var nonPrivilegedWritableAttributes: PlatformFileAttributes {
+        return writableAttributes.subtracting(privilegeRequiredWritableAttributes)
     }
     #else
-    fileprivate var writableFlags: LinuxInodeFlags {
+    fileprivate var writableAttributes: LinuxInodeFlags {
         return [.noDump, .noAtime, .synchronousUpdates, .dirSync, .topDirectory, .noTail, .immutable, .appendOnly]
     }
-    fileprivate var privilegeRequiredWritableFlags: LinuxInodeFlags {
+    fileprivate var privilegeRequiredWritableAttributes: LinuxInodeFlags {
         return [.immutable, .appendOnly]
     }
-    fileprivate var nonPrivilegedWritableFlags: LinuxInodeFlags {
-        return writableFlags.subtracting(privilegeRequiredWritableFlags)
+    fileprivate var nonPrivilegedWritableAttributes: LinuxInodeFlags {
+        return writableAttributes.subtracting(privilegeRequiredWritableAttributes)
     }
     #endif
 
 
-    mutating func writeItemFlags(
+    mutating func writeFileAttributes(
         forHandle handle: borrowing UnsafeSystemHandle, 
         srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
@@ -70,12 +70,14 @@ extension CopyItemHandler {
             if let flags = srcMetadata.attributes {
                 let originalFlags = try handle.inodeFlags()
                 do {
-                    let flagsToWrite = [flags.intersection(writableFlags), originalFlags.subtracting(writableFlags)] as LinuxInodeFlags
+                    let flagsToWrite = [flags.intersection(writableAttributes), originalFlags.subtracting(writableAttributes)] as LinuxInodeFlags
                     if flagsToWrite == originalFlags { return }
                     try handle.setInodeFlags(flagsToWrite)
                     return
                 } catch where error.kind == .unsupported || error.systemCode == .operationNotPermitted {
-                    let flagsToWrite = [flags.intersection(nonPrivilegedWritableFlags), originalFlags.subtracting(nonPrivilegedWritableFlags)] as LinuxInodeFlags
+                    let flagsToWrite = [
+                        flags.intersection(nonPrivilegedWritableAttributes), originalFlags.subtracting(nonPrivilegedWritableAttributes)
+                    ] as LinuxInodeFlags
                     if flagsToWrite == originalFlags { throw error }
                     try handle.setInodeFlags(flagsToWrite)
                     throw error
@@ -86,9 +88,11 @@ extension CopyItemHandler {
                 let originalAttributes = try handle.attributes()
                 if originalAttributes == attributes { return }
                 do {
-                    let flagsToWrite = [attributes.intersection(writableFlags), originalAttributes.subtracting(writableFlags)] as PlatformFileAttributes
-                    if flagsToWrite == originalAttributes { return }
-                    try handle.setAttributes([attributes.intersection(writableFlags), originalAttributes.subtracting(writableFlags)])
+                    let attributesToWrite = [
+                        attributes.intersection(writableAttributes), originalAttributes.subtracting(writableAttributes)
+                    ] as PlatformFileAttributes
+                    if attributesToWrite == originalAttributes { return }
+                    try handle.setAttributes(attributesToWrite)
                     return
                 } catch {
                     #if !canImport(WinSDK)
@@ -96,14 +100,11 @@ extension CopyItemHandler {
                         throw error
                     }
                     #endif
-                    let flagsToWrite = [
-                        attributes.intersection(nonPrivilegedWritableFlags), originalAttributes.subtracting(nonPrivilegedWritableFlags)
+                    let attributesToWrite = [
+                        attributes.intersection(nonPrivilegedWritableAttributes), originalAttributes.subtracting(nonPrivilegedWritableAttributes)
                     ] as PlatformFileAttributes
-                    if flagsToWrite == originalAttributes { throw error }
-                    try handle.setAttributes([
-                        attributes.intersection(nonPrivilegedWritableFlags), 
-                        originalAttributes.subtracting(nonPrivilegedWritableFlags)
-                    ])
+                    if attributesToWrite == originalAttributes { throw error }
+                    try handle.setAttributes(attributesToWrite)
                     throw error
                 }
             }
@@ -111,13 +112,13 @@ extension CopyItemHandler {
         } catch where error.kind == .unsupported || ignorePredicate(error) {
             // ignored
         } catch {
-            try errorCollector.handleError(error, operation: .copyFlags)
+            try errorCollector.handleError(error, operation: .copyAttributes)
         }
     }
 
 
     #if !canImport(WinSDK) && !canImport(Darwin)
-    mutating func writeItemFlags(
+    mutating func writeFileAttributes(
         forItemAt resolvedItemName: ResolvedItemName,
         srcMetadata: borrowing SrcMetadata,
         ignoringErrorIf ignorePredicate: (LowLevelError) -> Bool = { _ in false }
@@ -137,22 +138,24 @@ extension CopyItemHandler {
             #if os(FreeBSD) || os(OpenBSD)
             if let attributes = srcMetadata.attributes {
                 let originalAttributes = if let dirHandle = resolvedItemName.dirHandle {
-                    .init(rawValue: try InternalFS.fstatat(dir: dirHandle, relativePath: resolvedItemName.path, followSymlink: false).st_flags)
+                    .init(rawValue: try InternalFS.fstatat(dir: dirHandle, relativePath: resolvedItemName.path, followSymlink: false).st_attributes)
                 } else {
                     try InternalFS.getAttributes(forItemAt: resolvedItemName.path, followSymlink: false)
                 } as PlatformFileAttributes
                 if originalAttributes == attributes { return }
                 do {
-                    let flagsToWrite = [attributes.intersection(writableFlags), originalAttributes.subtracting(writableFlags)] as PlatformFileAttributes
-                    if flagsToWrite == originalAttributes { return }
-                    try setAttributes(flagsToWrite)
+                    let attributesToWrite = [
+                        attributes.intersection(writableAttributes), originalAttributes.subtracting(writableAttributes)
+                    ] as PlatformFileAttributes
+                    if attributesToWrite == originalAttributes { return }
+                    try setAttributes(attributesToWrite)
                     return
                 } catch where error.kind == .unsupported || error.systemCode == .operationNotPermitted {
-                    let flagsToWrite = [
-                        attributes.intersection(nonPrivilegedWritableFlags), originalAttributes.subtracting(nonPrivilegedWritableFlags)
+                    let attributesToWrite = [
+                        attributes.intersection(nonPrivilegedWritableAttributes), originalAttributes.subtracting(nonPrivilegedWritableAttributes)
                     ] as PlatformFileAttributes
-                    if flagsToWrite == originalAttributes { throw error }
-                    try setAttributes(flagsToWrite)
+                    if attributesToWrite == originalAttributes { throw error }
+                    try setAttributes(attributesToWrite)
                     throw error
                 }
             }
@@ -162,12 +165,12 @@ extension CopyItemHandler {
                 let originalFlags = try handle.inodeFlags()
                 if originalFlags == flags { return }
                 do {
-                    let flagsToWrite = [flags.intersection(writableFlags), originalFlags.subtracting(writableFlags)] as LinuxInodeFlags
+                    let flagsToWrite = [flags.intersection(writableAttributes), originalFlags.subtracting(writableAttributes)] as LinuxInodeFlags
                     if flagsToWrite == originalFlags { return }
                     try handle.setInodeFlags(flagsToWrite)
                 } catch where error.kind == .unsupported || error.systemCode == .operationNotPermitted {
                     let flagsToWrite = [
-                        flags.intersection(nonPrivilegedWritableFlags), originalFlags.subtracting(nonPrivilegedWritableFlags)
+                        flags.intersection(nonPrivilegedWritableAttributes), originalFlags.subtracting(nonPrivilegedWritableAttributes)
                     ] as LinuxInodeFlags
                     if flagsToWrite == originalFlags { throw error }
                     try handle.setInodeFlags(flagsToWrite)
@@ -179,7 +182,7 @@ extension CopyItemHandler {
         } catch let error where error.kind == .unsupported || ignorePredicate(error) {
             // ignored
         } catch {
-            try errorCollector.handleError(error, operation: .copyFlags)
+            try errorCollector.handleError(error, operation: .copyAttributes)
         }
 
     }

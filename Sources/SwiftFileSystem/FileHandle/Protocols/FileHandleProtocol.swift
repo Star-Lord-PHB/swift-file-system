@@ -127,7 +127,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     }
 
 
-    /// Gets the file attributes (flags) of the item referred by this handle.
+    /// Gets the file attributes of the item referred by this handle.
     public func attributes() throws(PlatformError) -> PlatformFileAttributes {
         try withUnsafeSystemHandleForMetadata(
             requiringAccess: .windows.readAttributes,
@@ -138,7 +138,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     }
 
 
-    /// Updates the file attributes (flags) of the item referred by this handle.
+    /// Updates the file attributes of the item referred by this handle.
     /// - Parameter attributes: The new file attributes to set.
     public func setAttributes(_ attributes: PlatformFileAttributes) throws(PlatformError) {
         #if os(Linux) || os(Android)

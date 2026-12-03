@@ -757,7 +757,7 @@ extension CopyItemHandler {
         }
         #endif
 
-        try writeItemFlags(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
+        try writeFileAttributes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
 
         #else
 
@@ -783,7 +783,7 @@ extension CopyItemHandler {
                 forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
-            try writeItemFlags(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
+            try writeFileAttributes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
 
         } else {
 
@@ -804,7 +804,7 @@ extension CopyItemHandler {
                 srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
             )
 
-            try writeItemFlags(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
+            try writeFileAttributes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
 
         }
 
@@ -1017,7 +1017,7 @@ extension CopyItemHandler {
             isExistingDir: isExistingDir
         )
 
-        try writeItemFlags(forHandle: dstHandle, srcMetadata: srcMetadata)
+        try writeFileAttributes(forHandle: dstHandle, srcMetadata: srcMetadata)
 
     }
 

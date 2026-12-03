@@ -32,7 +32,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.LinuxTests {
             (.linux.isDAX, .init(STATX_ATTR_DAX))
         ] as [(PlatformFileAttributes, PlatformInteropTypes.FileAttribute)]
     )
-    func `Linux attributes map to statx flags`(
+    func `Linux attributes map to statx attributes`(
         _ attribute: PlatformFileAttributes,
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
@@ -66,7 +66,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.LinuxTests {
 
 
     @Test
-    func `isImmutable accessor updates Linux flag`() {
+    func `isImmutable accessor updates Linux attribute`() {
 
         var attributes: PlatformFileAttributes = []
 
@@ -91,7 +91,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.LinuxTests {
 
 
     @Test
-    func `isAppendOnly accessor updates Linux flag`() {
+    func `isAppendOnly accessor updates Linux attribute`() {
 
         var attributes: PlatformFileAttributes = []
 
@@ -136,7 +136,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.LinuxTests {
 
 
     @Test
-    func `isCompressed and isEncrypted accessors reflect Linux flags`() {
+    func `isCompressed and isEncrypted accessors reflect Linux attributes`() {
 
         var attributes: PlatformFileAttributes = []
 

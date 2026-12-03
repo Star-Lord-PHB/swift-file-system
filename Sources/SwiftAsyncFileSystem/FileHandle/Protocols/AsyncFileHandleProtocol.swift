@@ -171,7 +171,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     }
 
 
-    /// Gets the file attributes (flags) of the item referred by this handle.
+    /// Gets the file attributes of the item referred by this handle.
     @concurrent
     public func attributes() async throws(PlatformError) -> PlatformFileAttributes {
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
@@ -181,7 +181,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     }
 
 
-    /// Updates the file attributes (flags) of the item referred by this handle.
+    /// Updates the file attributes of the item referred by this handle.
     /// - Parameter attributes: The new file attributes to set.
     @concurrent
     public func setAttributes(_ attributes: PlatformFileAttributes) async throws(PlatformError) {

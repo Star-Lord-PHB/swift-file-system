@@ -130,14 +130,14 @@ public enum PlatformInteropTypes {
         #endif
 
         #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
-        package var st_flags: UInt32 {
+        package var st_attributes: UInt32 {
             return platformStat.st_flags
         }
         #elseif !canImport(WinSDK)
-        package var st_flags: UInt64 {
+        package var st_attributes: UInt64 {
             return platformStat.st_attributes
         }
-        package var st_flags_mask: UInt64 {
+        package var st_attributes_mask: UInt64 {
             return platformStat.st_attributes_mask
         }
         #endif

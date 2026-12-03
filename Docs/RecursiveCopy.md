@@ -187,7 +187,7 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyTimes``, once
 
 ### File Flags and Attributes
 
-``FileOperationOptions/MetadataCopyOptions/attributes`` copies a fixed set of flags on each platform. A flag outside the set keeps the value that the destination gives it.
+``FileOperationOptions/MetadataCopyOptions/attributes`` copies a fixed set of file attributes on each platform, such as hidden or immutable. Apple platforms call them file flags, and on Linux and Android the copy uses the inode flags. An attribute outside the set keeps the value that the destination gives it.
 
 - On Apple platforms, the set holds the user flags `UF_NODUMP`, `UF_IMMUTABLE`, `UF_APPEND`, `UF_OPAQUE` and `UF_HIDDEN`. It also holds the system flags `SF_ARCHIVED`, `SF_IMMUTABLE`, `SF_APPEND` and `SF_NOUNLINK`, which take superuser privileges.
 - On Linux and Android, the set holds the inode flags `FS_NODUMP_FL`, `FS_NOATIME_FL`, `FS_SYNC_FL`, `FS_DIRSYNC_FL`, `FS_TOPDIR_FL` and `FS_NOTAIL_FL`. It also holds `FS_IMMUTABLE_FL` and `FS_APPEND_FL`, which take `CAP_LINUX_IMMUTABLE`. Symbolic links have no inode flags.
@@ -197,9 +197,9 @@ When the system refuses a flag that takes privileges, the copy still writes the 
 
 On Windows, `ARCHIVE` is left to the system. The system sets it on a new file, and on a directory only when extended attributes or named streams are written to it. So a copy can differ from its source in `ARCHIVE`. This option does not copy the other attributes, such as `COMPRESSED` and `SPARSE_FILE`. Encryption does not depend on it either (see [Supported Item Types](<doc:#Supported-Item-Types>)).
 
-An existing directory gets the values of its source for the flags in the set, and keeps its other flags. For example, on Windows an existing hidden directory is no longer hidden when its source is not.
+An existing directory gets the values of its source for the attributes in the set, and keeps its other attributes. For example, on Windows an existing hidden directory is no longer hidden when its source is not.
 
-A failure is reported with ``RecursiveCopyResult/ItemOperation/copyFlags``. On Linux and Android, so is a failure to read the flags of the source, and the item is then copied without flags. On POSIX platforms, a file or a link is already at its destination when its flags are written. So it stays there even when the error strategy aborts at this error.
+A failure is reported with ``RecursiveCopyResult/ItemOperation/copyAttributes``. On Linux and Android, so is a failure to read the inode flags of the source, and the item is then copied without them. On POSIX platforms, a file or a link is already at its destination when its flags are written. So it stays there even when the error strategy aborts at this error.
 
 ### Extended Attributes
 
@@ -400,7 +400,7 @@ When the strategy lets the copy go on, what a failure does to the item depends o
 
 - ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` means the copy could not read the metadata of the source item. The item is left out. For a directory, everything in it is left out as well.
 - ``RecursiveCopyResult/ItemOperation/copyContents`` means the item itself could not be copied. A file or symbolic link is left out, and an existing item at its destination is not changed. A directory may be missing or incomplete (see below).
-- The metadata steps are ``RecursiveCopyResult/ItemOperation/copyTimes``, ``RecursiveCopyResult/ItemOperation/copyPermissions``, ``RecursiveCopyResult/ItemOperation/copyOwnership``, ``RecursiveCopyResult/ItemOperation/copyFlags``, ``RecursiveCopyResult/ItemOperation/copyExtendedAttributes``, ``RecursiveCopyResult/ItemOperation/copyDarwinACL`` and ``RecursiveCopyResult/ItemOperation/copyMetadata``. Each means that some metadata of the item could not be copied. Such a failure alone does not keep the item from being copied. A copied item then lacks that metadata. Only Apple platforms use `copyMetadata`. It is one report for a symbolic link that the copy could not open to write its metadata. [Metadata](<doc:#Metadata>) gives the details.
+- The metadata steps are ``RecursiveCopyResult/ItemOperation/copyTimes``, ``RecursiveCopyResult/ItemOperation/copyPermissions``, ``RecursiveCopyResult/ItemOperation/copyOwnership``, ``RecursiveCopyResult/ItemOperation/copyAttributes``, ``RecursiveCopyResult/ItemOperation/copyExtendedAttributes``, ``RecursiveCopyResult/ItemOperation/copyDarwinACL`` and ``RecursiveCopyResult/ItemOperation/copyMetadata``. Each means that some metadata of the item could not be copied. Such a failure alone does not keep the item from being copied. A copied item then lacks that metadata. Only Apple platforms use `copyMetadata`. It is one report for a symbolic link that the copy could not open to write its metadata. [Metadata](<doc:#Metadata>) gives the details.
 - ``RecursiveCopyResult/ItemOperation/copyAlternateDataStreams`` means that some named streams of the item could not be copied on Windows. The item is still copied, without those streams (see [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>)).
 - ``RecursiveCopyResult/ItemOperation/releaseResources`` means the copy could not clean up after an item it has copied. The item is in place. For example, the copy could not close the item. Or it could not remove a temporary name of the item, which then stays next to it.
 

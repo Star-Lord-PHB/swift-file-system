@@ -238,7 +238,7 @@ extension CopyItemHandler {
 
         //// Atributes are written after the rename to avoid immutable bit block the rename operation.
         do {
-            try writeItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeFileAttributes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
         } catch {
             try? context.close()
             throw error
@@ -452,7 +452,7 @@ extension CopyItemHandler {
                 srcMetadata: context.srcMetadata,
                 finalPermissions: context.dstFinalPermissions
             )
-            try writeItemFlags(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
+            try writeFileAttributes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)
         } catch {
             discardCopyItemWindows(context: context)
             throw error

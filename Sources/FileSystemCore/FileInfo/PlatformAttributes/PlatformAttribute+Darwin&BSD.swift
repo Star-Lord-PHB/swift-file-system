@@ -194,25 +194,25 @@ extension PlatformFileAttributes {
 
     }
 
-    /// Namespace for platform specific file attributes on Darwin and BSD platforms
+    /// Namespace for the file flags (`UF_*` and `SF_*`) that Darwin and the BSD platforms share
     #if !(canImport(Darwin) || os(FreeBSD) || os(OpenBSD))
     @available(*, unavailable, message: "Only available on Darwin and BSD platforms")
     #endif
     @inlinable public static var bsd: BSD.Type { BSD.self }
 
-    /// Namespace for platform specific file attributes on Darwin platform
+    /// Namespace for the file flags (`UF_*` and `SF_*`) on Darwin platforms
     #if !(canImport(Darwin))
     @available(*, unavailable, message: "Only available on Darwin platforms")
     #endif
     @inlinable public static var darwin: Darwin.Type { Darwin.self }
 
-    /// Namespace for platform specific file attributes on FreeBSD platform
+    /// Namespace for the file flags (`UF_*` and `SF_*`) on FreeBSD
     #if !(os(FreeBSD))
     @available(*, unavailable, message: "Only available on FreeBSD")
     #endif
     @inlinable public static var freebsd: FreeBSD.Type { FreeBSD.self }
 
-    /// Namespace for platform specific file attributes on OpenBSD platform
+    /// Namespace for the file flags (`UF_*` and `SF_*`) on OpenBSD
     #if !(os(OpenBSD))
     @available(*, unavailable, message: "Only available on OpenBSD")
     #endif

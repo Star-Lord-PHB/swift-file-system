@@ -466,15 +466,15 @@ extension InternalFS {
             try handle.close()
             return attr
         }
-        let attribubtes = path.withPlatformString { pathPtr in
+        let attributes = path.withPlatformString { pathPtr in
             GetFileAttributesW(pathPtr)
         }
-        guard attribubtes != DWORD(INVALID_FILE_ATTRIBUTES) else {
+        guard attributes != DWORD(INVALID_FILE_ATTRIBUTES) else {
             try LowLevelError.assertError()
         }
-        return .init(rawValue: attribubtes)
+        return .init(rawValue: attributes)
         #else
-        .init(rawValue: try followSymlink ? ustat(path).st_flags : ulstat(path).st_flags)
+        .init(rawValue: try followSymlink ? ustat(path).st_attributes : ulstat(path).st_attributes)
         #endif
     }
 

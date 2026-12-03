@@ -10,8 +10,8 @@ import SwiftFileSystem
 
 extension FileSystemAPITests.CopyTests {
 
-    @Suite("BSD flags")
-    struct FlagCopyTests {
+    @Suite("BSD attributes")
+    struct BSDAttributeCopyTests {
 
         typealias Support = FileSystemAPITests.Support
 
@@ -32,7 +32,7 @@ extension FileSystemAPITests.CopyTests {
 // NOTE: Darwin extended attributes and ACLs (`.extendedAttributes` and `.darwinACL` in
 // `MetadataCopyOptions`) are outside this suite: extended attributes have their own suite,
 // "Darwin extended attributes", and the ACL is deliberately left without a test of its own.
-extension FileSystemAPITests.CopyTests.FlagCopyTests {
+extension FileSystemAPITests.CopyTests.BSDAttributeCopyTests {
 
     private func setNativeFlags(
         _ attributes: PlatformFileAttributes,

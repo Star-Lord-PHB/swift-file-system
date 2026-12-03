@@ -111,7 +111,7 @@ extension RecursiveCopyResult {
             case copyTimes
             case copyPermissions
             case copyOwnership
-            case copyFlags
+            case copyAttributes
             case copyExtendedAttributes
             case copyDarwinACL
             case copyAlternateDataStreams
@@ -149,8 +149,9 @@ extension RecursiveCopyResult {
         public static var copyPermissions: Self { .init(.copyPermissions) }
         /// Copying the owner and group of the item
         public static var copyOwnership: Self { .init(.copyOwnership) }
-        /// Copying the file flags or attributes of the item
-        public static var copyFlags: Self { .init(.copyFlags) }
+        /// Copying the file attributes of the item (its file flags on Apple platforms, its inode flags on Linux and
+        /// Android)
+        public static var copyAttributes: Self { .init(.copyAttributes) }
         /// Copying the extended attributes of the item
         public static var copyExtendedAttributes: Self { .init(.copyExtendedAttributes) }
         /// Copying the ACL of the item on Apple platforms
@@ -261,7 +262,7 @@ extension RecursiveCopyResult.ItemOperation: CustomStringConvertible {
             case .copyTimes:                "copyTimes"
             case .copyPermissions:          "copyPermissions"
             case .copyOwnership:            "copyOwnership"
-            case .copyFlags:                "copyFlags"
+            case .copyAttributes:           "copyAttributes"
             case .copyExtendedAttributes:   "copyExtendedAttributes"
             case .copyDarwinACL:            "copyDarwinACL"
             case .copyAlternateDataStreams: "copyAlternateDataStreams"

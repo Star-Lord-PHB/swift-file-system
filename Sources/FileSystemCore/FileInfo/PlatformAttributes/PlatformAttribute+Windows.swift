@@ -81,7 +81,7 @@ extension PlatformFileAttributes {
 
     }
 
-    /// Namespace for platform specific file attributes on Windows platform
+    /// Namespace for the file attributes (`FILE_ATTRIBUTE_*`) on Windows
     #if !canImport(WinSDK)
     @available(*, unavailable, message: "Only available on Windows")
     #endif

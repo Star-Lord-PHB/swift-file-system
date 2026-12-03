@@ -283,7 +283,7 @@ extension UnsafeSystemHandle {
         }
         return .init(rawValue: fileBasicInfo.FileAttributes)
         #else 
-        .init(rawValue: try fstat().st_flags)
+        .init(rawValue: try fstat().st_attributes)
         #endif
     }
 

@@ -250,7 +250,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
         followSymlink: Bool
     ) async throws(PlatformError)
 
-    /// Updates the file attributes (flags) of the item at the specified path.
+    /// Updates the file attributes of the item at the specified path.
     /// - Parameters:
     ///   - path: The path to the item to update the file attributes for.
     ///   - attributes: The new file attributes to set.

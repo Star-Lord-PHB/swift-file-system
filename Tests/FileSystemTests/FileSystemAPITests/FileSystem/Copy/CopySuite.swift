@@ -162,7 +162,7 @@ extension FileSystemAPITests.CopyTests {
         ] as [(FilePath, RecursiveCopyResult.ItemOperation, PlatformErrorKind)]
         return [(path, .copyContents, .permissionDenied)] + (committed ? commitErrors : [])
         #elseif os(Linux) || os(Android)
-        return [(path, .copyFlags, .permissionDenied), (path, .copyContents, .permissionDenied)]
+        return [(path, .copyAttributes, .permissionDenied), (path, .copyContents, .permissionDenied)]
         #else
         return [(path, .copyContents, .permissionDenied)]
         #endif

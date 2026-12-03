@@ -193,10 +193,10 @@ extension CopyItemHandler {
 
         #if canImport(Darwin)
         if dstMetadataHandle != nil {
-            try writeItemFlags(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
+            try writeFileAttributes(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
         }
         #else
-        try writeItemFlags(forItemAt: resolvedDstItemName, srcMetadata: srcMetadata)
+        try writeFileAttributes(forItemAt: resolvedDstItemName, srcMetadata: srcMetadata)
         #endif
 
         do {

@@ -49,7 +49,7 @@ extension PlatformFileAttributes {
 
     }
 
-    /// Namespace for platform specific file attributes on Linux platform
+    /// Namespace for the file attributes that `statx` reports (`STATX_ATTR_*`) on Linux platforms
     #if !(os(Linux) || os(Android))
     @available(*, unavailable, message: "Only available on Linux platforms")
     #endif

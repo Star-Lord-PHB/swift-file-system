@@ -39,6 +39,28 @@ extension PlatformFileAttributesProtocol {
 
 
 
+/// The file attributes of an item, such as hidden, read-only or immutable
+///
+/// Each platform has its own set of these bits, under its own name. The members of each platform are in its
+/// namespace, such as `PlatformFileAttributes.darwin.isHidden`:
+///
+/// | Platform | Native name | Namespaces |
+/// | --- | --- | --- |
+/// | Darwin | File flags (`UF_*` and `SF_*`) | `darwin` and `bsd` |
+/// | FreeBSD | File flags (`UF_*` and `SF_*`) | `freebsd` and `bsd` |
+/// | OpenBSD | File flags (`UF_*` and `SF_*`) | `openbsd` and `bsd` |
+/// | Linux and Android | File attributes that `statx` reports (`STATX_ATTR_*`) | `linux` |
+/// | Windows | File attributes (`FILE_ATTRIBUTE_*`) | `windows` |
+///
+/// The `bsd` namespace holds the flags that Darwin, FreeBSD and OpenBSD share. ``currentPlatform`` is the namespace
+/// of the current platform.
+///
+/// The raw value is the platform's own value.
+///
+/// On Linux and Android, some of these attributes mirror inode flags, which `LinuxInodeFlags` holds in full.
+///
+/// The properties ``isReadOnly``, ``isImmutable``, ``isAppendOnly``, ``isCompressed`` and ``isEncrypted`` check a
+/// meaning that several platforms share. Each of them is `nil` on a platform that does not have that meaning.
 public struct PlatformFileAttributes: PlatformFileAttributesProtocol, OptionSet, Hashable {
 
     @_alwaysEmitIntoClient
@@ -139,7 +161,7 @@ extension PlatformFileAttributes {
     public typealias CurrentPlatform = UnknownPlatform
     #endif
 
-    /// Namespace for platform specific file attributes on the current platform
+    /// Namespace for the file attributes of the current platform
     @inlinable
     public static var currentPlatform: CurrentPlatform.Type { CurrentPlatform.self }
 

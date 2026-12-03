@@ -19,9 +19,15 @@ public struct FileInfo: Sendable, Equatable, Hashable {
     /// The unique identifier of the file (include the device identifier)
     public let fileIdentifier: FileIdentifier
 
-    /// The attributes (flags) of the file
+    /// The file attributes of the file, such as hidden or immutable
+    ///
+    /// - SeeAlso: ``PlatformFileAttributes``
     public let attributes: PlatformFileAttributes
-    /// The attributes (flags) that are actually supported by this file.
+    /// The file attributes whose values ``attributes`` reports for this file
+    ///
+    /// On Linux and Android, these are the ones that the file system supports (`stx_attributes_mask`). For an
+    /// attribute outside them, ``attributes`` does not tell whether the file has it. On other platforms, this is
+    /// always ``PlatformFileAttributes/all``.
     public let supportedAttributes: PlatformFileAttributes
 
 }
@@ -62,12 +68,12 @@ extension FileInfo {
             creation: stat.st_btim.map { .init(platformFileTime: $0) }
         )
 
-        self.attributes = .init(rawValue: stat.st_flags)
+        self.attributes = .init(rawValue: stat.st_attributes)
 
         #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
         self.supportedAttributes = .all
         #else 
-        self.supportedAttributes = .init(rawValue: stat.st_flags_mask)
+        self.supportedAttributes = .init(rawValue: stat.st_attributes_mask)
         #endif
     }
     #endif

@@ -89,7 +89,7 @@ extension CopyItemHandler {
         // on Linux, inode flags are read apart, and are not available for symlinks
         let attributes: LinuxInodeFlags?
         #else
-        // on other platforms, file flags come with the basic info
+        // on other platforms, file attributes come with the basic info
         var attributes: PlatformFileAttributes? {
             membersToWrite.contains(.attributes) ? basicInfo.attributes : nil
         }
@@ -272,7 +272,7 @@ extension CopyItemHandler {
             } catch let error where error.kind == .unsupported {
                 // ignored
             } catch {
-                try errorCollector.handleError(error, operation: .copyFlags)
+                try errorCollector.handleError(error, operation: .copyAttributes)
             }
         }
         return .init(basicInfo: basicInfo, membersToWrite: options.metadataCopyOptions)
@@ -312,7 +312,7 @@ extension CopyItemHandler {
             } catch let error where error.kind == .unsupported {
                 // ignored
             } catch {
-                try errorCollector.handleError(error, operation: .copyFlags)
+                try errorCollector.handleError(error, operation: .copyAttributes)
             }
         }
         return .init(basicInfo: basicInfo, membersToWrite: options.metadataCopyOptions)

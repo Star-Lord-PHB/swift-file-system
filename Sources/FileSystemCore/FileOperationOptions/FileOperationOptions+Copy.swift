@@ -84,7 +84,7 @@ extension FileOperationOptions {
         private static let modificationTime: MetadataCopyOptions = .init(rawValue: 1 << 2)
         /// Whether to copy the creation time of the source file
         private static let creationTime: MetadataCopyOptions = .init(rawValue: 1 << 3)
-        /// Whether to copy the file flags or attributes of the source item
+        /// Whether to copy the file attributes of the source item
         ///
         /// On Apple platforms, these are the file flags. On Linux and Android, they are the inode flags. On Windows,
         /// they are the file attributes (such as read-only and hidden). Each platform copies only a fixed set of them.

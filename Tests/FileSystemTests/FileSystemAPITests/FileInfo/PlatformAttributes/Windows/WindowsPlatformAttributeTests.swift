@@ -42,7 +42,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.WindowsTests {
             (.windows.recallOnDataAccess, DWORD(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS))
         ] as [(PlatformFileAttributes, PlatformInteropTypes.FileAttribute)]
     )
-    func `Windows attributes map to native flags`(
+    func `Windows attributes map to native attributes`(
         _ attribute: PlatformFileAttributes,
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
@@ -80,7 +80,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.WindowsTests {
 
 
     @Test
-    func `isReadOnly accessor updates Windows flag`() {
+    func `isReadOnly accessor updates Windows attribute`() {
 
         var attributes: PlatformFileAttributes = []
 
@@ -129,7 +129,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.WindowsTests {
 
 
     @Test
-    func `isCompressed and isEncrypted accessors reflect Windows flags`() {
+    func `isCompressed and isEncrypted accessors reflect Windows attributes`() {
 
         var attributes: PlatformFileAttributes = []
 

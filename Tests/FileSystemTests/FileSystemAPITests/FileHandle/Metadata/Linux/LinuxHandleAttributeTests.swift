@@ -28,7 +28,7 @@ extension FileHandleAPITests.MetadataTests {
 extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
 
     @Test
-    func `Attribute query matches native flags`() throws {
+    func `Attribute query matches statx`() throws {
 
         let path = try workspace.makeFile(at: "file")
         try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)

@@ -30,7 +30,7 @@ extension FileSystemAPITests.CopyTests {
 
 
 
-// NOTE: The sparse flag and the allocated size are not preserved by the copy and are
+// NOTE: The sparse attribute and the allocated size are not preserved by the copy and are
 // deliberately not asserted. Named streams are copied under `windowsCopyAlternateDataStreams`
 // and are not asserted here either.
 extension FileSystemAPITests.CopyTests.AttributeCopyTests {
