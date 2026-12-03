@@ -30,13 +30,13 @@ extension FileSystem {
 
     public func setAttributes(forItemAt path: FilePath, attributes: PlatformFileAttributes, followSymlink: Bool = true) throws(PlatformError) {
 
-        #if os(Linux) || os(Android)
-        try self.setInodeFlags(forItemAt: path, flags: InternalFS.attributesToInodeFlags(attributes), followSymlink: followSymlink)
-        #else
         try catchLowLevelError(operation: .setMeta(path)) { () throws(LowLevelError) in
+            #if os(Linux) || os(Android)
+            try InternalFS.setInodeFlags(forItemAt: path, mappedFrom: attributes, followSymlink: followSymlink)
+            #else
             try InternalFS.setAttributes(forItemAt: path, attributes: attributes, followSymlink: followSymlink)
+            #endif
         }
-        #endif 
 
     }
 

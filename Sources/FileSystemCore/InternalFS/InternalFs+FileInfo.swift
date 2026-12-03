@@ -548,23 +548,20 @@ extension InternalFS {
     }
 
 
+    /// Sets the inode flags that the statx `attributes` map to, keeping every other inode flag of the item.
+    package static func setInodeFlags(forItemAt path: FilePath, mappedFrom attributes: PlatformFileAttributes, followSymlink: Bool) throws(LowLevelError) {
+        let fd = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly, followSymlink: followSymlink))
+        let flags = try fd.inodeFlags().replacingFlags(mappedFrom: attributes)
+        try fd.setInodeFlags(flags)
+        try fd.close()
+    }
+
+
     package static func readInodeFlags(forItemAt path: FilePath, followSymlink: Bool) throws(LowLevelError) -> LinuxInodeFlags {
         let fd = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly, followSymlink: followSymlink))
         let flags = try fd.inodeFlags()
         try fd.close()
         return flags
-    }
-
-
-    package static func attributesToInodeFlags(_ attributes: PlatformFileAttributes) -> LinuxInodeFlags {
-        var inodeFlags = [] as LinuxInodeFlags
-        if attributes.contains(.linux.isCompressed) { inodeFlags.insert(.compress) }
-        if attributes.contains(.linux.isImmutable) { inodeFlags.insert(.immutable) }
-        if attributes.contains(.linux.isAppendOnly) { inodeFlags.insert(.appendOnly) }
-        if attributes.contains(.linux.noDump) { inodeFlags.insert(.noDump) }
-        if attributes.contains(.linux.isEncrypted) { inodeFlags.insert(.encrypted) }
-        if attributes.contains(.linux.isVerityProtected) { inodeFlags.insert(.verityProtected) }
-        return inodeFlags
     }
 
     #endif 

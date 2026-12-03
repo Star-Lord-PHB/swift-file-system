@@ -142,7 +142,10 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// - Parameter attributes: The new file attributes to set.
     public func setAttributes(_ attributes: PlatformFileAttributes) throws(PlatformError) {
         #if os(Linux) || os(Android)
-        try self.setInodeFlags(InternalFS.attributesToInodeFlags(attributes))
+        try withUnsafeSystemHandle(operation: .setMeta(path)) { (handle) throws(LowLevelError) in
+            let flags = try handle.inodeFlags().replacingFlags(mappedFrom: attributes)
+            try handle.setInodeFlags(flags)
+        }
         #else
         try withUnsafeSystemHandleForMetadata(
             requiringAccess: .windows.writeAttributes,

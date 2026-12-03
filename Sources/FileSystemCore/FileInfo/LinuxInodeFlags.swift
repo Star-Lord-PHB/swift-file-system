@@ -130,6 +130,38 @@ extension LinuxInodeFlags {
 
 
 
+extension LinuxInodeFlags {
+
+    /// Returns these flags with each flag that a statx attribute maps to set or cleared as in `attributes`;
+    /// the other flags are kept as they are.
+    ///
+    /// `FS_IOC_SETFLAGS` replaces the whole flag word, so a word built from `attributes` alone would clear
+    /// flags such as `FS_NOATIME_FL` and `FS_EXTENT_FL`. On ext4, clearing `FS_EXTENT_FL` converts the item
+    /// to block mapping, or fails with `EOPNOTSUPP` after the other flags were already changed.
+    package func replacingFlags(mappedFrom attributes: PlatformFileAttributes) -> Self {
+        let mapping = [
+            (.linux.isCompressed, .compress),
+            (.linux.isImmutable, .immutable),
+            (.linux.isAppendOnly, .appendOnly),
+            (.linux.noDump, .noDump),
+            (.linux.isEncrypted, .encrypted),
+            (.linux.isVerityProtected, .verityProtected),
+        ] as [(PlatformFileAttributes, Self)]
+        var flags = self
+        for (attribute, flag) in mapping {
+            if attributes.contains(attribute) {
+                flags.insert(flag)
+            } else {
+                flags.remove(flag)
+            }
+        }
+        return flags
+    }
+
+}
+
+
+
 extension LinuxInodeFlags: CustomStringConvertible {
 
     public var description: String {

@@ -79,6 +79,25 @@ extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
         try handle.close()
 
         #expect(try Support.ItemMetadata.captureAttributes(at: path).values == requestedAttributes)
+        #expect(try Support.captureNativeInodeFlags(at: path) == flagsBeforeSet.subtracting(.noDump))
+
+    }
+
+
+    @Test
+    func `Setting attributes keeps the inode flags that no attribute maps to`() throws {
+
+        let path = try workspace.makeFile(at: "file")
+        try Support.requireInodeFlagSettable([.noAtime, .noDump], at: path)
+        let preparedFlags = try Support.captureNativeInodeFlags(at: path).union(.noAtime)
+        try Support.setNativeInodeFlags(preparedFlags, at: path)
+        let handle = try ReadFileHandle(forFileAt: path)
+
+        try handle.setAttributes([.linux.noDump])
+
+        try handle.close()
+
+        #expect(try Support.captureNativeInodeFlags(at: path) == preparedFlags.union(.noDump))
 
     }
 
