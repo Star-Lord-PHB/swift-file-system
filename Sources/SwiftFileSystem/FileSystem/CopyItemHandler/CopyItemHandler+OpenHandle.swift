@@ -258,7 +258,7 @@ extension CopyItemHandler {
     ) throws(LowLevelError) -> UnsafeSystemHandle {
         var access = [WindowsAccessMask]()
         if !options.metadataCopyOptions.isDisjoint(with: [.permissions, .ownership]) { access.append(.readControl) }
-        if options.metadataCopyOptions.contains(.extendedAttributes) { access.append(.readExtentedAttrs) }
+        if options.metadataCopyOptions.contains(.extendedAttributes) { access.append(.readExtendedAttrs) }
         return try Self.openHandle(
             forItemAt: resolvedItemName,
             requiredAccess: [.readAttributes, requireSynchronize ? .synchronize : []],

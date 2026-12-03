@@ -436,7 +436,7 @@ public struct WindowsAccessMask: OptionSet, Sendable, Equatable, Hashable, Custo
         let allWithNameAsArray = [
             (.readData, "readData"), (.listDirectory, "listDirectory"), (.writeData, "writeData"),
             (.addFile, "addFile"), (.appendData, "appendData"), (.addSubdirectory, "addSubdirectory"),
-            (.readExtentedAttrs, "readExtendedAttrs"), (.writeExtendedAttrs, "writeExtendedAttrs"),
+            (.readExtendedAttrs, "readExtendedAttrs"), (.writeExtendedAttrs, "writeExtendedAttrs"),
             (.execute, "execute"), (.traverse, "traverse"), (.deleteChild, "deleteChild"),
             (.readAttributes, "readAttributes"), (.writeAttributes, "writeAttributes"),
             (.delete, "delete"), (.readControl, "readControl"), (.writeDAC, "writeDAC"),
@@ -474,7 +474,7 @@ public struct WindowsAccessMask: OptionSet, Sendable, Equatable, Hashable, Custo
     /// `FILE_ADD_SUBDIRECTORY`
     public static let addSubdirectory: WindowsAccessMask = .init(rawValue: .init(FILE_ADD_SUBDIRECTORY))
     /// `FILE_READ_EA`
-    public static let readExtentedAttrs: WindowsAccessMask = .init(rawValue: .init(FILE_READ_EA))
+    public static let readExtendedAttrs: WindowsAccessMask = .init(rawValue: .init(FILE_READ_EA))
     /// `FILE_WRITE_EA`
     public static let writeExtendedAttrs: WindowsAccessMask = .init(rawValue: .init(FILE_WRITE_EA))
     /// `FILE_EXECUTE`
@@ -526,7 +526,7 @@ public struct WindowsAccessMask: OptionSet, Sendable, Equatable, Hashable, Custo
     public static var addFile: WindowsAccessMask { .init(rawValue: 0) }
     public static var appendData: WindowsAccessMask { .init(rawValue: 0) }
     public static var addSubdirectory: WindowsAccessMask { .init(rawValue: 0) }
-    public static var readExtentedAttrs: WindowsAccessMask { .init(rawValue: 0) }
+    public static var readExtendedAttrs: WindowsAccessMask { .init(rawValue: 0) }
     public static var writeExtendedAttrs: WindowsAccessMask { .init(rawValue: 0) }
     public static var execute: WindowsAccessMask { .init(rawValue: 0) }
     public static var traverse: WindowsAccessMask { .init(rawValue: 0) }

@@ -27,7 +27,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
             (.addFile, ACCESS_MASK(FILE_ADD_FILE)),
             (.appendData, ACCESS_MASK(FILE_APPEND_DATA)),
             (.addSubdirectory, ACCESS_MASK(FILE_ADD_SUBDIRECTORY)),
-            (.readExtentedAttrs, ACCESS_MASK(FILE_READ_EA)),
+            (.readExtendedAttrs, ACCESS_MASK(FILE_READ_EA)),
             (.writeExtendedAttrs, ACCESS_MASK(FILE_WRITE_EA)),
             (.execute, ACCESS_MASK(FILE_EXECUTE)),
             (.traverse, ACCESS_MASK(FILE_TRAVERSE)),

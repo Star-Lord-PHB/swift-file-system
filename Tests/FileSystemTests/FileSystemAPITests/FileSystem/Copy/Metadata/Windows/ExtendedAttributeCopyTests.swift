@@ -141,7 +141,7 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
     ) throws {
         let entries = [
             WindowsExplicitAccess(
-                permission: .readExtentedAttrs,
+                permission: .readExtendedAttrs,
                 accessMode: .denyAccess,
                 trustee: .everyone
             ),
@@ -158,7 +158,7 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
             sourceLocation: sourceLocation
         )
         try Support.requireAccessDenied(
-            .readExtentedAttrs,
+            .readExtendedAttrs,
             at: path,
             followSymlink: false,
             sourceLocation: sourceLocation
