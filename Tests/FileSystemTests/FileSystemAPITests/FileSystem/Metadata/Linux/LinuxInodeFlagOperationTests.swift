@@ -142,6 +142,48 @@ extension FileSystemAPITests.MetadataTests.LinuxInodeFlagTests {
 
     }
 
+
+    @Test(arguments: [
+        (false, true, .unsupported),
+        (false, false, .unsupported),
+        (true, true, .unsupported),
+        (true, false, .pathResolutionFailed),
+    ] as [(Bool, Bool, PlatformErrorKind)])
+    func `Flag query on a FIFO or a link to it fails without opening the FIFO`(
+        throughLink: Bool,
+        followSymlink: Bool,
+        expectedKind: PlatformErrorKind
+    ) throws {
+
+        let fifo = try workspace.makeFifo(at: "fifo")
+        let path = try throughLink ? workspace.makeSymlink(at: "link", pointingTo: fifo) : fifo
+
+        var error: PlatformError?
+        let opened = try Support.opensFifo(at: fifo) {
+            error = #expect(throws: PlatformError.self) {
+                try fileSystem.inodeFlags(ofItemAt: path, followSymlink: followSymlink)
+            }
+        }
+
+        #expect(error?.kind == expectedKind)
+        #expect(!opened)
+
+    }
+
+
+    @Test
+    func `Flag query on a socket reports unsupported`() throws {
+
+        let path = try workspace.makeUnixSocket(at: "socket")
+
+        let error = #expect(throws: PlatformError.self) {
+            try fileSystem.inodeFlags(ofItemAt: path)
+        }
+
+        #expect(error?.kind == .unsupported)
+
+    }
+
 }
 
 
@@ -288,6 +330,48 @@ extension FileSystemAPITests.MetadataTests.LinuxInodeFlagTests {
         }
 
         #expect(error?.kind == .notFound)
+
+    }
+
+
+    @Test(arguments: [
+        (false, true, .unsupported),
+        (false, false, .unsupported),
+        (true, true, .unsupported),
+        (true, false, .pathResolutionFailed),
+    ] as [(Bool, Bool, PlatformErrorKind)])
+    func `Flag set on a FIFO or a link to it fails without opening the FIFO`(
+        throughLink: Bool,
+        followSymlink: Bool,
+        expectedKind: PlatformErrorKind
+    ) throws {
+
+        let fifo = try workspace.makeFifo(at: "fifo")
+        let path = try throughLink ? workspace.makeSymlink(at: "link", pointingTo: fifo) : fifo
+
+        var error: PlatformError?
+        let opened = try Support.opensFifo(at: fifo) {
+            error = #expect(throws: PlatformError.self) {
+                try fileSystem.setInodeFlags(forItemAt: path, flags: [.noDump], followSymlink: followSymlink)
+            }
+        }
+
+        #expect(error?.kind == expectedKind)
+        #expect(!opened)
+
+    }
+
+
+    @Test
+    func `Flag set on a socket reports unsupported`() throws {
+
+        let path = try workspace.makeUnixSocket(at: "socket")
+
+        let error = #expect(throws: PlatformError.self) {
+            try fileSystem.setInodeFlags(forItemAt: path, flags: [.noDump])
+        }
+
+        #expect(error?.kind == .unsupported)
 
     }
 

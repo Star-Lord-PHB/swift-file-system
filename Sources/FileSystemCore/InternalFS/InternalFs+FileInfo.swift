@@ -541,8 +541,37 @@ extension InternalFS {
     }
 
 
+    /// Opens the item at `path` for the inode flag ioctls. Only a regular file or a directory is opened: a FIFO, a
+    /// socket or a device fails with `unsupported` without being opened, as opening a FIFO waits for a writer (and
+    /// wakes a writer waiting for a reader), and opening a device runs its driver.
+    private static func openForInodeFlags(at path: FilePath, followSymlink: Bool) throws(LowLevelError) -> UnsafeSystemHandle {
+        // A link that is not followed passes on to the open, which rejects it with ELOOP.
+        let type = try getInfo(forItemAt: path, followSymlink: followSymlink).type
+        guard type == .regular || type == .directory || type == .symlink else {
+            throw .init(kind: .unsupported)
+        }
+        // The item may be replaced after the check: O_NONBLOCK keeps the open from waiting on a FIFO, O_NOCTTY keeps
+        // a terminal from becoming the controlling terminal, and checking the opened item again keeps the ioctls
+        // from reaching a device driver. O_NONBLOCK also keeps the open of a regular file from waiting for the break
+        // of a write lease that another process holds on it: the open starts the break and fails with EAGAIN.
+        let handle = try UnsafeSystemHandle.open(
+            at: path,
+            openOptions: .init(
+                access: .readOnly,
+                followSymlink: followSymlink,
+                platformOpenFlagsDiff: .inserted([.posix.nonBlocking, .posix.noCtty])
+            )
+        )
+        let openedType = try handle.type()
+        guard openedType == .regular || openedType == .directory else {
+            throw .init(kind: .unsupported)
+        }
+        return handle
+    }
+
+
     package static func setInodeFlags(forItemAt path: FilePath, flags: LinuxInodeFlags, followSymlink: Bool) throws(LowLevelError) {
-        let fd = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly, followSymlink: followSymlink))
+        let fd = try openForInodeFlags(at: path, followSymlink: followSymlink)
         try fd.setInodeFlags(flags)
         try fd.close()
     }
@@ -550,7 +579,7 @@ extension InternalFS {
 
     /// Sets the inode flags that the statx `attributes` map to, keeping every other inode flag of the item.
     package static func setInodeFlags(forItemAt path: FilePath, mappedFrom attributes: PlatformFileAttributes, followSymlink: Bool) throws(LowLevelError) {
-        let fd = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly, followSymlink: followSymlink))
+        let fd = try openForInodeFlags(at: path, followSymlink: followSymlink)
         let flags = try fd.inodeFlags().replacingFlags(mappedFrom: attributes)
         try fd.setInodeFlags(flags)
         try fd.close()
@@ -558,7 +587,7 @@ extension InternalFS {
 
 
     package static func readInodeFlags(forItemAt path: FilePath, followSymlink: Bool) throws(LowLevelError) -> LinuxInodeFlags {
-        let fd = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly, followSymlink: followSymlink))
+        let fd = try openForInodeFlags(at: path, followSymlink: followSymlink)
         let flags = try fd.inodeFlags()
         try fd.close()
         return flags

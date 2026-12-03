@@ -173,6 +173,61 @@ extension FileSystemTestSupport.Workspace {
     }
     #endif
 
+    #if os(Linux) || os(Android)
+    /// Makes a Unix domain socket item by binding a socket to the path and closing it, which leaves the item with no
+    /// listener. Cancels the test where the path does not fit in `sun_path`, or where the environment does not allow
+    /// binding there: EACCES and EPERM.
+    @discardableResult
+    func makeUnixSocket(
+        at itemPath: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> FilePath {
+        let absolutePath = path(itemPath)
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let pathBytes = absolutePath.string.utf8CString
+        let fits = withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            guard pathBytes.count <= buffer.count else { return false }
+            pathBytes.withUnsafeBytes { buffer.copyMemory(from: $0) }
+            return true
+        }
+        if !fits {
+            try Test.cancel(
+                "The socket path does not fit in sun_path: \(absolutePath)",
+                sourceLocation: sourceLocation
+            )
+        }
+        try createItem(at: absolutePath, sourceLocation: sourceLocation) {
+            #if canImport(Glibc)
+            let socketType = Int32(SOCK_STREAM.rawValue)
+            #else
+            // Musl and Bionic define SOCK_STREAM as a plain integer macro.
+            let socketType = SOCK_STREAM
+            #endif
+            let descriptor = socket(AF_UNIX, socketType, 0)
+            try #require(descriptor >= 0, "socket failed with errno \(errno)", sourceLocation: sourceLocation)
+            defer { close(descriptor) }
+            let result = withUnsafePointer(to: address) { addressPointer in
+                addressPointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
+            }
+            guard result != 0 else { return }
+            let error = errno
+            try #require(
+                error == EACCES || error == EPERM,
+                "bind failed with errno \(error)",
+                sourceLocation: sourceLocation
+            )
+            try Test.cancel(
+                "Binding a Unix domain socket is not permitted here (errno \(error))",
+                sourceLocation: sourceLocation
+            )
+        }
+        return absolutePath
+    }
+    #endif
+
     #if canImport(WinSDK)
     /// Makes a junction to `target` with `FileSystemTestSupport.makeWindowsJunction`.
     @discardableResult

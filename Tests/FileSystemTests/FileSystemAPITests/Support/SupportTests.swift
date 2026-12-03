@@ -4,7 +4,7 @@ import Testing
 
 @testable import FileSystemCore
 
-#if canImport(WinSDK)
+#if canImport(WinSDK) || os(Linux) || os(Android)
 import PlatformCLib
 #endif
 
@@ -249,6 +249,51 @@ struct FileSystemTestSupportTests {
         let directoryAfter = try Support.ItemMetadata.Times.capture(at: directory)
         Support.expectTimestampEquals(directoryAfter.access, directoryBefore.access)
         Support.expectTimestampEquals(directoryAfter.modification, directoryBefore.modification)
+
+    }
+    #endif
+
+    #if os(Linux) || os(Android)
+    @Test
+    func `makeUnixSocket makes a socket with clock times and keeps its directory's access and modification time`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let directory = try workspace.makeDirectory(at: "dir")
+        let directoryBefore = try Support.ItemMetadata.Times.capture(at: directory)
+
+        let socketPath = try workspace.makeUnixSocket(at: "dir/socket")
+
+        var status = stat()
+        try #require(lstat(socketPath.string, &status) == 0)
+        #expect(FileKind(mode: status.st_mode) == .socket)
+        let expected = Support.Workspace.itemTimes(tick: 1)
+        let socketTimes = try Support.ItemMetadata.Times.capture(at: socketPath)
+        Support.expectTimestampEquals(socketTimes.modification, expected.modification)
+        let directoryAfter = try Support.ItemMetadata.Times.capture(at: directory)
+        Support.expectTimestampEquals(directoryAfter.access, directoryBefore.access)
+        Support.expectTimestampEquals(directoryAfter.modification, directoryBefore.modification)
+
+    }
+
+    @Test
+    func `opensFifo reports an open of the FIFO and not a stat`() throws {
+
+        let workspace = try Support.Workspace(keepArtifacts: false)
+        let fifo = try workspace.makeFifo(at: "fifo")
+
+        let statted = try Support.opensFifo(at: fifo) {
+            var status = stat()
+            try #require(stat(fifo.string, &status) == 0)
+        }
+        // A blocking open, which the helper keeps from waiting for a writer.
+        let opened = try Support.opensFifo(at: fifo) {
+            let descriptor = open(fifo.string, O_RDONLY | O_CLOEXEC)
+            try #require(descriptor >= 0)
+            close(descriptor)
+        }
+
+        #expect(!statted)
+        #expect(opened)
 
     }
     #endif

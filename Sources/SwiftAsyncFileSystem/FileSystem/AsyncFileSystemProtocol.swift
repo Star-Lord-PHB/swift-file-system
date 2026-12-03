@@ -255,7 +255,12 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///   - path: The path to the item to update the file attributes for.
     ///   - attributes: The new file attributes to set.
     ///   - followSymlink: Whether to follow symbolic links. If `false`, the file attributes of the symbolic
-    ///                    link itself will be updated instead of the target.
+    ///                    link itself will be updated instead of the target; on Linux and Android, a symbolic link
+    ///                    fails with ``PlatformErrorKind/pathResolutionFailed`` instead.
+    ///
+    /// On Linux and Android, only a regular file or a directory is opened to update its attributes: a FIFO, a socket
+    /// or a device fails with ``PlatformErrorKind/unsupported``. The open does not wait: a regular file on which
+    /// another process holds a write lease (`F_SETLEASE`) fails with `EAGAIN` instead of waiting for the lease break.
     @concurrent
     func setAttributes(forItemAt path: FilePath, attributes: PlatformFileAttributes, followSymlink: Bool) async throws(PlatformError)
 
@@ -263,8 +268,12 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// Gets the inode flags of the item at the specified path.
     /// - Parameters:
     ///   - path: The path to the item to get the inode flags for.
-    ///   - followSymlink: Whether to follow symbolic links. If `false`, the inode flags of the symbolic link
-    ///                    itself will be retrieved instead of the target.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, a symbolic link is not followed and fails
+    ///                    with ``PlatformErrorKind/pathResolutionFailed``.
+    ///
+    /// Only a regular file or a directory is opened to read its inode flags: a FIFO, a socket or a device fails with
+    /// ``PlatformErrorKind/unsupported``. The open does not wait: a regular file on which another process holds a
+    /// write lease (`F_SETLEASE`) fails with `EAGAIN` instead of waiting for the lease break.
     @concurrent
     func inodeFlags(ofItemAt path: FilePath, followSymlink: Bool) async throws(PlatformError) -> LinuxInodeFlags
 
@@ -272,8 +281,12 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// - Parameters:
     ///   - path: The path to the item to update the inode flags for.
     ///   - flags: The new inode flags to set.
-    ///   - followSymlink: Whether to follow symbolic links. If `false`, the inode flags of the symbolic
-    ///                    link itself will be updated instead of the target.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, a symbolic link is not followed and fails
+    ///                    with ``PlatformErrorKind/pathResolutionFailed``.
+    ///
+    /// Only a regular file or a directory is opened to update its inode flags: a FIFO, a socket or a device fails with
+    /// ``PlatformErrorKind/unsupported``. The open does not wait: a regular file on which another process holds a
+    /// write lease (`F_SETLEASE`) fails with `EAGAIN` instead of waiting for the lease break.
     @concurrent
     func setInodeFlags(forItemAt path: FilePath, flags: LinuxInodeFlags, followSymlink: Bool) async throws(PlatformError)
     #endif
