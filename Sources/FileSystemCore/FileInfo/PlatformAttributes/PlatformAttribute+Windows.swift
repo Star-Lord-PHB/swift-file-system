@@ -19,6 +19,10 @@ extension PlatformFileAttributes {
         /// `FILE_ATTRIBUTE_DIRECTORY`
         @inlinable public static var isDirectory: PlatformFileAttributes { .init(rawValue: .init(FILE_ATTRIBUTE_DIRECTORY)) }
         /// `FILE_ATTRIBUTE_ARCHIVE`
+        ///
+        /// The item needs to be archived. The file system sets it when a file changes, and backup tools clear it.
+        ///
+        /// - Attention: This attribute means the opposite of `.bsd.isArchived` on Darwin and the BSD platforms.
         @inlinable public static var isArchive: PlatformFileAttributes { .init(rawValue: .init(FILE_ATTRIBUTE_ARCHIVE)) }
         /// `FILE_ATTRIBUTE_DEVICE`
         @inlinable public static var isDevice: PlatformFileAttributes { .init(rawValue: .init(FILE_ATTRIBUTE_DEVICE)) }

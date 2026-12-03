@@ -17,6 +17,10 @@ extension PlatformFileAttributes {
         /// `UF_APPEND`
         @inlinable public static var isUserAppendOnly: PlatformFileAttributes { .init(rawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
+        ///
+        /// The item has been archived. Only the super-user can change it.
+        ///
+        /// - Attention: This flag means the opposite of `.windows.isArchive`.
         @inlinable public static var isArchived: PlatformFileAttributes { .init(rawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
         @inlinable public static var isSystemImmutable: PlatformFileAttributes { .init(rawValue: .init(SF_IMMUTABLE)) }
@@ -50,6 +54,12 @@ extension PlatformFileAttributes {
         /// `UF_APPEND`
         @inlinable public static var isUserAppendOnly: PlatformFileAttributes { .init(rawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
+        ///
+        /// The item has been archived. Only the super-user can change it.
+        ///
+        /// On a FAT or SMB volume, it is reported for a file whose DOS archive bit is clear.
+        ///
+        /// - Attention: This flag means the opposite of `.windows.isArchive`.
         @inlinable public static var isArchived: PlatformFileAttributes { .init(rawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
         @inlinable public static var isSystemImmutable: PlatformFileAttributes { .init(rawValue: .init(SF_IMMUTABLE)) }
@@ -114,6 +124,12 @@ extension PlatformFileAttributes {
         /// `UF_APPEND`
         @inlinable public static var isUserAppendOnly: PlatformFileAttributes { .init(rawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
+        ///
+        /// The item has been archived. Only the super-user can change it.
+        ///
+        /// FreeBSD has deprecated it.
+        ///
+        /// - Attention: This flag means the opposite of `.windows.isArchive`.
         @inlinable public static var isArchived: PlatformFileAttributes { .init(rawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
         @inlinable public static var isSystemImmutable: PlatformFileAttributes { .init(rawValue: .init(SF_IMMUTABLE)) }
@@ -174,11 +190,21 @@ extension PlatformFileAttributes {
 
         #if os(OpenBSD)
 
+        /// `UF_NODUMP`
         @inlinable public static var noDump: PlatformFileAttributes { .init(rawValue: .init(UF_NODUMP)) }
+        /// `UF_IMMUTABLE`
         @inlinable public static var isUserImmutable: PlatformFileAttributes { .init(rawValue: .init(UF_IMMUTABLE)) }
+        /// `UF_APPEND`
         @inlinable public static var isUserAppendOnly: PlatformFileAttributes { .init(rawValue: .init(UF_APPEND)) }
+        /// `SF_ARCHIVED`
+        ///
+        /// The item has been archived. Only the super-user can change it.
+        ///
+        /// - Attention: This flag means the opposite of `.windows.isArchive`.
         @inlinable public static var isArchived: PlatformFileAttributes { .init(rawValue: .init(SF_ARCHIVED)) }
+        /// `SF_IMMUTABLE`
         @inlinable public static var isSystemImmutable: PlatformFileAttributes { .init(rawValue: .init(SF_IMMUTABLE)) }
+        /// `SF_APPEND`
         @inlinable public static var isSystemAppendOnly: PlatformFileAttributes { .init(rawValue: .init(SF_APPEND)) }
 
         #else 
