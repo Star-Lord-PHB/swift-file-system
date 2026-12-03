@@ -141,9 +141,13 @@ extension RecursiveCopyResult {
         /// - Seealso: [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)
         public static var copyContents: Self { .init(.copyContents) }
 
-        /// Writing all the metadata of a symbolic link on Apple platforms
+        /// Copying all the metadata of the item
         ///
-        /// It is reported once, when the copy cannot open the new link to write its metadata.
+        /// It fails when an error keeps the copy from even trying to write the metadata of the item. The failure is
+        /// reported once for the item, instead of once for each selected kind of metadata. The item is still copied.
+        ///
+        /// For now, only Apple platforms report it. They report it only for a symbolic link, when the copy cannot open
+        /// the new link to write its metadata.
         public static var copyMetadata: Self { .init(.copyMetadata) }
         /// Copying the access, modification and creation times of the item
         public static var copyTimes: Self { .init(.copyTimes) }
