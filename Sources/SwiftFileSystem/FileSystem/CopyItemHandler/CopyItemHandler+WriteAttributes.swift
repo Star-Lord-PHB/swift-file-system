@@ -12,19 +12,23 @@ extension CopyItemHandler {
         // ARCHIVE is left out on purpose: the system manages it on the copy.
         return [.windows.isReadOnly, .windows.isHidden, .windows.isSystem, .windows.isTemporary, .windows.isNotContentIndexed]
         #elseif canImport(Darwin)
+        // SF_ARCHIVED is left out on purpose: the copy has not been archived.
+        // SF_NOUNLINK is left out as copyfile does: the kernel may set it on the copy.
         return [
             .darwin.noDump, .darwin.isUserImmutable, .darwin.isUserAppendOnly, .darwin.isOpaque, .darwin.isHidden, 
-            .darwin.isArchived, .darwin.isSystemImmutable, .darwin.isSystemAppendOnly, .darwin.systemNoUnlink
+            .darwin.isSystemImmutable, .darwin.isSystemAppendOnly
         ]
         #elseif os(FreeBSD)
+        // SF_ARCHIVED is left out on purpose: the copy has not been archived.
         return [
             .freebsd.noDump, .freebsd.isUserImmutable, .freebsd.isUserAppendOnly, .freebsd.userNoUnlink, 
-            .freebsd.isHidden, .freebsd.isReadOnly, .freebsd.isSystem, .freebsd.isArchived, .freebsd.isSystemImmutable,
+            .freebsd.isHidden, .freebsd.isReadOnly, .freebsd.isSystem, .freebsd.isSystemImmutable,
             .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink
         ]
         #elseif os(OpenBSD)
+        // SF_ARCHIVED is left out on purpose: the copy has not been archived.
         return [
-            .openbsd.noDump, .openbsd.isUserImmutable, .openbsd.isUserAppendOnly, .openbsd.isArchived, 
+            .openbsd.noDump, .openbsd.isUserImmutable, .openbsd.isUserAppendOnly,
             .openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly
         ]
         #else
@@ -35,11 +39,11 @@ extension CopyItemHandler {
         #if canImport(WinSDK)
         return []
         #elseif canImport(Darwin)
-        return [.darwin.isArchived, .darwin.isSystemImmutable, .darwin.isSystemAppendOnly, .darwin.systemNoUnlink]
+        return [.darwin.isSystemImmutable, .darwin.isSystemAppendOnly]
         #elseif os(FreeBSD)
-        return [.freebsd.isArchived, .freebsd.isSystemImmutable, .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink]
+        return [.freebsd.isSystemImmutable, .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink]
         #elseif os(OpenBSD)
-        return [.openbsd.isArchived, .openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly]
+        return [.openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly]
         #else
         return []
         #endif

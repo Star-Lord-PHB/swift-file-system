@@ -189,11 +189,16 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyTimes``, once
 
 ``FileOperationOptions/MetadataCopyOptions/attributes`` copies a fixed set of file attributes on each platform, such as hidden or immutable. Apple platforms call them file flags, and on Linux and Android the copy uses the inode flags. An attribute outside the set keeps the value that the destination gives it.
 
-- On Apple platforms, the set holds the user flags `UF_NODUMP`, `UF_IMMUTABLE`, `UF_APPEND`, `UF_OPAQUE` and `UF_HIDDEN`. It also holds the system flags `SF_ARCHIVED`, `SF_IMMUTABLE`, `SF_APPEND` and `SF_NOUNLINK`, which take superuser privileges.
+- On Apple platforms, the set holds the user flags `UF_NODUMP`, `UF_IMMUTABLE`, `UF_APPEND`, `UF_OPAQUE` and `UF_HIDDEN`. It also holds the system flags `SF_IMMUTABLE` and `SF_APPEND`, which take superuser privileges.
 - On Linux and Android, the set holds the inode flags `FS_NODUMP_FL`, `FS_NOATIME_FL`, `FS_SYNC_FL`, `FS_DIRSYNC_FL`, `FS_TOPDIR_FL` and `FS_NOTAIL_FL`. It also holds `FS_IMMUTABLE_FL` and `FS_APPEND_FL`, which take `CAP_LINUX_IMMUTABLE`. Symbolic links have no inode flags.
 - On Windows, the set holds the attributes `READONLY`, `HIDDEN`, `SYSTEM`, `TEMPORARY` and `NOT_CONTENT_INDEXED`. None of them takes privileges.
 
 When the system refuses a flag that takes privileges, the copy still writes the other flags of the set. The refusal is reported. On a volume without such flags, nothing is written or reported.
+
+On Apple platforms, `SF_ARCHIVED` and `SF_NOUNLINK` are left out of the set. So a copy can differ from its source in these flags:
+
+- `SF_ARCHIVED` means that an item has been archived, and a copy has not been. On a FAT or SMB volume, a file has it when its DOS archive attribute is clear. The system sets that attribute on a new file.
+- The system can set `SF_NOUNLINK` on a new item. `copyfile` does not copy it either.
 
 On Windows, `ARCHIVE` is left to the system. The system sets it on a new file, and on a directory only when extended attributes or named streams are written to it. So a copy can differ from its source in `ARCHIVE`. This option does not copy the other attributes, such as `COMPRESSED` and `SPARSE_FILE`. Encryption does not depend on it either (see [Supported Item Types](<doc:#Supported-Item-Types>)).
 
