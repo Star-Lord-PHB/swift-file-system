@@ -8,7 +8,7 @@ extension FileOperationOptions {
     ///
     /// It applies only to the source of the copy. A link inside a copied directory is always copied as a link.
     ///
-    /// See [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>) for how a copy applies it.
+    /// - Seealso: [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
     public enum CopyItemSymlinkOption: Sendable, Equatable, Hashable {
         /// Copies the link as a link
         case copyLink
@@ -24,8 +24,8 @@ extension FileOperationOptions {
     /// A copy applies it to its destination path and to each item inside a copied directory. A copy does not merge
     /// into an existing directory that is the source of the copy.
     ///
-    /// See [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>) for how a copy applies it, and
-    /// [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>) for this exception.
+    /// - Seealso: [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>)
+    /// - Seealso: [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)
     public enum CopyTargetExistOption: Sendable, Equatable, Hashable {
         /// Keeps the existing item and fails with ``PlatformErrorKind/alreadyExists``
         ///
@@ -49,7 +49,7 @@ extension FileOperationOptions {
     /// Metadata that the platform or the volume does not support is left out, and this is not reported. A failure to
     /// write selected metadata is reported, and the item is still copied unless the error strategy aborts.
     ///
-    /// See [Metadata](<doc:RecursiveCopy#Metadata>) for what each option copies on each platform.
+    /// - Seealso: [Metadata](<doc:RecursiveCopy#Metadata>)
     public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
         /// The raw bit mask of the options
         public let rawValue: Int32
@@ -75,8 +75,8 @@ extension FileOperationOptions {
         ///   example, a copy with the default options may merge a directory into an existing set-group-ID directory
         ///   whose group the process is not in. If their read, write and execute bits differ, this is reported.
         ///
-        /// See [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>) and
-        /// [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>).
+        /// - Seealso: [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>)
+        /// - Seealso: [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>)
         public static let permissions: MetadataCopyOptions = .init(rawValue: 1 << 0)
         /// Whether to copy the access time of the source file
         private static let accessTime: MetadataCopyOptions = .init(rawValue: 1 << 1)
@@ -90,7 +90,7 @@ extension FileOperationOptions {
         /// they are the file attributes (such as read-only and hidden). Each platform copies only a fixed set of them.
         /// The others keep the values that the destination gives them.
         ///
-        /// See [File Flags and Attributes](<doc:RecursiveCopy#File-Flags-and-Attributes>).
+        /// - Seealso: [File Flags and Attributes](<doc:RecursiveCopy#File-Flags-and-Attributes>)
         public static let attributes: MetadataCopyOptions = .init(rawValue: 1 << 4)
         /// Whether to copy the extended attributes of the source item
         ///
@@ -101,7 +101,7 @@ extension FileOperationOptions {
         /// ``FileOperationOptions/CopyTargetExistOption/overwrite`` loses the extended attributes that its source does
         /// not have.
         ///
-        /// See [Extended Attributes](<doc:RecursiveCopy#Extended-Attributes>).
+        /// - Seealso: [Extended Attributes](<doc:RecursiveCopy#Extended-Attributes>)
         public static let extendedAttributes: MetadataCopyOptions = .init(rawValue: 1 << 5)
         /// Whether to copy the owner and group of the source item
         ///
@@ -118,15 +118,15 @@ extension FileOperationOptions {
         /// With ``FileOperationOptions/CopyTargetExistOption/overwrite``, an existing directory that the copy merges
         /// into gets the owner and group of its source on POSIX platforms. On Windows, it keeps its own.
         ///
-        /// See [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>) and
-        /// [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>).
+        /// - Seealso: [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>)
+        /// - Seealso: [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>)
         public static let ownership: MetadataCopyOptions = .init(rawValue: 1 << 6)
 
         /// Whether to copy the access control list (ACL) of the source item on Apple platforms
         ///
         /// - Attention: The ACL is copied only when ``permissions`` is selected as well.
         ///
-        /// See [Darwin ACL](<doc:RecursiveCopy#Darwin-ACL>).
+        /// - Seealso: [Darwin ACL](<doc:RecursiveCopy#Darwin-ACL>)
         public static let darwinACL: MetadataCopyOptions = .init(rawValue: 1 << 7)
 
         /// Whether to copy the access, modification and creation times of the source item
@@ -139,7 +139,7 @@ extension FileOperationOptions {
         ///   creation time. An existing directory there keeps its own creation time when that is earlier than the
         ///   source's.
         ///
-        /// See [Timestamps](<doc:RecursiveCopy#Timestamps>).
+        /// - Seealso: [Timestamps](<doc:RecursiveCopy#Timestamps>)
         public static var timestamps: MetadataCopyOptions { [.accessTime, .modificationTime, .creationTime] }
         /// Every option (``default`` plus ``ownership``)
         ///
@@ -161,7 +161,7 @@ extension FileOperationOptions {
 
     /// Options for copying a file, a symbolic link or a directory
     ///
-    /// See <doc:RecursiveCopy> for how each option affects a copy.
+    /// - Seealso: <doc:RecursiveCopy>
     public struct CopyItemOptions: Sendable, Equatable, Hashable {
 
         /// What the copy does when an item is already at its destination
@@ -169,21 +169,21 @@ extension FileOperationOptions {
         /// The default, ``FileOperationOptions/CopyTargetExistOption/overwrite``, replaces an existing file or link
         /// with a copied file or link, and merges a directory into an existing directory.
         ///
-        /// See [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>).
+        /// - Seealso: [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>)
         public var existingTarget: CopyTargetExistOption
         /// How the copy treats its source when the source is a symbolic link
         ///
         /// It applies only to the source itself. A link inside a copied directory is always copied as a link. The
         /// default, ``FileOperationOptions/CopyItemSymlinkOption/copyLink``, copies a source link as a link.
         ///
-        /// See [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>).
+        /// - Seealso: [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
         public var symlinkOption: CopyItemSymlinkOption
 
         /// The metadata that each copied item takes from its source
         ///
         /// The default, ``MetadataCopyOptions/default``, selects everything except ``MetadataCopyOptions/ownership``.
         ///
-        /// See [Metadata](<doc:RecursiveCopy#Metadata>).
+        /// - Seealso: [Metadata](<doc:RecursiveCopy#Metadata>)
         public var metadataCopyOptions: MetadataCopyOptions
 
         /// Whether to set back the access time of each source item that the copy reads
@@ -196,7 +196,7 @@ extension FileOperationOptions {
         /// - Attention: On Linux, Android and Windows, setting the access time back also updates the change time of the
         ///   item.
         ///
-        /// See [Source Access Time](<doc:RecursiveCopy#Source-Access-Time>).
+        /// - Seealso: [Source Access Time](<doc:RecursiveCopy#Source-Access-Time>)
         public var preserveSrcAccessTime: Bool
 
         /// Whether a copy gets exactly the DACL of its source on Windows
@@ -214,7 +214,7 @@ extension FileOperationOptions {
         /// - Note: This option applies only on Windows, and only when ``metadataCopyOptions`` contains
         ///   ``MetadataCopyOptions/permissions``.
         ///
-        /// See [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>).
+        /// - Seealso: [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>)
         public var windowsPreserveExactDacl: Bool
 
         /// Whether to copy the named data streams (alternate data streams) of files, directories and symbolic links on
@@ -228,7 +228,7 @@ extension FileOperationOptions {
         ///
         /// - Note: This option applies only on Windows.
         ///
-        /// See [Windows Alternate Data Streams](<doc:RecursiveCopy#Windows-Alternate-Data-Streams>).
+        /// - Seealso: [Windows Alternate Data Streams](<doc:RecursiveCopy#Windows-Alternate-Data-Streams>)
         public var windowsCopyAlternateDataStreams: Bool
 
         package var hasMetadataToCopy: Bool {
@@ -275,7 +275,7 @@ extension FileOperationOptions {
     ///
     /// The protocol does not require `Sendable`. The built-in strategies are `Sendable`.
     ///
-    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>) for the built-in strategies and how to write one.
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     public protocol RecursiveCopyErrorStrategyProtocol {
         /// The type the copy returns when the strategy reports its result
         associatedtype Returned
@@ -292,7 +292,7 @@ extension FileOperationOptions {
         /// is `true`, the copy stops and keeps what it has already copied. Some failures at the root, such as a source
         /// that does not exist, stop the copy whatever this returns.
         ///
-        /// See [Error Handling](<doc:RecursiveCopy#Error-Handling>) for what a failure does to the copy.
+        /// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
         func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool)
         /// Turns the result of the copy into what the copy returns or throws
         ///
@@ -380,7 +380,7 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     /// ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its underlying error is a
     /// [`CancellationError`].
     ///
-    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>).
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     ///
     /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
     public static var abortOnError: FileOperationOptions.RecursiveCopyAbortOnErrorStrategy { .init() }
@@ -402,7 +402,7 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     ///
     /// - Important: The copy also throws when every item is in place but some metadata could not be written.
     ///
-    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>).
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     ///
     /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
     public static var collectAndThrow: FileOperationOptions.RecursiveCopyCollectAndThrowStrategy { .init() }
@@ -415,7 +415,7 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     /// It never throws, also when the copy is cancelled. Check ``RecursiveCopyResult/itemErrors`` and
     /// ``RecursiveCopyResult/operationCancelled`` of the result.
     ///
-    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>).
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     public static var collectAndReturn: FileOperationOptions.RecursiveCopyCollectAndReturnStrategy { .init() }
 }
 
@@ -429,7 +429,7 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     /// It throws only when the task of an asynchronous copy is cancelled. The ``PlatformError`` then has the kind
     /// ``PlatformErrorKind/cancelled``, and its underlying error is a [`CancellationError`].
     ///
-    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>).
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     ///
     /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
     public static var ignoreAll: FileOperationOptions.RecursiveCopyIgnoreAllStrategy { .init() }

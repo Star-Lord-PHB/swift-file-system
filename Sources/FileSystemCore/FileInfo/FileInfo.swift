@@ -21,7 +21,7 @@ public struct FileInfo: Sendable, Equatable, Hashable {
 
     /// The file attributes of the file, such as hidden or immutable
     ///
-    /// - SeeAlso: ``PlatformFileAttributes``
+    /// - Seealso: ``PlatformFileAttributes``
     public let attributes: PlatformFileAttributes
     /// The file attributes whose values ``attributes`` reports for this file
     ///

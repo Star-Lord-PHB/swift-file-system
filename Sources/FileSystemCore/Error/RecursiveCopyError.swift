@@ -8,8 +8,9 @@ import SystemPackage
 /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)``.
 /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` returns it from the copy.
 ///
-/// See [Error Handling](<doc:RecursiveCopy#Error-Handling>), [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
-/// and [Cancellation](<doc:RecursiveCopy#Cancellation>).
+/// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
+/// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+/// - Seealso: [Cancellation](<doc:RecursiveCopy#Cancellation>)
 public struct RecursiveCopyResult: Sendable, Equatable, Hashable {
 
     /// The source path of the copy
@@ -22,7 +23,7 @@ public struct RecursiveCopyResult: Sendable, Equatable, Hashable {
     ///
     /// The result of a cancelled copy still holds the errors collected before the cancellation.
     ///
-    /// See [Cancellation](<doc:RecursiveCopy#Cancellation>).
+    /// - Seealso: [Cancellation](<doc:RecursiveCopy#Cancellation>)
     public let operationCancelled: Bool
 
     /// Makes an ``ItemErrorReport`` of ``itemErrors``, or returns `nil` when there are none
@@ -101,7 +102,7 @@ extension RecursiveCopyResult {
 
     /// A step of copying an item, as a ``SingleItemError`` names it
     ///
-    /// See [Error Handling](<doc:RecursiveCopy#Error-Handling>) for what a failure of each step does to the copy.
+    /// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
     public struct ItemOperation: Sendable, Equatable, Hashable {
 
         private enum Case: Sendable, Equatable, Hashable {
@@ -135,8 +136,9 @@ extension RecursiveCopyResult {
         ///
         /// A directory inside the source is also reported with this step and ``PlatformErrorKind/invalidInput`` when it
         /// is the destination of the copy, or when its destination is the source of the copy. It is left out with
-        /// everything in it (see
-        /// [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)).
+        /// everything in it.
+        ///
+        /// - Seealso: [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)
         public static var copyContents: Self { .init(.copyContents) }
 
         /// Writing all the metadata of a symbolic link on Apple platforms
@@ -172,7 +174,7 @@ extension RecursiveCopyResult {
     /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws a ``PlatformError`` whose
     /// underlying error is this report.
     ///
-    /// See [Error Strategies](<doc:RecursiveCopy#Error-Strategies>).
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     public struct ItemErrorReport: Sendable, Equatable, Hashable, Error {
 
         /// The source path of the copy

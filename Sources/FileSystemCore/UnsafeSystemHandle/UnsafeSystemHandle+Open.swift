@@ -47,7 +47,7 @@ extension UnsafeSystemHandle {
     /// | Posix | 0o644 (rw-r--r--) |
     /// | Windows | Inherited from Parent Directory |
     /// 
-    /// - SeeAlso: ``UnsafeSystemHandle/OpenOptions``
+    /// - Seealso: ``UnsafeSystemHandle/OpenOptions``
     /// 
     /// [`FilePermissions`]: https://swiftpackageindex.com/apple/swift-system/documentation/systempackage/filepermissions
     public static func open(

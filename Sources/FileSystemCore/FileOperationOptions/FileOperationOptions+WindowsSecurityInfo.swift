@@ -121,8 +121,9 @@ extension FileOperationOptions {
         case protected
         /// Inherit entries from the parent directory again, in addition to the entries in the provided ACL
         ///
-        /// For the SACL, only the inherited audit entries come back at once (see
-        /// ``WindowsAuditEntriesUpdateRequest``).
+        /// For the SACL, only the inherited audit entries come back at once.
+        ///
+        /// - Seealso: ``WindowsAuditEntriesUpdateRequest``
         case unprotected
     }
 
