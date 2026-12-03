@@ -34,7 +34,6 @@ NTSYSAPI NTSTATUS NTAPI NtSetEaFile(
 
 
 // From <ntstatus.h>, which conflicts with <winnt.h> when included next to <windows.h>.
-#define CFS_STATUS_PENDING          ((NTSTATUS)0x00000103L)
 #define CFS_STATUS_NO_EAS_ON_FILE   ((NTSTATUS)0xC0000052L)
 
 // FileEaInformation, which the FILE_INFORMATION_CLASS of <winternl.h> leaves out.
@@ -46,12 +45,9 @@ typedef struct {
 } CFS_FILE_EA_INFORMATION;
 
 
-// A handle opened for asynchronous I/O may complete these requests later, through its file object.
-static NTSTATUS waitIfPending(HANDLE handle, NTSTATUS status, IO_STATUS_BLOCK *ioStatus) {
-    if (status != CFS_STATUS_PENDING) { return status; }
-    WaitForSingleObject(handle, INFINITE);
-    return ioStatus->Status;
-}
+// The three services below complete before they return, also on a handle opened for asynchronous I/O (without
+// FILE_SYNCHRONOUS_IO_* or SYNCHRONIZE): the I/O manager waits for the request itself, so they never return
+// STATUS_PENDING.
 
 
 BOOL GetFileExtendedAttributesSize(HANDLE handle, ULONG *Size) {
@@ -60,7 +56,6 @@ BOOL GetFileExtendedAttributesSize(HANDLE handle, ULONG *Size) {
     CFS_FILE_EA_INFORMATION info = { 0 };
 
     NTSTATUS status = NtQueryInformationFile(handle, &ioStatus, &info, sizeof(info), CFS_FILE_EA_INFORMATION_CLASS);
-    status = waitIfPending(handle, status, &ioStatus);
 
     if (status < 0) {
         SetLastError(RtlNtStatusToDosError(status));
@@ -79,7 +74,6 @@ BOOL QueryFileExtendedAttributes(HANDLE handle, PVOID Buffer, ULONG Length, ULON
     ioStatus.Information = 0;
 
     NTSTATUS status = NtQueryEaFile(handle, &ioStatus, Buffer, Length, FALSE, NULL, 0, NULL, TRUE);
-    status = waitIfPending(handle, status, &ioStatus);
 
     if (status == CFS_STATUS_NO_EAS_ON_FILE) {
         *BytesReturned = 0;
@@ -102,7 +96,6 @@ BOOL SetFileExtendedAttributes(HANDLE handle, PVOID Buffer, ULONG Length) {
     IO_STATUS_BLOCK ioStatus;
 
     NTSTATUS status = NtSetEaFile(handle, &ioStatus, Buffer, Length);
-    status = waitIfPending(handle, status, &ioStatus);
 
     if (status < 0) {
         SetLastError(RtlNtStatusToDosError(status));
