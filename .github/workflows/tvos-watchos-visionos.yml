@@ -1,0 +1,43 @@
+name: tvOS, watchOS and visionOS
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A cancelled run shows as failing in the README badge, so only pull request runs cancel their older runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# The Apple-platform jobs of swiftlang's reusable workflow only run on swiftlang's self-hosted runners,
+# so the Apple platforms run on GitHub-hosted runners instead.
+jobs:
+  build:
+    name: Build Only (Xcode 27.0)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Swift version
+        run: |
+          "$(xcrun -f swift)" --version
+      - name: Build for tvOS
+        run: |
+          "$(xcrun -f swift)" build --build-tests --sdk "$(xcrun --sdk appletvos --show-sdk-path)" --triple arm64-apple-tvos
+      - name: Build for watchOS
+        if: ${{ !cancelled() }}
+        run: |
+          "$(xcrun -f swift)" build --build-tests --sdk "$(xcrun --sdk watchos --show-sdk-path)" --triple arm64_32-apple-watchos
+      - name: Build for visionOS
+        if: ${{ !cancelled() }}
+        run: |
+          "$(xcrun -f swift)" build --build-tests --sdk "$(xcrun --sdk xros --show-sdk-path)" --triple arm64-apple-xros

@@ -1,0 +1,51 @@
+name: macOS
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A cancelled run shows as failing in the README badge, so only pull request runs cancel their older runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# The Apple-platform jobs of swiftlang's reusable workflow only run on swiftlang's self-hosted runners,
+# so the Apple platforms run on GitHub-hosted runners instead.
+jobs:
+  macos:
+    name: macOS (Swift ${{ matrix.swift_version }} - Xcode ${{ matrix.xcode_version }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - swift_version: "6.2"
+            xcode_version: "26.3"
+            runner: macos-26
+          - swift_version: "6.3"
+            xcode_version: "26.6"
+            runner: macos-26
+          - swift_version: "6.4"
+            xcode_version: "27.0"
+            runner: xcode-27
+            build_x86_64: true
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode_version }}.app/Contents/Developer
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Swift version
+        run: xcrun swift --version
+      - name: Test
+        run: xcrun swift test
+      - name: Build for macOS (x86_64)
+        if: ${{ !cancelled() && matrix.build_x86_64 }}
+        run: |
+          "$(xcrun -f swift)" build --build-tests --triple x86_64-apple-macosx

@@ -1,0 +1,42 @@
+name: iOS
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A cancelled run shows as failing in the README badge, so only pull request runs cancel their older runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# The Apple-platform jobs of swiftlang's reusable workflow only run on swiftlang's self-hosted runners,
+# so the Apple platforms run on GitHub-hosted runners instead.
+jobs:
+  ios:
+    name: iOS (Xcode 27.0)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Swift version
+        run: |
+          "$(xcrun -f swift)" --version
+      - name: Build for iOS
+        run: |
+          "$(xcrun -f swift)" build --build-tests --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --triple arm64-apple-ios
+      - name: Test on the iOS Simulator
+        if: ${{ !cancelled() }}
+        run: >-
+          xcodebuild test
+          -scheme swift-file-system-Package
+          -destination "platform=iOS Simulator,name=iPhone 17,OS=latest"
+          -skipPackagePluginValidation
