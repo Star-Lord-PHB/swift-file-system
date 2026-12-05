@@ -23,7 +23,8 @@ jobs:
       enable_android_sdk_build: true
       enable_android_sdk_checks: true
       android_sdk_versions: '["6.4"]'
-      android_ndk_versions: '["r30"]'
+      # Bionic's headers declare different nullability before NDK r28, and the Swift Package Index builds with such an NDK.
+      android_ndk_versions: '["r27d", "r30"]'
       # The reusable workflow runs the Linux and Windows checks unless they are turned off.
       enable_linux_checks: false
       enable_windows_checks: false
