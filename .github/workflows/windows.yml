@@ -1,0 +1,25 @@
+name: Windows
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A cancelled run shows as failing in the README badge, so only pull request runs cancel their older runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    uses: swiftlang/github-workflows/.github/workflows/swift_package_test.yml@0.0.15
+    with:
+      windows_swift_versions: '["6.2", "6.3", "6.4"]'
+      # The reusable workflow runs the Linux and Windows checks unless they are turned off.
+      enable_linux_checks: false

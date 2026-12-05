@@ -61,15 +61,15 @@ The API documentation of each module is hosted on the Swift Package Index:
 
 | Platform | Minimum Version | Status |
 | --- | --- | --- |
-| macOS | 10.15 | Tested in CI |
-| iOS | 13 | Tested in CI on the iOS Simulator |
-| tvOS | 13 | Built in CI |
-| watchOS | 6 | Built in CI |
-| visionOS | 1 | Built in CI |
-| Linux | | Tested in CI |
-| Linux (Static Linux SDK) | | Built in CI |
-| Android | | Tested in CI |
-| Windows | | Tested in CI |
+| macOS | 10.15 | [![macOS tests](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/macos.yml?branch=main&event=push&label=tests)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/macos.yml?query=branch%3Amain+event%3Apush) |
+| iOS | 13 | [![iOS simulator tests](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/ios.yml?branch=main&event=push&label=simulator%20tests)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/ios.yml?query=branch%3Amain+event%3Apush) |
+| tvOS | 13 | [![tvOS build](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/tvos-watchos-visionos.yml?branch=main&event=push&label=build)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/tvos-watchos-visionos.yml?query=branch%3Amain+event%3Apush) |
+| watchOS | 6 | [![watchOS build](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/tvos-watchos-visionos.yml?branch=main&event=push&label=build)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/tvos-watchos-visionos.yml?query=branch%3Amain+event%3Apush) |
+| visionOS | 1 | [![visionOS build](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/tvos-watchos-visionos.yml?branch=main&event=push&label=build)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/tvos-watchos-visionos.yml?query=branch%3Amain+event%3Apush) |
+| Linux | | [![Linux tests](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/linux.yml?branch=main&event=push&label=tests)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/linux.yml?query=branch%3Amain+event%3Apush) |
+| Linux (Static Linux SDK) | | [![Linux (Static Linux SDK) build](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/static-linux-sdk.yml?branch=main&event=push&label=build)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/static-linux-sdk.yml?query=branch%3Amain+event%3Apush) |
+| Android | | [![Android tests](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/android.yml?branch=main&event=push&label=tests)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/android.yml?query=branch%3Amain+event%3Apush) |
+| Windows | | [![Windows tests](https://img.shields.io/github/actions/workflow/status/Star-Lord-PHB/swift-file-system/windows.yml?branch=main&event=push&label=tests)](https://github.com/Star-Lord-PHB/swift-file-system/actions/workflows/windows.yml?query=branch%3Amain+event%3Apush) |
 
 Add this package to the dependencies of your SPM project:
 

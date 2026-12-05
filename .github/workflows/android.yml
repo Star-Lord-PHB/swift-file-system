@@ -1,0 +1,30 @@
+name: Android
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A cancelled run shows as failing in the README badge, so only pull request runs cancel their older runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    uses: swiftlang/github-workflows/.github/workflows/swift_package_test.yml@0.0.15
+    with:
+      enable_android_sdk_build: true
+      enable_android_sdk_checks: true
+      android_sdk_versions: '["6.4"]'
+      # Bionic's headers declare different nullability before NDK r28, and the Swift Package Index builds with such an NDK.
+      android_ndk_versions: '["r27d", "r30"]'
+      # The reusable workflow runs the Linux and Windows checks unless they are turned off.
+      enable_linux_checks: false
+      enable_windows_checks: false
