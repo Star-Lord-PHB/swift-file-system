@@ -72,7 +72,11 @@ final class Thread: @unchecked Sendable {
 
         #if canImport(WinSDK)
 
-        guard let handle = CreateThread(nil, 0, threadEntryPoint, context, 0, nil) else {
+        let handle = CreateThread(nil, 0, { rawContext in
+            runThreadStartContext(rawContext)
+            return 0
+        }, context, 0, nil)
+        guard let handle else {
             let code = GetLastError()
             Unmanaged<ThreadStartContext>.fromOpaque(context).release()
             return Int64(code)
@@ -88,7 +92,13 @@ final class Thread: @unchecked Sendable {
         var handle = pthread_t()
         #endif
 
-        let code = pthread_create(&handle, nil, threadEntryPoint, context)
+        // The start routine's nullability differs between libcs: Bionic before NDK r28 declares both its argument and
+        // its result nonnull, Darwin only its argument. A closure takes whichever signature the headers declare, and
+        // since the result is never read, returning the argument fits all of them.
+        let code = pthread_create(&handle, nil, { rawContext in
+            runThreadStartContext(rawContext)
+            return rawContext
+        }, context)
         guard code == 0 else {
             Unmanaged<ThreadStartContext>.fromOpaque(context).release()
             return Int64(code)
@@ -139,26 +149,8 @@ private final class ThreadStartContext {
 }
 
 
-#if canImport(WinSDK)
-private func threadEntryPoint(_ rawContext: LPVOID?) -> DWORD {
-    runThreadStartContext(rawContext.unsafelyUnwrapped)
-    return 0
-}
-#elseif canImport(Darwin)
-private func threadEntryPoint(_ rawContext: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer? {
-    runThreadStartContext(rawContext)
-    return nil
-}
-#else
-private func threadEntryPoint(_ rawContext: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? {
-    runThreadStartContext(rawContext.unsafelyUnwrapped)
-    return nil
-}
-#endif
-
-
-private func runThreadStartContext(_ rawContext: UnsafeMutableRawPointer) {
-    let context = Unmanaged<ThreadStartContext>.fromOpaque(rawContext).takeRetainedValue()
+private func runThreadStartContext(_ rawContext: UnsafeMutableRawPointer?) {
+    let context = Unmanaged<ThreadStartContext>.fromOpaque(rawContext.unsafelyUnwrapped).takeRetainedValue()
     if let name = context.name {
         setCurrentThreadName(name)
     }
