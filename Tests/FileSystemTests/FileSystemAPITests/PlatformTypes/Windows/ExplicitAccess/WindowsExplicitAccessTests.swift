@@ -18,7 +18,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests {
 extension PlatformTypesAPITests.WindowsSecurityTests.WindowsExplicitAccessTests {
 
     @Test
-    func `Initializer maps every native field`() {
+    func `Trustee initializer maps every native field`() {
 
         let permission: WindowsAccessMask = [.readData, .writeData]
         let entry = WindowsExplicitAccess(
@@ -34,6 +34,35 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsExplicitAccessTests 
             #expect(nativeEntry.grfInheritance == DWORD(SUB_CONTAINERS_AND_OBJECTS_INHERIT))
             #expect(nativeEntry.Trustee.TrusteeForm == TRUSTEE_IS_SID)
             #expect(nativeEntry.Trustee.TrusteeType == TRUSTEE_IS_GROUP)
+            #expect(nativeEntry.Trustee.MultipleTrusteeOperation == NO_MULTIPLE_TRUSTEE)
+            #expect(nativeEntry.Trustee.pMultipleTrustee == nil)
+
+            let trusteeSid = UnsafeMutableRawPointer(nativeEntry.Trustee.ptstrName)
+            WindowsSid.administrators.withUnsafePSid { administratorsSid in
+                #expect(EqualSid(trusteeSid, administratorsSid))
+            }
+        }
+
+    }
+
+
+    @Test
+    func `SID initializer maps every native field with the unknown trustee type`() {
+
+        let permission: WindowsAccessMask = [.readData, .writeData]
+        let entry = WindowsExplicitAccess(
+            permission: permission,
+            accessMode: .denyAccess,
+            inheritance: .allSubItems,
+            trusteeSid: .administrators
+        )
+
+        entry.withUnsafeRawExplicitAccess { nativeEntry in
+            #expect(nativeEntry.grfAccessPermissions == permission.rawValue)
+            #expect(nativeEntry.grfAccessMode == DENY_ACCESS)
+            #expect(nativeEntry.grfInheritance == DWORD(SUB_CONTAINERS_AND_OBJECTS_INHERIT))
+            #expect(nativeEntry.Trustee.TrusteeForm == TRUSTEE_IS_SID)
+            #expect(nativeEntry.Trustee.TrusteeType == TRUSTEE_IS_UNKNOWN)
             #expect(nativeEntry.Trustee.MultipleTrusteeOperation == NO_MULTIPLE_TRUSTEE)
             #expect(nativeEntry.Trustee.pMultipleTrustee == nil)
 
@@ -171,16 +200,27 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsExplicitAccessTests 
             (.networkService, "S-1-5-20", .wellKnownGroup),
             (.administrators, "S-1-5-32-544", .group),
             (.users, "S-1-5-32-545", .wellKnownGroup)
-        ] as [(WindowsExplicitAccess.RawTrustee, String, WindowsExplicitAccess.TrusteeType)]
+        ] as [(WindowsExplicitAccess.Trustee, String, WindowsExplicitAccess.TrusteeType)]
     )
     func `Well-known trustees carry their SID and type`(
-        _ trustee: WindowsExplicitAccess.RawTrustee,
+        _ trustee: WindowsExplicitAccess.Trustee,
         _ sidString: String,
         _ trusteeType: WindowsExplicitAccess.TrusteeType
     ) {
 
         #expect(trustee.sid.string == sidString)
         #expect(trustee.type == trusteeType)
+
+    }
+
+
+    @Test
+    func `Trustee without a type carries its SID and the unknown type`() {
+
+        let trustee = WindowsExplicitAccess.Trustee(sid: .administrators)
+
+        #expect(trustee.sid == .administrators)
+        #expect(trustee.type == .unknown)
 
     }
 

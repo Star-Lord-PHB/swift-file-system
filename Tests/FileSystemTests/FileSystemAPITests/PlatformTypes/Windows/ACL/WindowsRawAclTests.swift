@@ -76,6 +76,47 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
     }
 
 
+    // NOTE: `SetEntriesInAclW` takes the SID of a `TRUSTEE_IS_SID` trustee as is and never reads the
+    // trustee type, which is what lets `WindowsExplicitAccess.Trustee` default the type to unknown.
+    // Every other type, including ones that do not match the SID, must write the same ACL.
+    @Test(
+        arguments: [
+            .user, .group, .domain, .alias, .wellKnownGroup, .deleted, .invalid, .computer
+        ] as [WindowsExplicitAccess.TrusteeType]
+    )
+    func `Trustee type does not change the ACL built from the entries`(
+        _ trusteeType: WindowsExplicitAccess.TrusteeType
+    ) throws {
+
+        let typedAcl = WindowsRawAcl(entries: [
+            .init(
+                permission: .writeData,
+                accessMode: .denyAccess,
+                trustee: .init(sid: .system, type: trusteeType)
+            ),
+            .init(
+                permission: [.readData, .readAttributes],
+                inheritance: .allSubItems,
+                trustee: .init(sid: .everyone, type: trusteeType)
+            )
+        ])
+        let untypedAcl = WindowsRawAcl(entries: [
+            .init(permission: .writeData, accessMode: .denyAccess, trusteeSid: .system),
+            .init(
+                permission: [.readData, .readAttributes],
+                inheritance: .allSubItems,
+                trusteeSid: .everyone
+            )
+        ])
+
+        Support.expectWindowsAcl(
+            try Support.parseWindowsRawAcl(typedAcl),
+            matches: try Support.parseWindowsRawAcl(untypedAcl)
+        )
+
+    }
+
+
     @Test
     func `Inheritance reaches the ACE flags`() {
 

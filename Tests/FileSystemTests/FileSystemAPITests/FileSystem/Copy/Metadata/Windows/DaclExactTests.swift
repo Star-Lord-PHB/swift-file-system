@@ -222,7 +222,7 @@ extension FileSystemAPITests.CopyTests.DaclExactTests {
         let restrictiveDacl = WindowsRawAcl(entries: [
             .init(
                 permission: fileGenericReadAccessMask,
-                trustee: .init(sid: try Support.currentUserIdentity().rawId, type: .user)
+                trusteeSid: try Support.currentUserIdentity().rawId
             )
         ])
         try Support.setProtectedNativeWindowsDacl(restrictiveDacl, at: dst, followSymlink: false)

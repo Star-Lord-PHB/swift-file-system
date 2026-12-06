@@ -35,8 +35,8 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
     }
 
 
-    private var evaluatedTrustee: WindowsExplicitAccess.RawTrustee {
-        .init(sid: .localService, type: .user)
+    private var evaluatedTrustee: WindowsExplicitAccess.Trustee {
+        .init(sid: .localService)
     }
 
 
@@ -83,7 +83,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
         let identity = evaluatedIdentity
         let permission = [.readData, .readAttributes, .synchronize] as WindowsAccessMask
         let acl = WindowsRawAcl(entries: [
-            .init(permission: permission, trustee: .init(sid: identity.rawId, type: .user))
+            .init(permission: permission, trusteeSid: identity.rawId)
         ])
         let sd = makeSelfRelativeSD(dacl: .acl(acl))
 
@@ -354,7 +354,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
             for _ in 0..<16 {
                 group.addTask {
                     let acl = WindowsRawAcl(entries: [
-                        .init(permission: permission, trustee: .init(sid: identity.rawId, type: .user))
+                        .init(permission: permission, trusteeSid: identity.rawId)
                     ])
                     let sd = WindowsRawSecurityDescriptor(
                         dacl: .acl(acl),

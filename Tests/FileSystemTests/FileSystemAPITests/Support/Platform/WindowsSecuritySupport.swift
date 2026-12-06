@@ -246,7 +246,7 @@ extension FileSystemTestSupport {
             .init(
                 permission: .init(rawValue: FILE_ALL_ACCESS),
                 inheritance: .allSubItems,
-                trustee: .init(sid: user, type: .user)
+                trusteeSid: user
             ),
             at: path,
             sourceLocation: sourceLocation

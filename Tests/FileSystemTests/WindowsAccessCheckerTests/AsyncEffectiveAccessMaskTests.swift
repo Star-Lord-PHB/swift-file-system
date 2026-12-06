@@ -41,7 +41,7 @@ extension WindowsAccessCheckerTests.AsyncEffectiveAccessMaskTests {
     /// A descriptor that allows `evaluatedIdentity` `identityPermission`.
     private static func makeIdentityDescriptor() -> WindowsRawSecurityDescriptor {
         let acl = WindowsRawAcl(entries: [
-            .init(permission: identityPermission, trustee: .init(sid: evaluatedIdentity.rawId, type: .user))
+            .init(permission: identityPermission, trusteeSid: evaluatedIdentity.rawId)
         ])
         return WindowsRawSecurityDescriptor(dacl: .acl(acl), owner: .system, group: .system)
     }

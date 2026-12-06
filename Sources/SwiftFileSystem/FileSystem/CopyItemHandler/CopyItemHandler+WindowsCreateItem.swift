@@ -29,7 +29,7 @@ extension CopyItemHandler {
             .init(
                 permission: .genericAll, 
                 inheritance: .noInheritance, 
-                trustee: try! .init(sid: .createWellKnownSid(type: WinCreatorOwnerRightsSid), type: .unknown)
+                trusteeSid: try! .createWellKnownSid(type: WinCreatorOwnerRightsSid)
             )
         ])
         return .init(control: .daclProtected, dacl: .acl(dacl))

@@ -237,7 +237,7 @@ extension FileSystemAPITests.MetadataTests.WindowsCanAccessTests {
         let currentUser = try Support.currentUserIdentity().rawId
         let dacl = WindowsRawAcl(entries: [
             .init(permission: fileReadAccess, trustee: .everyone),
-            .init(permission: testMaintenanceAccess, trustee: .init(sid: currentUser, type: .user))
+            .init(permission: testMaintenanceAccess, trusteeSid: currentUser)
         ])
         try Support.setProtectedNativeWindowsDacl(dacl, at: path, followSymlink: true)
 

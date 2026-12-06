@@ -27,20 +27,39 @@ public struct WindowsExplicitAccess: @unchecked Sendable {
         permission: WindowsAccessMask, 
         accessMode: AccessMode = .grantAccess, 
         inheritance: Inheritance = .noInheritance,
-        trustee: RawTrustee
+        trustee: Trustee
     ) {
         self.ea = EXPLICIT_ACCESSW()
         self.ea.grfAccessPermissions = permission.rawValue
         self.ea.grfAccessMode = accessMode.rawAccessMode
         self.ea.grfInheritance = inheritance.rawValue
-        self.ea.Trustee = TRUSTEE_W(
-            pMultipleTrustee: nil,
-            MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
-            TrusteeForm: TRUSTEE_IS_SID,
-            TrusteeType: trustee.type.rawTrusteeType,
-            ptstrName: trustee.sid.psid.unsafeResourcePtr.assumingMemoryBound(to: WCHAR.self)
-        )
+        BuildTrusteeWithSidW(&self.ea.Trustee, trustee.sid.psid.unsafeResourcePtr)
+        self.ea.Trustee.TrusteeType = trustee.type.rawTrusteeType
         self.sid = trustee.sid
+    }
+
+    /// Creates a new WindowsExplicitAccess for the trustee with the given SID.
+    ///
+    /// - Parameters:
+    ///   - permission: The requested access mask of the new rule.
+    ///   - accessMode: The mode for treating the access mask.
+    ///   - inheritance: The inheritance flags.
+    ///   - trusteeSid: The SID of the trustee the new rule applies to.
+    ///
+    /// The type of the trustee is `.unknown`. The type does not change the ACL entries that ``WindowsRawAcl`` and
+    /// ``WindowsRawAclState`` add.
+    public init(
+        permission: WindowsAccessMask, 
+        accessMode: AccessMode = .grantAccess, 
+        inheritance: Inheritance = .noInheritance, 
+        trusteeSid: WindowsSid
+    ) {
+        self.init(
+            permission: permission, 
+            accessMode: accessMode, 
+            inheritance: inheritance, 
+            trustee: .init(sid: trusteeSid)
+        )
     }
 
     /// The access mask of the rule.
@@ -62,7 +81,7 @@ public struct WindowsExplicitAccess: @unchecked Sendable {
     }
 
     /// The trustee the rule applies to.
-    public var trustee: RawTrustee {
+    public var trustee: Trustee {
         get { .init(sid: sid, type: .init(rawValue: ea.Trustee.TrusteeType.rawValue)!) }
         set { 
             ea.Trustee.TrusteeType = newValue.type.rawTrusteeType
@@ -108,7 +127,7 @@ extension WindowsExplicitAccess {
         public static let subFiles: Inheritance = .init(rawValue: DWORD(SUB_OBJECTS_ONLY_INHERIT))
         /// `SUB_CONTAINERS_ONLY_INHERIT`
         public static let subContainers: Inheritance = .init(rawValue: DWORD(SUB_CONTAINERS_ONLY_INHERIT))
-        /// `SUB_CONTAINERS_AND_OBJECTS_INHERIT`
+        /// `INHERIT_NO_PROPAGATE`
         public static let noPropagate: Inheritance = .init(rawValue: DWORD(INHERIT_NO_PROPAGATE))
         /// `INHERIT_ONLY`
         public static let inheritOnly: Inheritance = .init(rawValue: DWORD(INHERIT_ONLY))
@@ -119,30 +138,39 @@ extension WindowsExplicitAccess {
     }
 
     /// The trustee of a WindowsExplicitAccess, which is the identity the rule applies to.
-    public struct RawTrustee: Sendable {
+    /// 
+    /// - Note: The type of a trustee does not change the ACL entries that ``WindowsRawAcl`` and ``WindowsRawAclState``
+    ///         add, because `SetEntriesInAclW` does not read it. Leave it as `.unknown` when the type is not known.
+    public struct Trustee: Sendable {
         /// The SID of the trustee.
         public var sid: WindowsSid
         /// The type of the trustee.
         public var type: TrusteeType
-        public init(sid: WindowsSid, type: TrusteeType) {
+
+        /// Creates a trustee with the given SID and type.
+        ///
+        /// - Parameters:
+        ///   - sid: The SID of the trustee.
+        ///   - type: The type of the trustee. `nil` (the default) means `.unknown`.
+        public init(sid: WindowsSid, type: TrusteeType? = nil) {
             self.sid = sid
-            self.type = type
+            self.type = type ?? .unknown
         }
 
-        public static var everyone: RawTrustee { .init(sid: .everyone, type: .wellKnownGroup) }
-        public static var administrators: RawTrustee { .init(sid: .administrators, type: .group) }
-        public static var system: RawTrustee { .init(sid: .system, type: .user) }
-        public static var authenticatedUsers: RawTrustee { .init(sid: .authenticatedUsers, type: .wellKnownGroup) }
-        public static var users: RawTrustee { .init(sid: .users, type: .wellKnownGroup) }
-        public static var localService: RawTrustee { .init(sid: .localService, type: .wellKnownGroup) }
-        public static var networkService: RawTrustee { .init(sid: .networkService, type: .wellKnownGroup) }
-        public static var anonymous: RawTrustee { .init(sid: .anonymous, type: .wellKnownGroup) }
-        public static var creatorOwner: RawTrustee { .init(sid: .creatorOwner, type: .wellKnownGroup) }
-        public static var creatorGroup: RawTrustee { .init(sid: .creatorGroup, type: .wellKnownGroup) }
+        public static var everyone: Trustee { .init(sid: .everyone, type: .wellKnownGroup) }
+        public static var administrators: Trustee { .init(sid: .administrators, type: .group) }
+        public static var system: Trustee { .init(sid: .system, type: .user) }
+        public static var authenticatedUsers: Trustee { .init(sid: .authenticatedUsers, type: .wellKnownGroup) }
+        public static var users: Trustee { .init(sid: .users, type: .wellKnownGroup) }
+        public static var localService: Trustee { .init(sid: .localService, type: .wellKnownGroup) }
+        public static var networkService: Trustee { .init(sid: .networkService, type: .wellKnownGroup) }
+        public static var anonymous: Trustee { .init(sid: .anonymous, type: .wellKnownGroup) }
+        public static var creatorOwner: Trustee { .init(sid: .creatorOwner, type: .wellKnownGroup) }
+        public static var creatorGroup: Trustee { .init(sid: .creatorGroup, type: .wellKnownGroup) }
 
     }
 
-    /// The type of a RawTrustee.
+    /// The type of a Trustee.
     public enum TrusteeType: TRUSTEE_TYPE.RawValue, Sendable {
         case unknown, user, group, domain, alias, wellKnownGroup, deleted, invalid, computer
         /// The native raw TRUSTEE_TYPE value.
@@ -155,7 +183,7 @@ extension WindowsExplicitAccess {
 
 /// An array of ``WindowsExplicitAccess``.
 /// 
-/// When trying to work with Windows native APIs, it is recomended to use this type instead of normal array of 
+/// When trying to work with Windows native APIs, it is recommended to use this type instead of normal array of 
 /// ``WindowsExplicitAccess``. This is because native APIs usually require a pointer to a contiguous buffer of 
 /// `EXPLICIT_ACCESSW` structures, while the ``WindowsExplicitAccess`` type also includes a ``WindowsSid`` for
 /// managing the lifetime of the SID in the trustee. As a result, the underlying storage of normal arrays of 

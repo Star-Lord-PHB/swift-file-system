@@ -93,7 +93,7 @@ extension CopyItemHandler {
         dacl.addEntry(.init(
             permission: .genericAll, 
             inheritance: .noInheritance, 
-            trustee: .init(sid: try getAndCacheCurrentUser().rawId, type: .unknown)
+            trusteeSid: try getAndCacheCurrentUser().rawId
         ))
         sd.dacl.insertAce(dacl[0], at: 0)
         if sd.control.contains(.daclAutoInherited) {
