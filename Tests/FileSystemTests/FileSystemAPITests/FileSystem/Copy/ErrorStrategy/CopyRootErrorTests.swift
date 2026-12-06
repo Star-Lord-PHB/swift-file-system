@@ -75,6 +75,40 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
 
 
     @Test
+    func `A missing source copies nothing without an error under every strategy ignoring getSrcMetadata`() throws {
+
+        let src = workspace.path("missing-src")
+        let dstAbort = workspace.path("dst-abort")
+        let dstThrow = workspace.path("dst-throw")
+        let dstReturn = workspace.path("dst-return")
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dstAbort,
+            errorStrategy: .abortOnError(ignoringErrorsOf: .getSrcMetadata)
+        )
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dstThrow,
+            errorStrategy: .collectAndThrow(ignoringErrorsOf: .getSrcMetadata)
+        )
+
+        let result = fileSystem.copyItem(
+            at: src,
+            to: dstReturn,
+            errorStrategy: .collectAndReturn(ignoringErrorsOf: .getSrcMetadata)
+        )
+        #expect(result.itemErrors == nil)
+
+        for dst in [dstAbort, dstThrow, dstReturn] {
+            try Support.expectItemNotExistNoFollow(at: dst)
+        }
+
+    }
+
+
+    @Test
     func `An unsupported root copies nothing under every strategy`() throws {
 
         #if canImport(WinSDK)
@@ -119,6 +153,46 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
         try fileSystem.copyItem(at: src, to: dstIgnore, errorStrategy: .ignoreAll)
 
         for dst in [dstAbort, dstThrow, dstReturn, dstIgnore] {
+            try Support.expectItemNotExistNoFollow(at: dst)
+        }
+
+    }
+
+
+    @Test
+    func `An unsupported root copies nothing without an error under every strategy ignoring copyContents`() throws {
+
+        #if canImport(WinSDK)
+        // A junction: a name-surrogate reparse point that is not a symlink.
+        let junctionTarget = try workspace.makeDirectory(at: "junction-target")
+        let src = try workspace.makeJunction(at: "src-junction", pointingTo: junctionTarget)
+        #else
+        let src = try workspace.makeFifo(at: "src-fifo")
+        #endif
+        let dstAbort = workspace.path("dst-abort")
+        let dstThrow = workspace.path("dst-throw")
+        let dstReturn = workspace.path("dst-return")
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dstAbort,
+            errorStrategy: .abortOnError(ignoringErrorsOf: .copyContents)
+        )
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dstThrow,
+            errorStrategy: .collectAndThrow(ignoringErrorsOf: .copyContents)
+        )
+
+        let result = fileSystem.copyItem(
+            at: src,
+            to: dstReturn,
+            errorStrategy: .collectAndReturn(ignoringErrorsOf: .copyContents)
+        )
+        #expect(result.itemErrors == nil)
+
+        for dst in [dstAbort, dstThrow, dstReturn] {
             try Support.expectItemNotExistNoFollow(at: dst)
         }
 
@@ -176,6 +250,45 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
 
 
     @Test
+    func `A missing destination parent copies nothing without an error under every strategy ignoring copyContents`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file.txt": .file(contents: "src file")
+            ]
+        )
+        let dstAbort = workspace.path("missing-abort/dst")
+        let dstThrow = workspace.path("missing-throw/dst")
+        let dstReturn = workspace.path("missing-return/dst")
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dstAbort,
+            errorStrategy: .abortOnError(ignoringErrorsOf: .copyContents)
+        )
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dstThrow,
+            errorStrategy: .collectAndThrow(ignoringErrorsOf: .copyContents)
+        )
+
+        let result = fileSystem.copyItem(
+            at: src,
+            to: dstReturn,
+            errorStrategy: .collectAndReturn(ignoringErrorsOf: .copyContents)
+        )
+        #expect(result.itemErrors == nil)
+
+        for dst in [dstAbort, dstThrow, dstReturn] {
+            try Support.expectItemNotExistNoFollow(at: dst)
+        }
+
+    }
+
+
+    @Test
     func `Aborting when the root cannot be entered leaves its copy empty and without its source times`() throws {
 
         /// Collects every error, and aborts the copy at the first that leaves out the contents of
@@ -215,6 +328,41 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
         )
         #expect(try CopyTests.entryCount(of: dst) == 0)
         #expect(try FileSystemTestSupport.ItemMetadata.Times.capture(at: dst).modification != srcTimes.modification)
+
+    }
+
+
+    // On Linux and Android the copy fails to read the flags of the root before it creates its copy,
+    // and gets past that only because the metadata steps are ignored; elsewhere the contents of the
+    // root are the first to fail
+    @Test
+    func `Aborting ignoring metadata when the root cannot be entered throws permission denied and leaves its copy empty`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "inner": .file(contents: "inner contents")
+            ]
+        )
+        let dst = workspace.path("dst")
+        defer {
+            CopyTests.restoreAccess(at: src)
+            CopyTests.restoreAccess(at: dst)
+        }
+        try CopyTests.makeUnenterable(at: src)
+
+        let error = #expect(throws: PlatformError.self) {
+            try fileSystem.copyItem(
+                at: src,
+                to: dst,
+                errorStrategy: .abortOnError(ignoringErrorsOf: .metadata)
+            )
+        }
+        // The copy of the root takes the restricted permissions of its source, also when it aborts
+        CopyTests.restoreAccess(at: dst)
+
+        #expect(error?.kind == .permissionDenied)
+        #expect(try CopyTests.entryCount(of: dst) == 0)
 
     }
 

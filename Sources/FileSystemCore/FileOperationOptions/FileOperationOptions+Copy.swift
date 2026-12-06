@@ -73,7 +73,9 @@ extension FileOperationOptions {
         /// - Attention: With the default ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``
         ///   strategy, such a report makes the copy throw once it has finished. This can happen in ordinary use. For
         ///   example, a copy with the default options may merge a directory into an existing set-group-ID directory
-        ///   whose group the process is not in. If their read, write and execute bits differ, this is reported.
+        ///   whose group the process is not in. If their read, write and execute bits differ, this is reported. To
+        ///   ignore such reports, give ``RecursiveCopyResult/ItemOperationSet/copyPermissions`` to
+        ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``.
         ///
         /// - Seealso: [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>)
         /// - Seealso: [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>)
@@ -145,7 +147,9 @@ extension FileOperationOptions {
         ///
         /// - Attention: A process gets a ``RecursiveCopyResult/ItemOperation/copyOwnership`` report for each item whose
         ///   owner or group it may not set. For example, a process that is not root gets one for each item of another
-        ///   user. With the default error strategy, the copy then throws once it has finished.
+        ///   user. With the default error strategy, the copy then throws once it has finished. To ignore these reports,
+        ///   give ``RecursiveCopyResult/ItemOperationSet/copyOwnership`` to
+        ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``.
         public static var all: MetadataCopyOptions { 
             [.permissions, .timestamps, .attributes, .extendedAttributes, .ownership, .darwinACL] 
         }
@@ -306,9 +310,20 @@ extension FileOperationOptions {
     }
 
 
-    /// The strategy behind ``RecursiveCopyErrorStrategyProtocol/abortOnError``
+    /// The strategy behind ``RecursiveCopyErrorStrategyProtocol/abortOnError`` and
+    /// ``RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``
     public struct RecursiveCopyAbortOnErrorStrategy: Sendable, RecursiveCopyErrorStrategyProtocol {
+        /// The steps whose failures the strategy ignores
+        ///
+        /// Such a failure does not go into the result, and the strategy does not stop the copy at it.
+        public var operationsWithIgnoredErrors: RecursiveCopyResult.ItemOperationSet
+        init(ignoringErrorsOf operations: RecursiveCopyResult.ItemOperationSet = []) {
+            self.operationsWithIgnoredErrors = operations
+        }
         public func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool) {
+            guard !operationsWithIgnoredErrors.contains(error.operation) else {
+                return (collectError: false, abort: false)
+            }
             return (collectError: true, abort: true)
         }
         public func reportResult(_ result: RecursiveCopyResult) throws(PlatformError) -> Void {
@@ -331,9 +346,20 @@ extension FileOperationOptions {
     }
 
 
-    /// The strategy behind ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``
+    /// The strategy behind ``RecursiveCopyErrorStrategyProtocol/collectAndThrow`` and
+    /// ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``
     public struct RecursiveCopyCollectAndThrowStrategy: Sendable, RecursiveCopyErrorStrategyProtocol {
+        /// The steps whose failures the strategy ignores
+        ///
+        /// Such a failure does not go into the result, so the copy does not throw for it.
+        public var operationsWithIgnoredErrors: RecursiveCopyResult.ItemOperationSet
+        init(ignoringErrorsOf operations: RecursiveCopyResult.ItemOperationSet = []) {
+            self.operationsWithIgnoredErrors = operations
+        }
         public func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool) {
+            guard !operationsWithIgnoredErrors.contains(error.operation) else {
+                return (collectError: false, abort: false)
+            }
             return (collectError: true, abort: false)
         }
         public func reportResult(_ result: RecursiveCopyResult) throws(PlatformError) -> Void {
@@ -342,9 +368,20 @@ extension FileOperationOptions {
     }
 
 
-    /// The strategy behind ``RecursiveCopyErrorStrategyProtocol/collectAndReturn``
+    /// The strategy behind ``RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
+    /// ``RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)``
     public struct RecursiveCopyCollectAndReturnStrategy: Sendable, RecursiveCopyErrorStrategyProtocol {
+        /// The steps whose failures the strategy ignores
+        ///
+        /// Such a failure does not go into the result.
+        public var operationsWithIgnoredErrors: RecursiveCopyResult.ItemOperationSet
+        init(ignoringErrorsOf operations: RecursiveCopyResult.ItemOperationSet = []) {
+            self.operationsWithIgnoredErrors = operations
+        }
         public func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool) {
+            guard !operationsWithIgnoredErrors.contains(error.operation) else {
+                return (collectError: false, abort: false)
+            }
             return (collectError: true, abort: false)
         }
         public func reportResult(_ result: RecursiveCopyResult) throws(Never) -> RecursiveCopyResult {
@@ -380,10 +417,39 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     /// ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its underlying error is a
     /// [`CancellationError`].
     ///
+    /// - Seealso: ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``
     /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     ///
     /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
     public static var abortOnError: FileOperationOptions.RecursiveCopyAbortOnErrorStrategy { .init() }
+
+    /// A strategy that ignores the failures of the given steps, and stops the copy at the first other failure and
+    /// throws it
+    /// - Parameter operations: The steps whose failures the strategy ignores. Such a failure does not go into the
+    ///   result, and the strategy does not stop the copy at it.
+    ///
+    /// The thrown ``PlatformError`` has the ``PlatformError/kind`` and ``PlatformError/systemCode`` of the first
+    /// failure that is not ignored. Its operation is ``PlatformError/Operation/copy(srcPath:dstPath:)``, with the
+    /// source and destination paths of the failed item. It does not say which step failed.
+    ///
+    /// When the task of an asynchronous copy is cancelled, it throws a ``PlatformError`` with the kind
+    /// ``PlatformErrorKind/cancelled`` and the operation
+    /// ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its underlying error is a
+    /// [`CancellationError`].
+    ///
+    /// - Attention: Ignoring ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` or
+    ///   ``RecursiveCopyResult/ItemOperation/copyContents`` hides items that are not copied. A failure that leaves out
+    ///   the root item, such as a source that does not exist, stops the copy whatever the strategy decides. When
+    ///   `operations` holds the step of that failure, the copy returns normally, although nothing was copied.
+    ///
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+    ///
+    /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
+    public static func abortOnError(
+        ignoringErrorsOf operations: RecursiveCopyResult.ItemOperationSet
+    ) -> FileOperationOptions.RecursiveCopyAbortOnErrorStrategy {
+        return .init(ignoringErrorsOf: operations)
+    }
 }
 
 
@@ -400,12 +466,47 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     /// | Yes | Some | ``PlatformErrorKind/cancelled`` | ``RecursiveCopyResult/ItemErrorReport`` |
     /// | Yes | None | ``PlatformErrorKind/cancelled`` | [`CancellationError`] |
     ///
-    /// - Important: The copy also throws when every item is in place but some metadata could not be written.
+    /// - Important: The copy also throws when every item is in place but some metadata could not be written. To
+    ///   ignore such failures, use
+    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` with
+    ///   ``RecursiveCopyResult/ItemOperationSet/metadata``.
     ///
     /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     ///
     /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
     public static var collectAndThrow: FileOperationOptions.RecursiveCopyCollectAndThrowStrategy { .init() }
+
+    /// A strategy that ignores the failures of the given steps, copies everything it can, and throws once at the end
+    /// if any other step failed
+    /// - Parameter operations: The steps whose failures the strategy ignores. Such a failure does not go into the
+    ///   result, so the copy does not throw for it.
+    ///
+    /// The thrown ``PlatformError`` has the operation
+    /// ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its kind and underlying error depend on
+    /// whether the copy was cancelled. The ``RecursiveCopyResult/ItemErrorReport`` holds every collected error.
+    ///
+    /// | Cancelled | Errors collected | Kind | Underlying error |
+    /// | --- | --- | --- | --- |
+    /// | No | Some | ``PlatformErrorKind/unknown`` | ``RecursiveCopyResult/ItemErrorReport`` |
+    /// | Yes | Some | ``PlatformErrorKind/cancelled`` | ``RecursiveCopyResult/ItemErrorReport`` |
+    /// | Yes | None | ``PlatformErrorKind/cancelled`` | [`CancellationError`] |
+    ///
+    /// For example, with ``RecursiveCopyResult/ItemOperationSet/metadata``, the copy does not throw when every item
+    /// is in place but some metadata could not be written.
+    ///
+    /// - Attention: Ignoring ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` or
+    ///   ``RecursiveCopyResult/ItemOperation/copyContents`` hides items that are not copied. A failure that leaves out
+    ///   the root item, such as a source that does not exist, stops the copy whatever the strategy decides. When
+    ///   `operations` holds the step of that failure, the copy returns normally, although nothing was copied.
+    ///
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+    ///
+    /// [`CancellationError`]: https://developer.apple.com/documentation/swift/cancellationerror
+    public static func collectAndThrow(
+        ignoringErrorsOf operations: RecursiveCopyResult.ItemOperationSet
+    ) -> FileOperationOptions.RecursiveCopyCollectAndThrowStrategy {
+        return .init(ignoringErrorsOf: operations)
+    }
 }
 
 
@@ -415,8 +516,30 @@ extension FileOperationOptions.RecursiveCopyErrorStrategyProtocol where Self == 
     /// It never throws, also when the copy is cancelled. Check ``RecursiveCopyResult/itemErrors`` and
     /// ``RecursiveCopyResult/operationCancelled`` of the result.
     ///
+    /// - Seealso: ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)``
     /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     public static var collectAndReturn: FileOperationOptions.RecursiveCopyCollectAndReturnStrategy { .init() }
+
+    /// A strategy that ignores the failures of the given steps, copies everything it can, and returns the other
+    /// failures in a ``RecursiveCopyResult``
+    /// - Parameter operations: The steps whose failures the strategy ignores. Such a failure does not go into the
+    ///   result.
+    ///
+    /// It never throws, also when the copy is cancelled. Check ``RecursiveCopyResult/itemErrors`` and
+    /// ``RecursiveCopyResult/operationCancelled`` of the result. The ignored failures are left out, so a result
+    /// without errors does not mean that every step succeeded.
+    ///
+    /// - Attention: Ignoring ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` or
+    ///   ``RecursiveCopyResult/ItemOperation/copyContents`` hides items that are not copied. A failure that leaves out
+    ///   the root item, such as a source that does not exist, stops the copy whatever the strategy decides. When
+    ///   `operations` holds the step of that failure, the result has no errors, although nothing was copied.
+    ///
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+    public static func collectAndReturn(
+        ignoringErrorsOf operations: RecursiveCopyResult.ItemOperationSet
+    ) -> FileOperationOptions.RecursiveCopyCollectAndReturnStrategy {
+        return .init(ignoringErrorsOf: operations)
+    }
 }
 
 

@@ -94,6 +94,39 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
     }
 
 
+    /// Source tree for the scenarios where the copy cannot enter the root or "locked", which has an
+    /// entry of its own.
+    private func makeLockedSrc() throws -> FilePath {
+        try workspace.makeFixture(
+            at: "src",
+            [
+                "a-file": .file(contents: "a"),
+                "locked": [
+                    "inner": .file(contents: "inner contents")
+                ],
+                "z-file": .file(contents: "z"),
+            ]
+        )
+    }
+
+
+    /// The tree expected after copying the locked source to a new destination when the copy cannot
+    /// enter `directory`: everything but the entries of the directory, whose copy has the restricted
+    /// permissions of its source.
+    private func unenteredDirectoryExpectation(
+        srcSnapshot: Support.TreeSnapshot,
+        directory: FilePath
+    ) throws -> Support.TreeExpectation {
+        var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
+        for path in expectation.descendants.keys
+        where path != directory && path.starts(with: directory) {
+            expectation.removeItem(at: path)
+        }
+        try expectation.updatePolicies([directory: CopyTests.unenterableDirectoryPolicy])
+        return expectation
+    }
+
+
     /// Keeps the copy from reading the contents of the file at `path`, cancelling the test where the
     /// process is not bound by what keeps it out: POSIX takes every permission away, and Windows
     /// installs a protected DACL that denies everyone reading its data and allows everything else.
@@ -279,6 +312,52 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
 
 
     @Test
+    func `Collect and throw ignoring copyContents copies the rest without throwing`() throws {
+
+        let src = try makeMismatchSrc()
+        let dst = try makeMismatchDst(at: "dst")
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .overwrite),
+            errorStrategy: .collectAndThrow(ignoringErrorsOf: .copyContents)
+        )
+
+        try Support.expectTree(
+            at: dst,
+            matches: partialMergeExpectation(srcSnapshot: srcSnapshot, dstSnapshot: dstSnapshot)
+        )
+
+    }
+
+
+    @Test
+    func `Abort on error ignoring copyContents copies the rest without throwing`() throws {
+
+        let src = try makeMismatchSrc()
+        let dst = try makeMismatchDst(at: "dst")
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(existingTarget: .overwrite),
+            errorStrategy: .abortOnError(ignoringErrorsOf: .copyContents)
+        )
+
+        try Support.expectTree(
+            at: dst,
+            matches: partialMergeExpectation(srcSnapshot: srcSnapshot, dstSnapshot: dstSnapshot)
+        )
+
+    }
+
+
+    @Test
     func `A directory keeps its source times despite failed children`() throws {
 
         let src = try workspace.makeFixture(
@@ -341,16 +420,7 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
         directory: FilePath
     ) throws {
 
-        let src = try workspace.makeFixture(
-            at: "src",
-            [
-                "a-file": .file(contents: "a"),
-                "locked": [
-                    "inner": .file(contents: "inner contents")
-                ],
-                "z-file": .file(contents: "z"),
-            ]
-        )
+        let src = try makeLockedSrc()
         let dst = workspace.path("dst")
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         defer {
@@ -371,12 +441,88 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
             errors: CopyTests.unenterableDirectoryErrors(at: directory, committed: true)
         )
         // Only the entries of the directory are missing
-        var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
-        for path in expectation.descendants.keys where path != directory && path.starts(with: directory) {
-            expectation.removeItem(at: path)
+        try Support.expectTree(
+            at: dst,
+            matches: unenteredDirectoryExpectation(srcSnapshot: srcSnapshot, directory: directory)
+        )
+
+    }
+
+
+    // Which metadata steps fail besides the contents of the directory differs by platform; see
+    // `CopyTests.unenterableDirectoryErrors(at:committed:)`
+    @Test(arguments: ["", "locked"] as [FilePath])
+    func `Collect and return ignoring metadata reports nothing but the denied contents of a source directory that cannot be entered`(
+        directory: FilePath
+    ) throws {
+
+        let src = try makeLockedSrc()
+        let dst = workspace.path("dst")
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        defer {
+            CopyTests.restoreAccess(at: src.appending(directory.components))
+            CopyTests.restoreAccess(at: dst.appending(directory.components))
         }
-        try expectation.updatePolicies([directory: CopyTests.unenterableDirectoryPolicy])
-        try Support.expectTree(at: dst, matches: expectation)
+        try CopyTests.makeUnenterable(at: src.appending(directory.components))
+
+        let report = fileSystem.copyItem(
+            at: src,
+            to: dst,
+            errorStrategy: .collectAndReturn(ignoringErrorsOf: .metadata)
+        ).makeItemErrorReport()
+        // The copy of the directory takes its restricted permissions, which keep the tree below
+        // from being read
+        CopyTests.restoreAccess(at: dst.appending(directory.components))
+
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [(directory, .copyContents, .permissionDenied)]
+        )
+        try Support.expectTree(
+            at: dst,
+            matches: unenteredDirectoryExpectation(srcSnapshot: srcSnapshot, directory: directory)
+        )
+
+    }
+
+
+    @Test(arguments: ["", "locked"] as [FilePath])
+    func `Collect and throw ignoring metadata reports nothing but the denied contents of a source directory that cannot be entered`(
+        directory: FilePath
+    ) throws {
+
+        let src = try makeLockedSrc()
+        let dst = workspace.path("dst")
+        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        defer {
+            CopyTests.restoreAccess(at: src.appending(directory.components))
+            CopyTests.restoreAccess(at: dst.appending(directory.components))
+        }
+        try CopyTests.makeUnenterable(at: src.appending(directory.components))
+
+        let report = try CopyTests.requireThrownReport {
+            try fileSystem.copyItem(
+                at: src,
+                to: dst,
+                errorStrategy: .collectAndThrow(ignoringErrorsOf: .metadata)
+            )
+        }
+        // The copy of the directory takes its restricted permissions, which keep the tree below
+        // from being read
+        CopyTests.restoreAccess(at: dst.appending(directory.components))
+
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dst,
+            errors: [(directory, .copyContents, .permissionDenied)]
+        )
+        try Support.expectTree(
+            at: dst,
+            matches: unenteredDirectoryExpectation(srcSnapshot: srcSnapshot, directory: directory)
+        )
 
     }
 
@@ -386,16 +532,7 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
         directory: FilePath
     ) throws {
 
-        let src = try workspace.makeFixture(
-            at: "src",
-            [
-                "a-file": .file(contents: "a"),
-                "locked": [
-                    "inner": .file(contents: "inner contents")
-                ],
-                "z-file": .file(contents: "z"),
-            ]
-        )
+        let src = try makeLockedSrc()
         let dst = try workspace.makeFixture(at: "dst", ["locked": [:]])
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dstSnapshot = try Support.TreeSnapshot.capture(at: dst)
@@ -549,6 +686,52 @@ extension FileSystemAPITests.CopyTests.ErrorStrategyTests {
         expectation.removeItem(at: "junction")
         expectation.removeItem(at: "junction/loot.txt")
         try Support.expectTree(at: dst, matches: expectation)
+
+    }
+
+
+    @Test
+    func `Collect and throw ignoring copyPermissions copies without throwing a file denying READ_CONTROL, which the default strategy reports for its denied permissions`() throws {
+
+        let src = try workspace.makeFile(at: "src", contents: "contents")
+        // Captured before the DACL, as the snapshot reads the security descriptor
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+        // A protected DACL granting the owner, through OWNER RIGHTS in place of its implicit rights,
+        // and the current user everything it takes to read and copy the file but READ_CONTROL. It is
+        // not restored: the workspace removes the file through the FILE_DELETE_CHILD of its parent.
+        let rights = WindowsAccessMask(rawValue: 0x100089)
+        try Support.setProtectedNativeWindowsDacl(
+            try Support.makeWindowsOwnerRightsDacl(ownerRights: rights, currentUserRights: rights),
+            at: src,
+            followSymlink: false
+        )
+        try Support.requireAccessDenied(.readControl, at: src, followSymlink: false)
+        let dst = workspace.path("dst")
+        let dstDefault = workspace.path("dst-default")
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dst,
+            errorStrategy: .collectAndThrow(ignoringErrorsOf: .copyPermissions)
+        )
+
+        // As in "Windows ownership copy", the copy is compared without the security descriptor of
+        // its source, which it could not read
+        try Support.expectItem(
+            at: dst,
+            matches: srcSnapshot,
+            using: .copiedItem.excluding([.permissions, .ownership])
+        )
+        // The default strategy throws for the same file
+        let report = try CopyTests.requireThrownReport {
+            try fileSystem.copyItem(at: src, to: dstDefault)
+        }
+        try CopyTests.expectReport(
+            report,
+            srcRoot: src,
+            dstRoot: dstDefault,
+            errors: [("", .copyPermissions, .permissionDenied)]
+        )
 
     }
 

@@ -92,12 +92,15 @@ public protocol FileSystemProtocol: Sendable {
     ///   - errorStrategy: What happens when an item fails, and what the call returns or throws.
     /// - Returns: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
     ///   returns. Of the built-in strategies, only
-    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` returns a value, which is the
-    ///   ``RecursiveCopyResult``.
+    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
+    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` return a
+    ///   value, which is the ``RecursiveCopyResult``.
     /// - Throws: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
     ///   throws. The default, ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, throws a
     ///   ``PlatformError`` once the copy has ended, if anything failed. It throws even when every item is in place but
     ///   some metadata could not be written.
+    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` ignores the
+    ///   failures of the steps it is given.
     ///
     /// A directory is copied with everything below it. These rules cover most copies:
     ///

@@ -6,7 +6,9 @@ import SystemPackage
 ///
 /// When the copy has ended, it passes this result to
 /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)``.
-/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` returns it from the copy.
+/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
+/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` return it from the
+/// copy.
 ///
 /// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
 /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
@@ -105,7 +107,7 @@ extension RecursiveCopyResult {
     /// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
     public struct ItemOperation: Sendable, Equatable, Hashable {
 
-        private enum Case: Sendable, Equatable, Hashable {
+        fileprivate enum Case: Sendable, Equatable, Hashable, CaseIterable {
             case getSrcMetadata
             case copyContents
             case copyMetadata
@@ -119,9 +121,9 @@ extension RecursiveCopyResult {
             case releaseResources
         }
 
-        private let `case`: Case
+        fileprivate let `case`: Case
 
-        private init(_ case: Case) {
+        fileprivate init(_ case: Case) {
             self.case = `case`
         }
 
@@ -168,15 +170,99 @@ extension RecursiveCopyResult {
         /// Cleaning up after an item that is copied, such as closing it or removing its temporary name
         ///
         /// The item is in place when this fails. A temporary name that cannot be removed stays next to it.
+        ///
+        /// On some file systems, such as NFS, a failed write of a file is reported only when the file is closed. On
+        /// them, this failure can mean that the contents of a copied file are incomplete.
         public static var releaseResources: Self { .init(.releaseResources) }
+
+    }
+
+
+    /// A set of steps of copying an item
+    ///
+    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``,
+    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` and
+    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` ignore the
+    /// failures of the steps in this set.
+    ///
+    /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
+    public struct ItemOperationSet: OptionSet, Sendable, Hashable {
+
+        /// The raw bit mask of the set
+        public let rawValue: Int64
+
+        /// Creates a set from a raw bit mask
+        public init(rawValue: Int64) { self.rawValue = rawValue }
+
+        /// Creates a set that holds one step
+        public init(_ operation: ItemOperation) {
+            self = switch operation.case {
+                case .getSrcMetadata:           .getSrcMetadata
+                case .copyContents:             .copyContents
+                case .copyMetadata:             .copyMetadata
+                case .copyTimes:                .copyTimes
+                case .copyPermissions:          .copyPermissions
+                case .copyOwnership:            .copyOwnership
+                case .copyAttributes:           .copyAttributes
+                case .copyExtendedAttributes:   .copyExtendedAttributes
+                case .copyDarwinACL:            .copyDarwinACL
+                case .copyAlternateDataStreams: .copyAlternateDataStreams
+                case .releaseResources:         .releaseResources
+            }
+        }
+
+        /// Whether the set holds the given step
+        public func contains(_ operation: ItemOperation) -> Bool {
+            self.contains(Self(operation))
+        }
+
+        /// The set that holds ``ItemOperation/getSrcMetadata``
+        public static let getSrcMetadata: Self = .init(rawValue: 1 << 0)
+        /// The set that holds ``ItemOperation/copyContents``
+        public static let copyContents: Self = .init(rawValue: 1 << 1)
+        /// The set that holds ``ItemOperation/copyMetadata``
+        public static let copyMetadata: Self = .init(rawValue: 1 << 2)
+        /// The set that holds ``ItemOperation/copyTimes``
+        public static let copyTimes: Self = .init(rawValue: 1 << 3)
+        /// The set that holds ``ItemOperation/copyPermissions``
+        public static let copyPermissions: Self = .init(rawValue: 1 << 4)
+        /// The set that holds ``ItemOperation/copyOwnership``
+        public static let copyOwnership: Self = .init(rawValue: 1 << 5)
+        /// The set that holds ``ItemOperation/copyAttributes``
+        public static let copyAttributes: Self = .init(rawValue: 1 << 6)
+        /// The set that holds ``ItemOperation/copyExtendedAttributes``
+        public static let copyExtendedAttributes: Self = .init(rawValue: 1 << 7)
+        /// The set that holds ``ItemOperation/copyDarwinACL``
+        public static let copyDarwinACL: Self = .init(rawValue: 1 << 8)
+        /// The set that holds ``ItemOperation/copyAlternateDataStreams``
+        public static let copyAlternateDataStreams: Self = .init(rawValue: 1 << 9)
+        /// The set that holds ``ItemOperation/releaseResources``
+        public static let releaseResources: Self = .init(rawValue: 1 << 10)
+
+        /// The steps that copy the metadata of an item
+        ///
+        /// It holds ``ItemOperation/copyTimes``, ``ItemOperation/copyPermissions``, ``ItemOperation/copyOwnership``,
+        /// ``ItemOperation/copyAttributes``, ``ItemOperation/copyExtendedAttributes``, ``ItemOperation/copyDarwinACL``
+        /// and ``ItemOperation/copyMetadata``. A failure of one of these steps alone does not keep the item from being
+        /// copied.
+        ///
+        /// It does not hold ``ItemOperation/copyAlternateDataStreams``, because named streams are contents, not
+        /// metadata.
+        ///
+        /// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
+        public static var metadata: Self { [
+            .copyTimes, .copyPermissions, .copyOwnership, .copyAttributes, .copyExtendedAttributes, .copyDarwinACL,
+            .copyMetadata
+        ] }
 
     }
 
 
     /// The errors of a recursive copy, as one `Error`
     ///
-    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws a ``PlatformError`` whose
-    /// underlying error is this report.
+    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` and
+    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` throw a
+    /// ``PlatformError`` whose underlying error is this report.
     ///
     /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     public struct ItemErrorReport: Sendable, Equatable, Hashable, Error {
@@ -274,6 +360,20 @@ extension RecursiveCopyResult.ItemOperation: CustomStringConvertible {
             case .copyAlternateDataStreams: "copyAlternateDataStreams"
             case .releaseResources:         "releaseResources"
         }
+    }
+
+}
+
+
+extension RecursiveCopyResult.ItemOperationSet: CustomStringConvertible {
+
+    public var description: String {
+        let names = RecursiveCopyResult.ItemOperation.Case.allCases
+            .map { RecursiveCopyResult.ItemOperation($0) }
+            .filter { self.contains($0) }
+            .map(\.description)
+            .joined(separator: ", ")
+        return "0x\(String(rawValue, radix: 16)) [\(names)]"
     }
 
 }
