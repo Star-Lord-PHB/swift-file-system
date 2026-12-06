@@ -373,8 +373,8 @@ extension WindowsRawSecurityDescriptor {
     /// Setting it converts a self-relative descriptor to absolute and clears
     /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/ownerDefaulted``.
     ///
-    /// - Note: Each read from a self-relative descriptor allocates a copy of the SID. Use ``view`` to read it without
-    ///         copying.
+    /// - Note: Each read from a self-relative descriptor allocates a copy of the SID. Use ``ownerView`` to 
+    ///         read it without copying.
     public var owner: WindowsSid? {
         get { isSelfRelative ? view.owner?.detach() : _owner }
         set {
@@ -389,8 +389,8 @@ extension WindowsRawSecurityDescriptor {
     /// Setting it converts a self-relative descriptor to absolute and clears
     /// ``WindowsSecurityDescriptorControl/ReadOnlyControlFlags/groupDefaulted``.
     ///
-    /// - Note: Each read from a self-relative descriptor allocates a copy of the SID. Use ``view`` to read it without
-    ///         copying.
+    /// - Note: Each read from a self-relative descriptor allocates a copy of the SID. Use ``groupView`` to 
+    ///         read it without copying.
     public var group: WindowsSid? {
         get { isSelfRelative ? view.group?.detach() : _group }
         set {
@@ -398,6 +398,22 @@ extension WindowsRawSecurityDescriptor {
             SetSecurityDescriptorGroup(_psd.unsafeRawPtr, newValue?.psid.unsafeResourcePtr, false)
             _group = newValue
         }
+    }
+
+
+    /// The view of the owner SID, if present.
+    /// 
+    /// - Seealso: ``owner``
+    public var ownerView: WindowsSid.View? {
+        @_lifetime(borrow self) get { view.owner }
+    }
+
+
+    /// The view of the group SID, if present.
+    /// 
+    /// - Seealso: ``group``
+    public var groupView: WindowsSid.View? {
+        @_lifetime(borrow self) get { view.group }
     }
 
 
