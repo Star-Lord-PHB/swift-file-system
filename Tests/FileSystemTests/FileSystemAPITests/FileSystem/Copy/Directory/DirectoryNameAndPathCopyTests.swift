@@ -70,8 +70,8 @@ extension FileSystemAPITests.CopyTests.DirectoryNameAndPathCopyTests {
 
 
     // Entries below the root are made relative to their parent directory, under names built from
-    // the platform characters of the source entries, temporary names included. Siblings carry the
-    // names a lossy `String` conversion would produce, so copying onto them cannot go unnoticed.
+    // the platform characters of the source entries. Siblings carry the names a lossy `String`
+    // conversion would produce, so copying onto them cannot go unnoticed.
     @Test
     func `Copies entries whose names are not valid Unicode under their own names`() throws {
 

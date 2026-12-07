@@ -1,6 +1,5 @@
 import FileSystemCore
 import SystemPackage
-import PlatformCLib
 
 
 extension CopyItemHandler {
@@ -105,15 +104,17 @@ extension CopyItemHandler {
         if let parentHandle = resolvedItemName.dirHandle {
             for _ in 0 ..< 24 {
                 do {
-                    let tmpName = makeRandomTmpName(baseOn: resolvedItemName.path)
-                    let result = try operation(tmpName, parentHandle)
-                    return .init(tmpItemName: .name(tmpName.lastComponent!), result: result)
+                    let tmpName = makeRandomTmpName()
+                    let result = try operation(.init(root: nil, components: tmpName), parentHandle)
+                    return .init(tmpItemName: .name(tmpName), result: result)
                 } catch where error.kind == .alreadyExists { /* try again */ }
             }
         } else {
+            assert(resolvedItemName.path.lastComponent != nil, "the temp item of the copy root needs a parent directory")
+            let parentPath = resolvedItemName.path.removingLastComponent()
             for _ in 0 ..< 24 {
                 do {
-                    let tmpFullPath = makeRandomTmpName(baseOn: resolvedItemName.path)
+                    let tmpFullPath = parentPath.appending(makeRandomTmpName())
                     let result = try operation(tmpFullPath, nil)
                     return .init(tmpItemName: .fullPath(tmpFullPath), result: result)
                 } catch where error.kind == .alreadyExists { /* try again */ }
@@ -122,52 +123,10 @@ extension CopyItemHandler {
         throw .init(kind: .alreadyExists)
     }
 
-}
 
-
-
-extension CopyItemHandler {
-
-    fileprivate static func makeRandomTmpName(baseOn path: FilePath) -> FilePath {
-
-        assert(path.lastComponent != nil, "base path for temp file name must not be empty")
-
-        #if canImport(WinSDK)
-        let pid = GetCurrentProcessId()
-        #else 
-        let pid = getpid()
-        #endif
-        // ASCII only: every character is a single code unit in both UTF-8 and UTF-16
-        let suffix = ".tmp-\(pid)-\(String(UInt32.random(in: 0 ... .max), radix: 16))"
-
-        #if canImport(WinSDK)
-
-        let pathCount = path.length
-        let suffixBytes = suffix.utf8Span.span
-
-        return withUnsafeTemporaryAllocation(of: WCHAR.self, capacity: pathCount + suffixBytes.count + 1) { buffer in
-            path.withPlatformString { buffer.baseAddress!.initialize(from: $0, count: pathCount) }
-            for i in suffixBytes.indices {
-                buffer.initializeElement(at: pathCount + i, to: WCHAR(suffixBytes[i]))
-            }
-            buffer.initializeElement(at: pathCount + suffixBytes.count, to: 0)
-            return FilePath(platformString: buffer.baseAddress!)
-        }
-        #else
-
-        let pathCount = path.length
-        let suffixCount = suffix.utf8.count
-
-        return withUnsafeTemporaryAllocation(of: CChar.self, capacity: pathCount + suffixCount + 1) { buffer in
-            let str = buffer.baseAddress!
-            path.withPlatformString { str.initialize(from: $0, count: pathCount) }
-            // the suffix is copied together with its null terminator
-            suffix.withCString { (str + pathCount).initialize(from: $0, count: suffixCount + 1) }
-            return FilePath(platformString: str)
-        }
-
-        #endif
-
+    fileprivate static func makeRandomTmpName() -> FilePath.Component {
+        let random = String(UInt64.random(in: 0 ..< 1 << 48), radix: 16)
+        return .init(".~swiftfs-" + String(repeating: "0", count: 12 - random.count) + random + ".tmp")!
     }
 
 }

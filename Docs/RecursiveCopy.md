@@ -20,10 +20,10 @@ Three arguments shape a copy:
 
 Items show up at the destination in two ways:
 
-- A file or a symbolic link is first built under a temporary name in its destination directory. A rename then puts it in place, so its contents never show up half copied. Other programs may see the temporary item meanwhile.
+- A file or a symbolic link is first built under a temporary name in its destination directory. A rename then puts it in place, so its contents never show up half copied. Other programs may see the temporary item meanwhile. Its name has the form `.~swiftfs-<random>.tmp`. The leading dot hides it from `ls` and from file managers such as Finder by default, but not on Windows.
 - A directory is created under its final name before its entries are copied. Its own metadata, such as its times, is written once its entries are copied.
 
-When a file or link cannot be copied, or the copy stops partway through it, the copy removes its temporary item. In rare cases the removal fails as well, and the temporary item stays. This is not reported. A directory stays at the destination with whatever was copied into it. [Error Handling](<doc:#Error-Handling>) says what such a directory gets.
+When a file or link cannot be copied, or the copy stops partway through it, the copy removes its temporary item. In rare cases the removal fails as well, and the temporary item stays. This is not reported. A temporary item also stays when the process ends during the copy. A directory stays at the destination with whatever was copied into it. [Error Handling](<doc:#Error-Handling>) says what such a directory gets.
 
 The sections below cover each part of a copy:
 
