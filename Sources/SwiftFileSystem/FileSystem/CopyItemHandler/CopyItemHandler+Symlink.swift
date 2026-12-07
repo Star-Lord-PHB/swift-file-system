@@ -91,7 +91,7 @@ extension CopyItemHandler {
             case (.success(_), .overwrite):
                 break
             case (.failure(let error), _):
-                if itemName.isCopyRoot, dstAbsolutePath(of: "").isEmpty {
+                if itemName.isCopyRoot, dstAbsolutePath(of: "").lastComponent == nil {
                     try errorCollector.handleError(error, operation: .copyContents)
                     return
                 }
@@ -299,7 +299,7 @@ extension CopyItemHandler {
             case (.overwrite, .success(_)):
                 break
             case (_, .failure(let error)):
-                if itemName.isCopyRoot, dstAbsolutePath(of: "").isEmpty {
+                if itemName.isCopyRoot, dstAbsolutePath(of: "").lastComponent == nil {
                     try errorCollector.handleError(error, operation: .copyContents)
                     return
                 }

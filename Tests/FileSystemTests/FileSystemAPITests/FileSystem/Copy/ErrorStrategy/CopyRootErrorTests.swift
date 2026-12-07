@@ -288,6 +288,38 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
     }
 
 
+    #if canImport(WinSDK)
+    /// The kind of the source root.
+    enum SourceKind: String, CaseIterable {
+        case file
+        case fileLink
+        case directory
+    }
+
+
+    @Test(arguments: SourceKind.allCases)
+    func `Copying to a missing volume root reports copyContents notFound at the root`(sourceKind: SourceKind) throws {
+
+        // A volume root has no last component, so a file or a symbolic link has no parent directory to make its
+        // temporary item in. No volume has the zero GUID.
+        let dst = #"\\?\Volume{00000000-0000-0000-0000-000000000000}\"# as FilePath
+        let src = switch sourceKind {
+            case .file: try workspace.makeFile(at: "src", contents: "src file")
+            case .fileLink:
+                try workspace.makeSymlink(
+                    at: "src",
+                    pointingTo: workspace.makeFile(at: "target", contents: "target file")
+                )
+            case .directory: try workspace.makeDirectory(at: "src")
+        }
+
+        let report = fileSystem.copyItem(at: src, to: dst, errorStrategy: .collectAndReturn).makeItemErrorReport()
+        try CopyTests.expectReport(report, srcRoot: src, dstRoot: dst, errors: [("", .copyContents, .notFound)])
+
+    }
+    #endif
+
+
     @Test
     func `Aborting when the root cannot be entered leaves its copy empty and without its source times`() throws {
 
