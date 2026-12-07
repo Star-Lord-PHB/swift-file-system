@@ -358,7 +358,8 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
         try fileSystem.copyItem(
             at: link,
             to: target,
-            options: .init(existingTarget: existingTarget, symlinkOption: .copyTarget)
+            followSrcRootSymlink: true,
+            options: .init(existingTarget: existingTarget)
         )
 
         try Support.expectTree(at: parent, matches: snapshot, using: .unchanged.excluding(.accessTime))
@@ -635,7 +636,7 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
         var handler = CopyItemHandler(
             srcRootPath: link,
             dstRootPath: dst,
-            options: .init(symlinkOption: .copyTarget),
+            followSrcRootSymlink: true,
             cancellationToken: .init(),
             errorStrategy: .collectAndReturn
         )

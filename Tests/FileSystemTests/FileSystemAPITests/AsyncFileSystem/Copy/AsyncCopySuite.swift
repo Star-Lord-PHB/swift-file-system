@@ -13,8 +13,9 @@ extension AsyncFileSystemAPITests {
     /// the synchronous `FileSystemAPITests.CopyTests`; these tests only cover what the driver
     /// adds:
     ///
-    /// - forwarding: the roots, the options and the strategy reach the handler, and a copy
-    ///   whose steps are spread over several time slices still produces the exact result;
+    /// - forwarding: the roots, the choice to follow a source root link, the options and the
+    ///   strategy reach the handler, and a copy whose steps are spread over several time slices
+    ///   still produces the exact result;
     /// - the error strategies: every combination of a strategy's associated types crosses the
     ///   driver's generic plumbing unchanged (a typed rethrow, `Never`, a returned result);
     /// - pre-cancellation: a task that is already cancelled gets the strategy's cancelled

@@ -10,6 +10,7 @@ extension AsyncFileSystem {
     public func copyItem<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>(
         at srcPath: FilePath,
         to dstPath: FilePath,
+        followSrcRootSymlink: Bool = false,
         options: FileOperationOptions.CopyItemOptions = .init(),
         errorStrategy: ErrorStrategy = .collectAndThrow
     ) async throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
@@ -32,6 +33,7 @@ extension AsyncFileSystem {
                 var handler = CopyItemHandler(
                     srcRootPath: srcPath,
                     dstRootPath: dstPath,
+                    followSrcRootSymlink: followSrcRootSymlink,
                     options: options,
                     cancellationToken: cancellationToken,
                     errorStrategy: errorStrategy

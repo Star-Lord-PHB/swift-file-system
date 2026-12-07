@@ -180,7 +180,7 @@ extension FileSystem {
     #endif
 
 
-    // Unlike copyItem, moveItem will not merge directories and will not follow symlinks
+    // Unlike copyItem, moveItem never merges directories and has no option to follow a source symlink
     public func moveItem(
         at srcPath: FilePath, 
         to dstPath: FilePath, 

@@ -15,13 +15,17 @@ import SystemPackage
 package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>: ~Copyable {
 
     /// The source root as given by the caller. Only used to describe the operation in the error report; the copy
-    /// itself resolves against ``srcCopyRootPath``, which differs when `symlinkOption` is `.copyTarget`.
+    /// itself resolves against ``srcCopyRootPath``, which differs when ``followSrcRootSymlink`` is `true`.
     package let srcRootPath: FilePath
     package let dstRootPath: FilePath
 
     /// The source root the copy actually reads from: ``srcRootPath``, or its resolved target when
-    /// `symlinkOption` is `.copyTarget`. Assigned once by the first ``copyStep()``.
+    /// ``followSrcRootSymlink`` is `true`. Assigned once by the first ``copyStep()``.
     private var srcCopyRootPath: FilePath
+
+    /// Whether the copy resolves ``srcRootPath`` before reading it, so that a source root that is a link (or on Windows
+    /// a junction or a mount point) is copied as the item it leads to. Items inside the tree are never followed.
+    package let followSrcRootSymlink: Bool
 
     package let options: FileOperationOptions.CopyItemOptions
 
@@ -54,6 +58,7 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
     package init(
         srcRootPath: FilePath,
         dstRootPath: FilePath,
+        followSrcRootSymlink: Bool = false,
         options: FileOperationOptions.CopyItemOptions = .init(),
         cancellationToken: CancellationToken = .init(),
         errorStrategy: ErrorStrategy = .collectAndThrow
@@ -61,6 +66,7 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
         self.srcRootPath = srcRootPath
         self.dstRootPath = dstRootPath
         self.srcCopyRootPath = srcRootPath
+        self.followSrcRootSymlink = followSrcRootSymlink
         self.options = options
         self.cancellationToken = cancellationToken
         self.errorCollector = .init(srcRootPath: srcRootPath, dstRootPath: dstRootPath, strategy: errorStrategy)
@@ -131,12 +137,14 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
     static func copyItem(
         at srcPath: FilePath,
         to dstPath: FilePath,
-        options: FileOperationOptions.CopyItemOptions = .init(),
-        errorStrategy: ErrorStrategy = .collectAndThrow
+        followSrcRootSymlink: Bool,
+        options: FileOperationOptions.CopyItemOptions,
+        errorStrategy: ErrorStrategy
     ) throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
         var handler = Self(
             srcRootPath: srcPath,
             dstRootPath: dstPath,
+            followSrcRootSymlink: followSrcRootSymlink,
             options: options,
             errorStrategy: errorStrategy
         )
@@ -222,7 +230,7 @@ extension CopyItemHandler {
             case .ready:
                 self.state = .copying()
                 try checkCancellationRequest()
-                if options.symlinkOption == .copyTarget {
+                if followSrcRootSymlink {
                     do {
                         srcCopyRootPath = try InternalFS.realpath(of: srcRootPath)
                     } catch {

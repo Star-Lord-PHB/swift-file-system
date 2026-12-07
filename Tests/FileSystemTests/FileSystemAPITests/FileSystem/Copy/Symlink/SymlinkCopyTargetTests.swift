@@ -37,7 +37,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
         let srcTargetSnapshot = try Support.ItemSnapshot.capture(at: srcTarget)
         let linkSnapshot = try Support.ItemSnapshot.capture(at: src)
 
-        try fileSystem.copyItem(at: src, to: dst, options: .init(symlinkOption: .copyTarget))
+        try fileSystem.copyItem(at: src, to: dst, followSrcRootSymlink: true)
 
         try Support.expectItem(at: dst, matches: srcTargetSnapshot, using: .copiedItem)
         try Support.expectItem(at: src, matches: linkSnapshot, using: .unchanged.excluding(.accessTime))
@@ -68,7 +68,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
         let dst = workspace.path("dst-dir")
         let srcTargetSnapshot = try Support.TreeSnapshot.capture(at: srcTargetDir)
 
-        try fileSystem.copyItem(at: src, to: dst, options: .init(symlinkOption: .copyTarget))
+        try fileSystem.copyItem(at: src, to: dst, followSrcRootSymlink: true)
 
         // Only the root link is resolved; "inner-link" must arrive as a symlink, which the
         // tree comparison asserts through its payload.
@@ -87,7 +87,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
             try fileSystem.copyItem(
                 at: src,
                 to: dst,
-                options: .init(symlinkOption: .copyTarget),
+                followSrcRootSymlink: true,
                 errorStrategy: .abortOnError
             )
         }
@@ -108,7 +108,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
             try fileSystem.copyItem(
                 at: src,
                 to: dst,
-                options: .init(symlinkOption: .copyTarget),
+                followSrcRootSymlink: true,
                 errorStrategy: .abortOnError
             )
         }
@@ -126,7 +126,7 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
         let dst = workspace.path("dst")
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
-        try fileSystem.copyItem(at: src, to: dst, options: .init(symlinkOption: .copyTarget))
+        try fileSystem.copyItem(at: src, to: dst, followSrcRootSymlink: true)
 
         try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
 
@@ -144,7 +144,8 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyTargetTests {
         try fileSystem.copyItem(
             at: src,
             to: dst,
-            options: .init(existingTarget: .overwrite, symlinkOption: .copyTarget)
+            followSrcRootSymlink: true,
+            options: .init(existingTarget: .overwrite)
         )
 
         try Support.expectItem(at: dst, matches: srcTargetSnapshot, using: .copiedItem)

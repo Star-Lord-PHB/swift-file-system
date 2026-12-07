@@ -497,7 +497,8 @@ extension FileSystemAPITests.CopyTests.PermissionAndOwnershipCopyTests {
         try fileSystem.copyItem(
             at: link,
             to: dst,
-            options: .init(symlinkOption: .copyTarget, metadataCopyOptions: .all)
+            followSrcRootSymlink: true,
+            options: .init(metadataCopyOptions: .all)
         )
 
         #expect(try Support.ItemMetadata.captureSecurity(at: dst).group == targetGroup)

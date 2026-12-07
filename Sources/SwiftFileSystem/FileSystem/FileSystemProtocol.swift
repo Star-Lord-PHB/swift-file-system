@@ -87,8 +87,9 @@ public protocol FileSystemProtocol: Sendable {
     /// - Parameters:
     ///   - srcPath: The path of the item to copy. It can be a file, a symbolic link or a directory.
     ///   - dstPath: The path of the copy itself. Its parent directory must already exist.
-    ///   - options: What happens to items already at the destination, how a source that is a symbolic link is copied,
-    ///     and which metadata goes with each item.
+    ///   - followSrcRootSymlink: Whether to copy the item that `srcPath` leads to when `srcPath` is a symbolic link, or
+    ///     on Windows a junction or a mount point. The default is `false`.
+    ///   - options: What happens to items already at the destination, and which metadata goes with each item.
     ///   - errorStrategy: What happens when an item fails, and what the call returns or throws.
     /// - Returns: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
     ///   returns. Of the built-in strategies, only
@@ -106,8 +107,8 @@ public protocol FileSystemProtocol: Sendable {
     ///
     /// - Regular files, symbolic links and directories are copied. Other items, such as FIFOs, sockets, device files
     ///   and Windows junctions, are reported as unsupported and left out.
-    /// - A symbolic link inside a copied directory is always copied as a link.
-    ///   ``FileOperationOptions/CopyItemOptions/symlinkOption`` applies only to the source itself.
+    /// - A symbolic link inside a copied directory is always copied as a link. `followSrcRootSymlink` decides only how
+    ///   the item at `srcPath` is copied.
     /// - On Windows, a symbolic link is copied only when the process has `SeCreateSymbolicLinkPrivilege` enabled. The
     ///   copy does not enable it. Without it, each link is reported and left out.
     /// - By default, an existing file or link is replaced, and an existing directory is merged into. A directory and an
@@ -143,6 +144,7 @@ public protocol FileSystemProtocol: Sendable {
     func copyItem<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>(
         at srcPath: FilePath,
         to dstPath: FilePath,
+        followSrcRootSymlink: Bool,
         options: FileOperationOptions.CopyItemOptions,
         errorStrategy: ErrorStrategy
     ) throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned

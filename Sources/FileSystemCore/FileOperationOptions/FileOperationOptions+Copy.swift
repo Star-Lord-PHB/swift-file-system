@@ -4,21 +4,6 @@ import SystemPackage
 
 extension FileOperationOptions {
 
-    /// How a copy treats a source that is a symbolic link
-    ///
-    /// It applies only to the source of the copy. A link inside a copied directory is always copied as a link.
-    ///
-    /// - Seealso: [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
-    public enum CopyItemSymlinkOption: Sendable, Equatable, Hashable {
-        /// Copies the link as a link
-        case copyLink
-        /// Copies the item that the link leads to, following any further links on the way
-        ///
-        /// On Windows, it also follows a source that is a junction or a mount point.
-        case copyTarget
-    }
-
-
     /// What an operation does when an item is already at its destination
     ///
     /// A copy applies it to its destination path and to each item inside a copied directory. A copy does not merge
@@ -175,13 +160,6 @@ extension FileOperationOptions {
         ///
         /// - Seealso: [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>)
         public var existingTarget: CopyTargetExistOption
-        /// How the copy treats its source when the source is a symbolic link
-        ///
-        /// It applies only to the source itself. A link inside a copied directory is always copied as a link. The
-        /// default, ``FileOperationOptions/CopyItemSymlinkOption/copyLink``, copies a source link as a link.
-        ///
-        /// - Seealso: [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
-        public var symlinkOption: CopyItemSymlinkOption
 
         /// The metadata that each copied item takes from its source
         ///
@@ -246,7 +224,6 @@ extension FileOperationOptions {
         /// Creates options for copying a file, a symbolic link or a directory
         /// - Parameters:
         ///   - existingTarget: What the copy does when an item is already at its destination
-        ///   - symlinkOption: How the copy treats its source when the source is a symbolic link
         ///   - metadataCopyOptions: The metadata that each copied item takes from its source
         ///   - preserveSrcAccessTime: Whether to set back the access time of each source item that the copy reads
         ///   - windowsPreserveExactDacl: Whether a copy gets exactly the DACL of its source on Windows
@@ -254,14 +231,12 @@ extension FileOperationOptions {
         ///     symbolic links on Windows
         public init(
             existingTarget: CopyTargetExistOption = .overwrite, 
-            symlinkOption: CopyItemSymlinkOption = .copyLink, 
             metadataCopyOptions: MetadataCopyOptions = .default,
             preserveSrcAccessTime: Bool = false, 
             windowsPreserveExactDacl: Bool = false,
             windowsCopyAlternateDataStreams: Bool = true
         ) {
             self.existingTarget = existingTarget
-            self.symlinkOption = symlinkOption
             self.metadataCopyOptions = metadataCopyOptions
             self.preserveSrcAccessTime = preserveSrcAccessTime
             self.windowsPreserveExactDacl = windowsPreserveExactDacl

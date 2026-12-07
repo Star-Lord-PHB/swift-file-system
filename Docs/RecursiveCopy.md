@@ -1,10 +1,10 @@
 # Recursive Copy
 
-How `copyItem(at:to:options:errorStrategy:)` copies a file, a symbolic link or a whole directory tree, and how its options and error strategy shape the result.
+How `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` copies a file, a symbolic link or a whole directory tree, and how its arguments shape the result.
 
 ## Overview
 
-`copyItem(at:to:options:errorStrategy:)` copies the item at the source path to the destination path. The source can be a file, a symbolic link or a directory. A directory is copied with everything below it.
+`copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` copies the item at the source path to the destination path. The source can be a file, a symbolic link or a directory. A directory is copied with everything below it.
 
 The destination path names the copy itself, and its parent directory must already exist. For example, copying the directory `photos` to `backup/photos` creates `backup/photos`. When `backup` does not exist, nothing is copied.
 
@@ -12,9 +12,10 @@ The copy checks whether the destination is the source directory or a directory i
 
 `FileSystem` copies synchronously, and its copy cannot be cancelled. `AsyncFileSystem` copies asynchronously in short steps, and stops when its task is cancelled (see [Cancellation](<doc:#Cancellation>)). Otherwise the two copy in the same way.
 
-Two arguments shape a copy:
+Three arguments shape a copy:
 
-- `options` is a ``FileOperationOptions/CopyItemOptions``. It says what happens to items already at the destination, and how a source that is a symbolic link is copied. It also selects the metadata that goes with each item. By default, the copy replaces existing items and merges directories, copies links as links, and copies the metadata in ``FileOperationOptions/MetadataCopyOptions/default``.
+- `followSrcRootSymlink` says whether a source that is a symbolic link is copied as the item it leads to. By default, it is copied as a link. Links inside a copied directory are always copied as links (see [Symbolic Links](<doc:#Symbolic-Links>)).
+- `options` is a ``FileOperationOptions/CopyItemOptions``. It says what happens to items already at the destination, and selects the metadata that goes with each item. By default, the copy replaces existing items and merges directories, and copies the metadata in ``FileOperationOptions/MetadataCopyOptions/default``.
 - `errorStrategy` decides what happens when an item fails, and what the call returns or throws. The default, ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, copies everything it can. It throws once at the end if anything failed, even when only some metadata could not be copied. To ignore the failures of some steps, such as copying metadata, use ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``.
 
 Items show up at the destination in two ways:
@@ -41,7 +42,7 @@ The copy handles three types of items, both as the source and inside a directory
 - Symbolic links, copied as links (see [Symbolic Links](<doc:#Symbolic-Links>)).
 - Directories, copied with all their entries.
 
-An item of any other type is not copied. This covers FIFOs, sockets and device files. On Windows, it also covers junctions, mount points and other reparse points that stand for another item. Each such item is reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/unsupported``. Inside a directory, the copy goes on with the other entries, unless the error strategy aborts. When the source itself has such a type, nothing is copied. The one exception is a Windows junction or mount point as the source with ``FileOperationOptions/CopyItemSymlinkOption/copyTarget``, which the copy follows (see [Symbolic Links](<doc:#Symbolic-Links>)).
+An item of any other type is not copied. This covers FIFOs, sockets and device files. On Windows, it also covers junctions, mount points and other reparse points that stand for another item. Each such item is reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/unsupported``. Inside a directory, the copy goes on with the other entries, unless the error strategy aborts. When the source itself has such a type, nothing is copied. The one exception is a Windows junction or mount point as the source with `followSrcRootSymlink` set to `true`, which the copy follows (see [Symbolic Links](<doc:#Symbolic-Links>)).
 
 Other reparse points on Windows, such as cloud file placeholders, are copied as plain files or directories.
 
@@ -55,14 +56,14 @@ A symbolic link inside a copied directory is always copied as a link. The copy n
 
 A copied link stores the same target path as its source, so a relative link stays relative. A link is copied as a link even when its target is missing. On Windows, a link to a directory stays a directory link, and a link to a file stays a file link.
 
-``FileOperationOptions/CopyItemOptions/symlinkOption`` applies only to the source itself. It matters when the source is a link, or on Windows a junction or a mount point (see below):
+`followSrcRootSymlink` decides only how the item at the source path is copied. It matters when that item is a link, or on Windows a junction or a mount point (see below):
 
-- ``FileOperationOptions/CopyItemSymlinkOption/copyLink``, the default, copies the link as a link.
-- ``FileOperationOptions/CopyItemSymlinkOption/copyTarget`` copies the item that the link leads to, following any further links on the way. When that item is a directory, the whole tree below it is copied. The links inside that tree are again copied as links.
+- With `false`, the default, the link is copied as a link.
+- With `true`, the copy follows the link, and any further links on the way, and copies the item it leads to. When that item is a directory, the whole tree below it is copied. The links inside that tree are again copied as links.
 
-With ``FileOperationOptions/CopyItemSymlinkOption/copyTarget``, a link whose target is missing copies nothing. The copy reports it with ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` and ``PlatformErrorKind/notFound``. A link that leads back to itself is reported the same way, with the kind ``PlatformErrorKind/pathResolutionFailed``.
+With `true`, a link whose target is missing copies nothing. The copy reports it with ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` and ``PlatformErrorKind/notFound``. A link that leads back to itself is reported the same way, with the kind ``PlatformErrorKind/pathResolutionFailed``.
 
-Windows junctions and mount points are not symbolic links, and the copy never copies one as it is. Inside a directory, each one is reported as unsupported (see [Supported Item Types](<doc:#Supported-Item-Types>)), and what it points to is not copied. A source that is a junction or a mount point is reported the same way with ``FileOperationOptions/CopyItemSymlinkOption/copyLink``. With ``FileOperationOptions/CopyItemSymlinkOption/copyTarget``, the copy follows it as it follows a link, and copies the directory it leads to.
+Windows junctions and mount points are not symbolic links, and the copy never copies one as it is. Inside a directory, each one is reported as unsupported (see [Supported Item Types](<doc:#Supported-Item-Types>)), and what it points to is not copied. A source that is a junction or a mount point is reported the same way when `followSrcRootSymlink` is `false`. With `true`, the copy follows it as it follows a link, and copies the directory it leads to.
 
 > Important: On Windows, creating a symbolic link takes `SeCreateSymbolicLinkPrivilege`, and the process must have it enabled. The copy does not enable it. A process that holds the privilege but has it disabled can enable it with `AdjustTokenPrivileges` before the copy. Without it, each link fails with the system code 1314 (`ERROR_PRIVILEGE_NOT_HELD`). The link is then reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and not copied.
 
@@ -114,7 +115,7 @@ An existing directory may not let the process write into it. The copy may then o
 
 ## Copying a Directory into Itself
 
-The destination of a directory copy can be the source directory itself, or a directory inside it. It can also be a directory that holds the source. The copy compares the directories themselves, not their paths. So it also finds these cases when a path is spelled another way, for example with `..` or through a symbolic link to a parent directory. With ``FileOperationOptions/CopyItemSymlinkOption/copyTarget``, a source that is a link counts as the directory it leads to.
+The destination of a directory copy can be the source directory itself, or a directory inside it. It can also be a directory that holds the source. The copy compares the directories themselves, not their paths. So it also finds these cases when a path is spelled another way, for example with `..` or through a symbolic link to a parent directory. When `followSrcRootSymlink` is `true`, a source that is a link counts as the directory it leads to.
 
 A directory copied onto itself, such as `photos` to `photos`, is left as it is. With ``FileOperationOptions/CopyTargetExistOption/overwrite`` and ``FileOperationOptions/CopyTargetExistOption/skip``, the copy ends as soon as it finds that the destination is the source. Nothing is written, and this is not reported. The copy reads the metadata of the source directory before that, so a failure to read it is still reported. With ``FileOperationOptions/CopyTargetExistOption/error``, the destination is reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``, as for any other existing directory.
 
@@ -425,7 +426,7 @@ A copy can stop early in three ways. It stops at the failure above, when the err
 
 ## Error Strategies
 
-The `errorStrategy` argument of `copyItem(at:to:options:errorStrategy:)` decides two things. It decides what the copy does with each failure, and what the copy returns or throws at the end. Without this argument, `FileSystem` and `AsyncFileSystem` use ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``.
+The `errorStrategy` argument of `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` decides two things. It decides what the copy does with each failure, and what the copy returns or throws at the end. Without this argument, `FileSystem` and `AsyncFileSystem` use ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``.
 
 For each failure, the copy calls ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/handleError(_:)`` with its ``RecursiveCopyResult/SingleItemError``. The strategy answers with two flags. When `collectError` is `true`, the error goes into the result. When `abort` is `true`, the copy stops and cleans up as described in [Error Handling](<doc:#Error-Handling>).
 

@@ -390,7 +390,8 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         try fileSystem.copyItem(
             at: link,
             to: dst,
-            options: .init(symlinkOption: .copyTarget, metadataCopyOptions: .all)
+            followSrcRootSymlink: true,
+            options: .init(metadataCopyOptions: .all)
         )
 
         #expect(try security(of: dst).group == targetGroup)

@@ -5,8 +5,9 @@ import SwiftAsyncFileSystem
 
 extension AsyncFileSystemAPITests.CopyTests {
 
-    /// The roots, the options and the default strategy reach the handler, and the result of a
-    /// copy that the driver spreads over several time slices is the same as a synchronous one.
+    /// The roots, the choice to follow a source root link, the options and the default strategy
+    /// reach the handler, and the result of a copy that the driver spreads over several time
+    /// slices is the same as a synchronous one.
     @Suite("Forwarding")
     struct CopyForwardingTests {
 
@@ -74,18 +75,34 @@ extension AsyncFileSystemAPITests.CopyTests.CopyForwardingTests {
 
 
     @Test
-    func `Forwards the symlink option`() async throws {
+    func `Forwards the choice to follow a source root link`() async throws {
 
-        let srcTarget = try workspace.makeFile(at: "target.txt", contents: "target contents")
+        let srcTarget = try workspace.makeFile(at: "target", contents: "target contents")
         let src = try workspace.makeSymlink(at: "src-link", pointingTo: srcTarget)
         let dst = workspace.path("dst")
         let srcTargetSnapshot = try Support.ItemSnapshot.capture(at: srcTarget)
 
-        try await asyncFileSystem.copyItem(at: src, to: dst, options: .init(symlinkOption: .copyTarget))
+        try await asyncFileSystem.copyItem(at: src, to: dst, followSrcRootSymlink: true)
 
-        // Under the default `.copyLink` the destination would be a link, so the type check
-        // inside the comparison is what proves the options were forwarded.
+        // Without following, the destination would be a link, so the type check inside the
+        // comparison is what proves `followSrcRootSymlink` was forwarded.
         try Support.expectItem(at: dst, matches: srcTargetSnapshot, using: .copiedItem)
+
+    }
+
+
+    @Test
+    func `Forwards the existing-target option`() async throws {
+
+        let src = try workspace.makeFile(at: "src", contents: "src contents")
+        let dst = try workspace.makeFile(at: "dst", contents: "dst contents")
+        let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)
+
+        try await asyncFileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .skip))
+
+        // Under the default `.overwrite` the destination would take the source contents. The
+        // options reach the handler as one struct, so this one field proves they were forwarded.
+        try Support.expectItem(at: dst, matches: dstSnapshot, using: .unchanged)
 
     }
 
