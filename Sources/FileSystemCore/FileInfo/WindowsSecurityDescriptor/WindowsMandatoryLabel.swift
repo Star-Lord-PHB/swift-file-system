@@ -90,15 +90,11 @@ extension WindowsMandatoryLabel {
         for index in 0 ..< sacl.aceCount {
             let ace = sacl[index]
             guard ace.type == .systemMandatoryLabel else { continue }
-            let rid = ace.permission.sid.withUnsafePSid { psid -> DWORD? in
-                let authority = GetSidIdentifierAuthority(psid)!.pointee.Value
-                guard authority == Self.labelAuthority.Value, GetSidSubAuthorityCount(psid)!.pointee == 1 else {
-                    return nil
-                }
-                return GetSidSubAuthority(psid, 0)!.pointee
+            let (sid, mask) = ace.permission
+            guard sid.identifierAuthority == .mandatoryLabel, sid.subAuthorityCount == 1 else {
+                return nil
             }
-            guard let rid else { return nil }
-            self.init(level: .init(rawValue: rid), policy: .init(rawValue: ace.permission.mask.rawValue), inheritance: ace.flags)
+            self.init(level: .init(rawValue: sid.subAuthorities[0]), policy: .init(rawValue: mask.rawValue), inheritance: ace.flags)
             return
         }
         return nil
@@ -131,7 +127,7 @@ extension WindowsMandatoryLabel {
                     as: ACCESS_MASK.self
                 )
                 let psid = pace + sidOffset
-                var authority = Self.labelAuthority
+                var authority = WindowsSid.IdentifierAuthority.mandatoryLabel.rawValue
                 InitializeSid(psid, &authority, 1)
                 GetSidSubAuthority(psid, 0)!.pointee = level.rawValue
                 return try body(.init(pace: .init(unownedPointer: pace)))
@@ -142,10 +138,6 @@ extension WindowsMandatoryLabel {
             fatalError("Expect error of type \(E.self), but got: \(error)")
         }
     }
-
-
-    /// `SECURITY_MANDATORY_LABEL_AUTHORITY`, whose macro is a brace initializer that Swift cannot import
-    private static var labelAuthority: SID_IDENTIFIER_AUTHORITY { .init(Value: (0, 0, 0, 0, 0, 16)) }
 
 }
 
