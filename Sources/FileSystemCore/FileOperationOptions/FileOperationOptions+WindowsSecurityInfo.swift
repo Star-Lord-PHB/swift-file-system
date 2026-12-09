@@ -322,9 +322,9 @@ extension FileOperationOptions {
         package var accessRequiredBySetSecurityInfo: WindowsAccessMask {
             var access = self.accessRequiredBySetKernelObjectSecurity
             // Except for an update of the owner and group alone, `SetSecurityInfo` reads the current security
-            // descriptor to merge the inherited entries, and the attributes of the item to tell whether it is a
-            // directory whose subtree it updates as well. Without FILE_READ_ATTRIBUTES it silently skips the
-            // subtree.
+            // descriptor to merge the inherited entries. Updating the mandatory label of a directory without
+            // FILE_READ_ATTRIBUTES also silently skips its subtree. The other members pass their entries on without
+            // it, but it is asked for along with them anyway, as an open of the path always holds it.
             let saclAndDaclFlags = [
                 .dacl, .auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId, .accessFilters,
             ] as Self
