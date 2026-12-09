@@ -268,8 +268,8 @@ extension FileSystemTestSupport {
 
 
     /// Writes the entries of the kinds in `members` from the SACL of `sddl` through the propagating
-    /// `SetNamedSecurityInfoW`, which needs no privilege for the mandatory label and the resource
-    /// attributes. Returns the Win32 error.
+    /// `SetNamedSecurityInfoW`, which needs no privilege for the mandatory label, the resource
+    /// attributes and the access filters. Returns the Win32 error.
     static func writeNativeWindowsSacl(
         fromSddl sddl: String,
         members: FileOperationOptions.WindowsSecurityInfoMembers,

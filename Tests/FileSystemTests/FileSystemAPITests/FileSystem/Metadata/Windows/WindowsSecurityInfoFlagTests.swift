@@ -29,7 +29,9 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
             (.auditEntries, DWORD(SACL_SECURITY_INFORMATION)),
             (.mandatoryLabel, DWORD(LABEL_SECURITY_INFORMATION)),
             (.resourceAttributes, DWORD(ATTRIBUTE_SECURITY_INFORMATION)),
-            (.scopedPolicyId, DWORD(SCOPE_SECURITY_INFORMATION))
+            (.scopedPolicyId, DWORD(SCOPE_SECURITY_INFORMATION)),
+            (.processTrustLabel, DWORD(PROCESS_TRUST_LABEL_SECURITY_INFORMATION)),
+            (.accessFilters, DWORD(ACCESS_FILTER_SECURITY_INFORMATION))
         ] as [(Members, DWORD)]
     )
     func `Query members map to native security information`(
@@ -53,12 +55,22 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
                 .auditEntries,
                 .mandatoryLabel,
                 .resourceAttributes,
-                .scopedPolicyId
+                .scopedPolicyId,
+                .processTrustLabel,
+                .accessFilters
             ]
         )
         #expect(
-            Members.allExceptAuditEntries
-                == [.owner, .group, .dacl, .mandatoryLabel, .resourceAttributes, .scopedPolicyId]
+            Members.allExceptAuditEntries == [
+                .owner,
+                .group,
+                .dacl,
+                .mandatoryLabel,
+                .resourceAttributes,
+                .scopedPolicyId,
+                .processTrustLabel,
+                .accessFilters
+            ]
         )
 
     }
@@ -71,8 +83,19 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
             (.mandatoryLabel, .readControl),
             (.resourceAttributes, .readControl),
             (.scopedPolicyId, .readControl),
+            (.processTrustLabel, .readControl),
+            (.accessFilters, .readControl),
             (
-                [.owner, .group, .dacl, .mandatoryLabel, .resourceAttributes, .scopedPolicyId],
+                [
+                    .owner,
+                    .group,
+                    .dacl,
+                    .mandatoryLabel,
+                    .resourceAttributes,
+                    .scopedPolicyId,
+                    .processTrustLabel,
+                    .accessFilters
+                ],
                 .readControl
             ),
             (.auditEntries, [.readControl, .accessSystemSecurity]),
@@ -100,6 +123,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
             (.mandatoryLabel, .writeOwner, [.writeOwner, .readControl, .readAttributes]),
             (.dacl, .writeDAC, [.writeDAC, .readControl, .readAttributes]),
             (.resourceAttributes, .writeDAC, [.writeDAC, .readControl, .readAttributes]),
+            (.accessFilters, .writeDAC, [.writeDAC, .readControl, .readAttributes]),
             (
                 .auditEntries,
                 .accessSystemSecurity,

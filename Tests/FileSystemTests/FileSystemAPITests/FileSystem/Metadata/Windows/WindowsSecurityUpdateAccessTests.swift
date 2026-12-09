@@ -31,6 +31,7 @@ extension FileSystemAPITests.MetadataTests {
             case group
             case mandatoryLabel
             case resourceAttributes
+            case accessFilters
             case dacl
         }
 
@@ -50,6 +51,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityUpdateAccessTests {
             (.group, .writeOwner),
             (.mandatoryLabel, [.writeOwner, .readControl, .readAttributes]),
             (.resourceAttributes, [.writeDAC, .readControl, .readAttributes]),
+            (.accessFilters, [.writeDAC, .readControl, .readAttributes]),
             (.dacl, [.writeDAC, .readControl, .readAttributes])
         ] as [(Member, WindowsAccessMask)],
         [true, false]
@@ -70,6 +72,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityUpdateAccessTests {
         let attributes = try Support.makeWindowsSacl(
             fromSddl: "S:(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
         )
+        let filters = try Support.makeWindowsSacl(fromSddl: "S:(FL;;FA;;;WD;(Member_of {SID(WD)}))")
         try Support.setProtectedNativeWindowsDacl(restrictedDacl, at: path, followSymlink: true)
 
         let request = switch member {
@@ -77,6 +80,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityUpdateAccessTests {
             case .group:                .init(group: security.group)
             case .mandatoryLabel:       .init(mandatoryLabel: .set(.init(level: .low)))
             case .resourceAttributes:   .init(resourceAttributes: .replace(attributes))
+            case .accessFilters:        .init(accessFilters: .replace(filters))
             case .dacl:                 .init(dacl: .replace(restrictedDacl))
         } as FileOperationOptions.WindowsSecurityInfoUpdateRequest
         try fileSystem.setSecurityInfo(forItemAt: path, with: request, followSymlink: followSymlink)

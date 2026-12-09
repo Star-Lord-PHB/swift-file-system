@@ -136,6 +136,41 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityPropagationTests {
     }
 
 
+    @Test
+    func `Replacing the access filters of a directory passes them on to the existing subtree`() throws {
+
+        let tree = try makeTree()
+        let filters = try Support.makeWindowsSacl(
+            fromSddl: "S:(FL;OICI;FA;;;WD;(Member_of {SID(WD)}))"
+        )
+
+        try fileSystem.setSecurityInfo(
+            forItemAt: tree.directory,
+            with: .init(accessFilters: .replace(filters))
+        )
+
+        let inheritedFileFilters = try Support.windowsSaclSnapshot(
+            fromSddl: "S:(FL;ID;FA;;;WD;(Member_of {SID(WD)}))"
+        )
+        let inheritedDirectoryFilters = try Support.windowsSaclSnapshot(
+            fromSddl: "S:(FL;OICIID;FA;;;WD;(Member_of {SID(WD)}))"
+        )
+        Support.expectWindowsAcl(
+            try captureSacl(at: tree.file, querying: .accessFilters),
+            matches: inheritedFileFilters
+        )
+        Support.expectWindowsAcl(
+            try captureSacl(at: tree.sub, querying: .accessFilters),
+            matches: inheritedDirectoryFilters
+        )
+        Support.expectWindowsAcl(
+            try captureSacl(at: tree.grandchild, querying: .accessFilters),
+            matches: inheritedFileFilters
+        )
+
+    }
+
+
     // NOTE: the items created after the update show the inherited entries the directory now passes on.
     @Test
     func `Replacing the DACL of a directory updates the inherited entries of the existing subtree`() throws {

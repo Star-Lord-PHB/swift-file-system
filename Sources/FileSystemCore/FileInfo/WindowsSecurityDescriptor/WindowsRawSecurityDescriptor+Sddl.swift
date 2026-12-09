@@ -94,9 +94,9 @@ extension WindowsRawSecurityDescriptor.View {
     ///   entry. It has the error code Windows reports, such as `ERROR_INVALID_ACL` for an entry type that SDDL has no
     ///   token for or an entry in the wrong ACL. A conditional entry whose data starts with something other than the
     ///   `artx` signature, or is the signature alone, gives `ERROR_INVALID_ACE_CONDITION`.
-    ///   It has no system code for an `XA`, `XD` or `ZA` entry in the DACL, or an `XU` entry in the SACL, whose
-    ///   condition is empty (nothing but one or more zero bytes after its `artx` signature). Windows cannot convert
-    ///   these either.
+    ///   It has no system code for an `XA`, `XD` or `ZA` entry in the DACL, or an `XU` or `FL` entry in the SACL,
+    ///   whose condition is empty (nothing but one or more zero bytes after its `artx` signature). Windows cannot
+    ///   convert these either.
     ///   The descriptor of an item on NTFS can hold entries of both kinds.
     ///
     /// Windows does the conversion. Each SACL member only includes the entries of its kind, as when querying an item
@@ -177,7 +177,7 @@ extension WindowsRawSecurityDescriptor.View {
         if members.contains(.auditEntries) {
             saclTypes.append(.systemAuditCallBack)
         }
-        if members.rawValue & DWORD(ACCESS_FILTER_SECURITY_INFORMATION) != 0 {
+        if members.contains(.accessFilters) {
             saclTypes.append(.systemAccessFilter)
         }
         guard !saclTypes.isEmpty, let acl = sacl.value else {

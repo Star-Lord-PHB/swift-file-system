@@ -1,5 +1,6 @@
 #if canImport(WinSDK)
 
+import Foundation
 import Testing
 import SwiftFileSystem
 import PlatformCLib
@@ -82,15 +83,16 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     }
 
 
-    /// Gives the item a label and a resource attribute, so a query that leaves them out differs from
-    /// Win32's.
-    private func addLabelAndResourceAttribute(
+    /// Gives the item a label, a resource attribute and an access filter, so a query that leaves them
+    /// out differs from Win32's. The access filter applies to everyone and keeps every access.
+    private func addSaclEntries(
         at path: FilePath,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
         try Support.setNativeWindowsSacl(
-            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))",
-            members: [.mandatoryLabel, .resourceAttributes],
+            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
+                + "(FL;;FA;;;WD;(Member_of {SID(WD)}))",
+            members: [.mandatoryLabel, .resourceAttributes, .accessFilters],
             at: path,
             sourceLocation: sourceLocation
         )
@@ -101,7 +103,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `Default file query matches Win32`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try addLabelAndResourceAttribute(at: path)
+        try addSaclEntries(at: path)
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -116,7 +118,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `Default dir query matches Win32`() throws {
 
         let path = try workspace.makeDirectory(at: "directory")
-        try addLabelAndResourceAttribute(at: path)
+        try addSaclEntries(at: path)
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -190,7 +192,9 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
             [.mandatoryLabel, .resourceAttributes],
             [BYTE(SYSTEM_MANDATORY_LABEL_ACE_TYPE), BYTE(SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE)]
         ),
-        (.scopedPolicyId, [])
+        (.accessFilters, [BYTE(SYSTEM_ACCESS_FILTER_ACE_TYPE)]),
+        (.scopedPolicyId, []),
+        (.processTrustLabel, [])
     ] as [(FileOperationOptions.WindowsSecurityInfoMembers, [BYTE])])
     func `SACL member queries return only the entries of the queried kinds`(
         _ members: FileOperationOptions.WindowsSecurityInfoMembers,
@@ -198,7 +202,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     ) throws {
 
         let path = try workspace.makeFile(at: "file")
-        try addLabelAndResourceAttribute(at: path)
+        try addSaclEntries(at: path)
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path, querying: members)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -218,7 +222,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `Default query succeeds with read control as the only security right`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try addLabelAndResourceAttribute(at: path)
+        try addSaclEntries(at: path)
         let restrictedDacl = try Support.makeWindowsOwnerRightsDacl(
             ownerRights: [.readControl, .synchronize, .readAttributes],
             currentUserRights: [.synchronize, .readAttributes]
@@ -230,6 +234,36 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         let expected = try captureSecuritySnapshot(at: path)
 
         Support.expectWindowsSecurity(actual, matches: expected)
+
+    }
+
+
+    // NOTE: no one can write a process trust label, so the test reads the one on an execution alias
+    // of the current user and writes nothing; hosts without aliases, such as containers, cancel it.
+    @Test(arguments: [.processTrustLabel, .allExceptAuditEntries] as [FileOperationOptions.WindowsSecurityInfoMembers])
+    func `A query with the process trust label returns the trust label of an execution alias`(
+        _ members: FileOperationOptions.WindowsSecurityInfoMembers
+    ) throws {
+
+        guard let localAppData = ProcessInfo.processInfo.environment["LOCALAPPDATA"] else {
+            try Test.cancel("LOCALAPPDATA is not set")
+        }
+        let windowsApps = FilePath(localAppData).appending("Microsoft").appending("WindowsApps")
+        guard try Support.itemExistsNoFollow(at: windowsApps) else {
+            try Test.cancel("\(windowsApps) does not exist")
+        }
+        let entries = try fileSystem.contentsOfDirectory(at: windowsApps)
+        guard let aliasName = entries.first(where: { $0.name.extension == "exe" })?.name else {
+            try Test.cancel("\(windowsApps) holds no execution alias")
+        }
+        let alias = windowsApps.appending(aliasName)
+        let expected = try captureSecuritySnapshot(at: alias, querying: members)
+        try #require(expected.sacl.aces.contains { $0.type == BYTE(SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE) })
+
+        let descriptor = try fileSystem.securityInfo(ofItemAt: alias, querying: members, followSymlink: false)
+        let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
+
+        Support.expectWindowsSecurity(actual, matches: expected, comparing: members)
 
     }
 

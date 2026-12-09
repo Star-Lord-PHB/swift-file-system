@@ -8,9 +8,9 @@ extension FileOperationOptions {
 
     /// Members of a Windows security descriptor to query
     ///
-    /// The SACL holds four kinds of entries that Windows reads and writes separately: the audit entries, the mandatory
-    /// label, the resource attributes and the scoped policy ID. The SACL of a security descriptor queried with any of
-    /// them only holds the entries of the queried kinds.
+    /// The SACL holds six kinds of entries that Windows reads separately: the audit entries, the mandatory label, the
+    /// resource attributes, the scoped policy ID, the process trust label and the access filters. The SACL of a
+    /// security descriptor queried with any of them only holds the entries of the queried kinds.
     public struct WindowsSecurityInfoMembers: Sendable, OptionSet {
         public let rawValue: DWORD
         public init(rawValue: DWORD) {
@@ -35,12 +35,19 @@ extension FileOperationOptions {
         public static let resourceAttributes: Self = .init(.resourceAttributes)
         /// Scoped policy ID in the SACL of the file
         public static let scopedPolicyId: Self = .init(.scopedPolicyId)
+        /// Process trust label in the SACL of the file
+        public static let processTrustLabel: Self = .init(.processTrustLabel)
+        /// Access filters in the SACL of the file
+        public static let accessFilters: Self = .init(.accessFilters)
         /// All members of the security descriptor
         public static var all: Self { [.allExceptAuditEntries, .auditEntries] }
         /// All members of the security descriptor except the audit entries, i.e. all members that `READ_CONTROL`
         /// alone can query
         public static var allExceptAuditEntries: Self {
-            [.owner, .group, .dacl, .mandatoryLabel, .resourceAttributes, .scopedPolicyId]
+            [
+                .owner, .group, .dacl, .mandatoryLabel, .resourceAttributes, .scopedPolicyId, .processTrustLabel,
+                .accessFilters,
+            ]
         }
         /// The `SECURITY_INFORMATION` that queries these members
         package var securityInfoFlags: WindowsSecurityInfoFlags {
@@ -51,8 +58,9 @@ extension FileOperationOptions {
 
     /// How to update the security descriptor of a file on Windows
     ///
-    /// Only the members not left as `nil` / `.noChange` are written. The four kinds of entries in the SACL are updated
-    /// separately, and the kinds left as `.noChange` are kept.
+    /// Only the members not left as `nil` / `.noChange` are written. The kinds of entries in the SACL are updated
+    /// separately, and the kinds left as `.noChange` are kept. There is no member for the process trust label, since
+    /// Windows refuses to update it.
     ///
     /// Updating any member except the owner and group of a directory also updates the inherited entries of that kind
     /// in the whole subtree.
@@ -87,9 +95,13 @@ extension FileOperationOptions {
         /// Updating it requires `ACCESS_SYSTEM_SECURITY`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`, and thus
         /// `SeSecurityPrivilege`.
         public var scopedPolicyId: WindowsSaclEntriesUpdateRequest
+        /// How to update the access filters in the SACL
+        ///
+        /// Updating them requires `WRITE_DAC`, `READ_CONTROL` and `FILE_READ_ATTRIBUTES`.
+        public var accessFilters: WindowsSaclEntriesUpdateRequest
 
         /// Creates a request that updates the given members and leaves the rest unchanged.
-        @_lifetime(copy dacl, copy auditEntries, copy resourceAttributes, copy scopedPolicyId)
+        @_lifetime(copy dacl, copy auditEntries, copy resourceAttributes, copy scopedPolicyId, copy accessFilters)
         public init(
             owner: PlatformIdentity? = nil,
             group: PlatformIdentity? = nil,
@@ -97,7 +109,8 @@ extension FileOperationOptions {
             auditEntries: WindowsAuditEntriesUpdateRequest = .noChange,
             mandatoryLabel: WindowsMandatoryLabelUpdateRequest = .noChange,
             resourceAttributes: WindowsSaclEntriesUpdateRequest = .noChange,
-            scopedPolicyId: WindowsSaclEntriesUpdateRequest = .noChange
+            scopedPolicyId: WindowsSaclEntriesUpdateRequest = .noChange,
+            accessFilters: WindowsSaclEntriesUpdateRequest = .noChange
         ) {
             self.owner = owner
             self.group = group
@@ -106,6 +119,7 @@ extension FileOperationOptions {
             self.mandatoryLabel = mandatoryLabel
             self.resourceAttributes = resourceAttributes
             self.scopedPolicyId = scopedPolicyId
+            self.accessFilters = accessFilters
         }
     }
 
@@ -156,7 +170,7 @@ extension FileOperationOptions {
     /// Windows keeps a single protection state for the whole SACL, which is updated along with the audit entries:
     /// - Besides the audit entries, a protected SACL also stops the file from receiving the mandatory label of the
     ///   parent directory: a label inherited earlier is removed once the parent directory changes its label. The
-    ///   resource attributes and the scoped policy ID are inherited regardless of the protection.
+    ///   resource attributes, the scoped policy ID and the access filters are inherited regardless of the protection.
     /// - Unprotecting the SACL only brings back the inherited audit entries. A label removed while the SACL was
     ///   protected stays removed until the label is written again.
     /// - The protection cannot be updated without the audit entries. To keep them, pass the SACL of a security
@@ -199,7 +213,7 @@ extension FileOperationOptions {
     }
 
 
-    /// How to update the resource attributes or the scoped policy ID in the SACL of a file on Windows
+    /// How to update the resource attributes, scoped policy ID or access filters in the SACL of a file on Windows
     ///
     /// Unlike the audit entries, these entries are inherited from the parent directory regardless of the protection
     /// of the SACL.
@@ -268,6 +282,10 @@ extension FileOperationOptions {
         package static let resourceAttributes: Self = .init(rawValue: DWORD(ATTRIBUTE_SECURITY_INFORMATION))
         /// `SCOPE_SECURITY_INFORMATION`
         package static let scopedPolicyId: Self = .init(rawValue: DWORD(SCOPE_SECURITY_INFORMATION))
+        /// `PROCESS_TRUST_LABEL_SECURITY_INFORMATION`
+        package static let processTrustLabel: Self = .init(rawValue: DWORD(PROCESS_TRUST_LABEL_SECURITY_INFORMATION))
+        /// `ACCESS_FILTER_SECURITY_INFORMATION`
+        package static let accessFilters: Self = .init(rawValue: DWORD(ACCESS_FILTER_SECURITY_INFORMATION))
         /// `PROTECTED_DACL_SECURITY_INFORMATION`
         package static let protectedDacl: Self = .init(rawValue: DWORD(PROTECTED_DACL_SECURITY_INFORMATION))
         /// `UNPROTECTED_DACL_SECURITY_INFORMATION`
@@ -289,10 +307,12 @@ extension FileOperationOptions {
 
         /// The access a handle needs for updating these members with `SetKernelObjectSecurity`, which is also what
         /// `SetFileSecurityW` asks for
+        ///
+        /// The process trust label is left out, since Windows refuses to update it.
         package var accessRequiredBySetKernelObjectSecurity: WindowsAccessMask {
             var access = [] as WindowsAccessMask
             if !self.isDisjoint(with: [.owner, .group, .mandatoryLabel]) { access.insert(.writeOwner) }
-            if !self.isDisjoint(with: [.dacl, .resourceAttributes]) { access.insert(.writeDAC) }
+            if !self.isDisjoint(with: [.dacl, .resourceAttributes, .accessFilters]) { access.insert(.writeDAC) }
             if !self.isDisjoint(with: [.auditEntries, .scopedPolicyId]) { access.insert(.accessSystemSecurity) }
             return access
         }
@@ -305,7 +325,10 @@ extension FileOperationOptions {
             // descriptor to merge the inherited entries, and the attributes of the item to tell whether it is a
             // directory whose subtree it updates as well. Without FILE_READ_ATTRIBUTES it silently skips the
             // subtree.
-            if !self.isDisjoint(with: [.dacl, .auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId]) {
+            let saclAndDaclFlags = [
+                .dacl, .auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId, .accessFilters,
+            ] as Self
+            if !self.isDisjoint(with: saclAndDaclFlags) {
                 access.formUnion([.readControl, .readAttributes])
             }
             // Updating the protection of the SACL requires ACCESS_SYSTEM_SECURITY whichever kind of SACL entries is
@@ -382,8 +405,15 @@ extension FileOperationOptions.WindowsSecurityInfoUpdateRequest {
             case .noChange: break
             case .replace:  flags.insert(.scopedPolicyId)
         }
+        switch accessFilters {
+            case .noChange: break
+            case .replace:  flags.insert(.accessFilters)
+        }
 
-        guard !flags.isDisjoint(with: [.auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId]) else {
+        let saclFlags = [
+            .auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId, .accessFilters,
+        ] as FileOperationOptions.WindowsSecurityInfoFlags
+        guard !flags.isDisjoint(with: saclFlags) else {
             return try body(flags, daclView, nil, owner?.rawId, group?.rawId)
         }
 
@@ -401,6 +431,9 @@ extension FileOperationOptions.WindowsSecurityInfoUpdateRequest {
         }
         if case .replace(let acl) = scopedPolicyId {
             acl.forEach { if $0.type == .systemScopedPolicyId { sacl.appendAce($0) } }
+        }
+        if case .replace(let acl) = accessFilters {
+            acl.forEach { if $0.type == .systemAccessFilter { sacl.appendAce($0) } }
         }
         return try body(flags, daclView, sacl.view, owner?.rawId, group?.rawId)
 

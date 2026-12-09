@@ -87,15 +87,16 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
 extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
 
-    // NOTE: the item has a label and a resource attribute, so a query that leaves them out differs
-    // from Win32's.
+    // NOTE: the item has a label, a resource attribute and an access filter, so a query that leaves
+    // them out differs from Win32's; the access filter applies to everyone and keeps every access.
     @Test
     func `Default query matches Win32`() throws {
 
         let path = try workspace.makeFile(at: "file")
         try Support.setNativeWindowsSacl(
-            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))",
-            members: [.mandatoryLabel, .resourceAttributes],
+            fromSddl: "S:(ML;;NW;;;LW)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
+                + "(FL;;FA;;;WD;(Member_of {SID(WD)}))",
+            members: [.mandatoryLabel, .resourceAttributes, .accessFilters],
             at: path
         )
         let handle = try ReadFileHandle(forFileAt: path)

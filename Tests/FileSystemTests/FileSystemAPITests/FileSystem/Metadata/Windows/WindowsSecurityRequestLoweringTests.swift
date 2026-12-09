@@ -8,13 +8,14 @@ import PlatformCLib
 private typealias Request = FileOperationOptions.WindowsSecurityInfoUpdateRequest
 private typealias Flags = FileOperationOptions.WindowsSecurityInfoFlags
 
-/// One entry of every kind a SACL may hold, including the process trust label and the access
-/// filter, which no member of the request writes.
+/// One entry of every kind a SACL may hold, including the process trust label, which no member of
+/// the request writes.
 private let mixedSaclSddl = "S:(AU;SA;FA;;;WD)(ML;;NW;;;HI)(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
     + "(SP;;;;;S-1-17-1)(TL;;0x20003;;;S-1-19-512-8192)(FL;;0x81;;;WD;(Member_of {SID(BA)}))"
 private let auditSddl = "(AU;SA;FA;;;WD)"
 private let attributeSddl = "(RA;;;;;WD;(\"Project\",TS,0,\"Windows\"))"
 private let scopeSddl = "(SP;;;;;S-1-17-1)"
+private let accessFilterSddl = "(FL;;0x81;;;WD;(Member_of {SID(BA)}))"
 
 
 
@@ -47,6 +48,8 @@ extension FileSystemAPITests.MetadataTests {
             case attributesRemoveAll
             case scopeReplace
             case scopeRemoveAll
+            case accessFiltersReplace
+            case accessFiltersRemoveAll
 
 
             /// Provides the request of this shape to the closure. An ACL or identity in the request is
@@ -77,6 +80,8 @@ extension FileSystemAPITests.MetadataTests {
                     case .attributesRemoveAll:      Request(resourceAttributes: .removeAll)
                     case .scopeReplace:             Request(scopedPolicyId: .replace(acl))
                     case .scopeRemoveAll:           Request(scopedPolicyId: .removeAll)
+                    case .accessFiltersReplace:     Request(accessFilters: .replace(acl))
+                    case .accessFiltersRemoveAll:   Request(accessFilters: .removeAll)
                 }
                 return body(request)
             }
@@ -88,6 +93,7 @@ extension FileSystemAPITests.MetadataTests {
             case auditEntries
             case resourceAttributes
             case scopedPolicyId
+            case accessFilters
             case allKinds
             case allKindsWithLabel
         }
@@ -137,7 +143,9 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityRequestLoweringTests {
             (.attributesReplace, .resourceAttributes),
             (.attributesRemoveAll, .resourceAttributes),
             (.scopeReplace, .scopedPolicyId),
-            (.scopeRemoveAll, .scopedPolicyId)
+            (.scopeRemoveAll, .scopedPolicyId),
+            (.accessFiltersReplace, .accessFilters),
+            (.accessFiltersRemoveAll, .accessFilters)
         ] as [(Shape, Flags)]
     )
     func `Lowering flags the updated members and the protection`(
@@ -192,8 +200,9 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityRequestLoweringTests {
         (.auditEntries, "S:\(auditSddl)"),
         (.resourceAttributes, "S:\(attributeSddl)"),
         (.scopedPolicyId, "S:\(scopeSddl)"),
-        (.allKinds, "S:\(auditSddl)\(attributeSddl)\(scopeSddl)"),
-        (.allKindsWithLabel, "S:\(auditSddl)(ML;;NW;;;LW)\(attributeSddl)\(scopeSddl)")
+        (.accessFilters, "S:\(accessFilterSddl)"),
+        (.allKinds, "S:\(auditSddl)\(attributeSddl)\(scopeSddl)\(accessFilterSddl)"),
+        (.allKindsWithLabel, "S:\(auditSddl)(ML;;NW;;;LW)\(attributeSddl)\(scopeSddl)\(accessFilterSddl)")
     ] as [(SaclTarget, String)])
     func `Lowering merges only the entries of the updated kinds into the SACL`(
         _ target: SaclTarget,
@@ -205,18 +214,21 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityRequestLoweringTests {
             case .auditEntries:         Request(auditEntries: .replace(mixed))
             case .resourceAttributes:   Request(resourceAttributes: .replace(mixed))
             case .scopedPolicyId:       Request(scopedPolicyId: .replace(mixed))
+            case .accessFilters:        Request(accessFilters: .replace(mixed))
             case .allKinds:
                 Request(
                     auditEntries: .replace(mixed),
                     resourceAttributes: .replace(mixed),
-                    scopedPolicyId: .replace(mixed)
+                    scopedPolicyId: .replace(mixed),
+                    accessFilters: .replace(mixed)
                 )
             case .allKindsWithLabel:
                 Request(
                     auditEntries: .replace(mixed),
                     mandatoryLabel: .set(.init(level: .low)),
                     resourceAttributes: .replace(mixed),
-                    scopedPolicyId: .replace(mixed)
+                    scopedPolicyId: .replace(mixed),
+                    accessFilters: .replace(mixed)
                 )
         }
 
@@ -227,7 +239,15 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityRequestLoweringTests {
     }
 
 
-    @Test(arguments: [.auditRemoveAll, .labelRemove, .attributesRemoveAll, .scopeRemoveAll] as [Shape])
+    @Test(
+        arguments: [
+            .auditRemoveAll,
+            .labelRemove,
+            .attributesRemoveAll,
+            .scopeRemoveAll,
+            .accessFiltersRemoveAll
+        ] as [Shape]
+    )
     func `Lowering removes the entries of a kind with an empty SACL, not a NULL one`(_ shape: Shape) {
 
         let aceCount = shape.withRequest { request in

@@ -70,14 +70,15 @@ extension PlatformTypesAPITests.WindowsSecurityTests {
 
 extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSddlTests {
 
-    /// An owner, a group, a protected DACL and a SACL with one entry of each of the four kinds, so that each member
+    /// An owner, a group, a protected DACL and a SACL with one entry of each of the six kinds, so that each member
     /// writes something different.
     private static let fullSddl =
         #"O:BAG:SYD:PAI(A;;FA;;;BA)S:AI(AU;SA;FA;;;WD)(ML;;NW;;;LW)(RA;;;;;WD;("Secrecy",TU,0x0,3))(SP;;;;;S-1-17-1)"#
+        + "(TL;;0x1f01a9;;;S-1-19-512-4096)(FL;;FA;;;WD;(Member_of {SID(WD)}))"
 
     private static let memberSets: [Members] = [
         .owner, .group, .dacl, .auditEntries, .mandatoryLabel, .resourceAttributes, .scopedPolicyId,
-        .allExceptAuditEntries, .all, [],
+        .processTrustLabel, .accessFilters, .allExceptAuditEntries, .all, [],
     ]
 
     /// `S-1-1-0` (Everyone) as stored in an entry
@@ -273,7 +274,6 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
     ] {
         let objectFlagsWithoutObjectTypes = [0, 0, 0, 0] as [UInt8]
         let objectFlagsWithObjectType = [1, 0, 0, 0] as [UInt8]
-        let accessFilters = Members(rawValue: DWORD(ACCESS_FILTER_SECURITY_INFORMATION))
         let emptyConditionAccessAllowed = makeRawAce(
             type: BYTE(ACCESS_ALLOWED_CALLBACK_ACE_TYPE),
             body: everyoneSidBytes + emptyCondition
@@ -314,7 +314,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
                 .sacl,
                 BYTE(ACL_REVISION),
                 [makeRawAce(type: BYTE(SYSTEM_ACCESS_FILTER_ACE_TYPE), mask: 1, body: everyoneSidBytes + emptyCondition)],
-                accessFilters
+                .accessFilters
             ),
             (
                 .dacl,
@@ -609,6 +609,8 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
             (.mandatoryLabel, "S:AI(ML;;NW;;;LW)"),
             (.resourceAttributes, #"S:AI(RA;;;;;WD;("Secrecy",TU,0x0,3))"#),
             (.scopedPolicyId, "S:AI(SP;;;;;S-1-17-1)"),
+            (.processTrustLabel, "S:AI(TL;;0x1f01a9;;;S-1-19-512-4096)"),
+            (.accessFilters, "S:AI(FL;;FA;;;WD;(Member_of {SID(WD)}))"),
         ] as [(Members, String)]
     )
     func `Each SACL member includes only the entries of its kind`(_ member: Members, _ expected: String) throws {
@@ -667,7 +669,9 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
         )
 
         let withAuditEntries = try descriptor.sddl(including: .auditEntries)
-        let withOtherSaclMembers = try descriptor.sddl(including: [.mandatoryLabel, .resourceAttributes, .scopedPolicyId])
+        let withOtherSaclMembers = try descriptor.sddl(
+            including: [.mandatoryLabel, .resourceAttributes, .scopedPolicyId, .processTrustLabel, .accessFilters]
+        )
 
         #expect(withAuditEntries == "S:(AL;SA;FA;;;WD)")
         #expect(withOtherSaclMembers == "S:")
@@ -727,7 +731,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
     ) throws {
 
         let descriptor = Self.makeDescriptor(holding: entry)
-        // Entries in the SACL that are not labels, resource attributes or scoped policy IDs count as audit entries.
+        // Entries in the SACL that belong to none of the other SACL members count as audit entries.
         let isInSacl = !descriptor.sacl.isAbsent
         let otherMembers = Members.all.subtracting(isInSacl ? .auditEntries : .dacl)
 
