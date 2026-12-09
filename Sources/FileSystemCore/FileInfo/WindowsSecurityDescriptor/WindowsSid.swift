@@ -58,9 +58,9 @@ public struct WindowsSid: @unchecked Sendable {
     /// returns (`S-1-0x5-18` converts to `S-1-5-18`), SDDL SID constants such as `BA` are accepted, and a
     /// sub-authority larger than `UInt32.max` is clamped to `UInt32.max`.
     ///
-    /// Returns `nil` if Windows cannot convert `string`, or if the result is not a valid SID (such as one with more
-    /// than 15 sub-authorities). Windows cannot parse the string form of a SID without sub-authorities (such as
-    /// `S-1-5`), so this initializer returns `nil` for it as well.
+    /// Returns `nil` if `string` contains a null character, if Windows cannot convert `string`, or if the result is
+    /// not a valid SID (such as one with more than 15 sub-authorities). Windows cannot parse the string form of a SID
+    /// without sub-authorities (such as `S-1-5`), so this initializer returns `nil` for it as well.
     public init?(string: String) {
         guard let sidPtr = try? Self.psid(fromString: string) else {
             return nil
@@ -443,6 +443,11 @@ extension WindowsSid {
 
 
     package static func psid(fromString sidStr: String) throws(LowLevelError) -> UnsafeOwnedAutoResource {
+
+        // Windows reads the string up to the first null character, so the rest would be dropped without an error.
+        guard !sidStr.utf16.contains(0) else {
+            throw LowLevelError(kind: .invalidInput)
+        }
 
         var sidPtr = nil as PSID?
         try execThrowingCFunction {

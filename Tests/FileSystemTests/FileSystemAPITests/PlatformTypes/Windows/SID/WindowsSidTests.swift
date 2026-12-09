@@ -102,6 +102,21 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSidTests {
 
     @Test(
         arguments: [
+            "S-1-5-32-544\0-1000",
+            "BA\0junk",
+            "S-1-5-18\0",
+        ] as [String]
+    )
+    func `SID string with a null character is rejected`(_ sidString: String) {
+
+        // Windows would read only the part before the null character, which is a valid SID in each string.
+        #expect(WindowsSid(string: sidString) == nil)
+
+    }
+
+
+    @Test(
+        arguments: [
             ("S-1-0x5-18", "S-1-5-18"),
             ("BA", "S-1-5-32-544"),
             ("WD", "S-1-1-0")
