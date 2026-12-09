@@ -160,19 +160,31 @@ extension FileSystemTestSupport {
         try #require(descriptor != nil, sourceLocation: sourceLocation)
         defer { LocalFree(descriptor) }
 
+        return try windowsSddlString(fromDescriptor: descriptor!, including: members, sourceLocation: sourceLocation)
+    }
+
+
+    /// The SDDL form of the given members of `descriptor`, converted with
+    /// `ConvertSecurityDescriptorToStringSecurityDescriptorW` as the reference for the library's conversion.
+    static func windowsSddlString(
+        fromDescriptor descriptor: PSECURITY_DESCRIPTOR,
+        including members: FileOperationOptions.WindowsSecurityInfoMembers,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> String {
         var stringPointer = nil as LPWSTR?
-        var stringLength = ULONG(0)
         let conversionResult = ConvertSecurityDescriptorToStringSecurityDescriptorW(
             descriptor,
             DWORD(SDDL_REVISION_1),
             members.rawValue,
             &stringPointer,
-            &stringLength
+            // The reported length is not the length of the string.
+            nil
         )
         try #require(conversionResult, sourceLocation: sourceLocation)
-        let sddl = try #require(stringPointer, sourceLocation: sourceLocation)
-        defer { LocalFree(sddl) }
-        return String(decodingCString: sddl, as: UTF16.self)
+        // Windows documents success without a string when BACKUP_SECURITY_INFORMATION is passed.
+        guard let stringPointer else { return "" }
+        defer { LocalFree(stringPointer) }
+        return String(decodingCString: stringPointer, as: UTF16.self)
     }
 
 }
