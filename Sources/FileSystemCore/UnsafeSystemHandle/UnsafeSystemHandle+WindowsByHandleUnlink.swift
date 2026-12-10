@@ -258,21 +258,19 @@ extension UnsafeSystemHandle {
     }
 
 
+    /// The first buffer holds `MAX_PATH` `WCHAR`s rather than the size a call without one reports: for `.` while the
+    /// working directory is a volume root, `GetFullPathNameW` reports 3 for `C:\`, which needs 4, and given a buffer
+    /// of 3 writes `C:` and returns as if it had succeeded.
     private static func windowsFullPath(of path: FilePath) throws(LowLevelError) -> FilePath {
-
-        let fullPath = path.withPlatformString { pathPtr in
-            let requiredLength = GetFullPathNameW(pathPtr, 0, nil, nil)
-            guard requiredLength > 0 else { return nil as FilePath? }
-            return withUnsafeTemporaryAllocation(of: WCHAR.self, capacity: Int(requiredLength)) { buffer in
-                let writtenLength = GetFullPathNameW(pathPtr, requiredLength, buffer.baseAddress, nil)
-                guard writtenLength > 0, writtenLength < requiredLength else { return nil as FilePath? }
-                return FilePath(platformString: buffer.baseAddress!)
+        try path.withPlatformStringTypedThrow { pathPtr throws(LowLevelError) in
+            try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+                // The length written without the terminator, or the capacity needed with it.
+                let length = Int(GetFullPathNameW(pathPtr, DWORD(buffer.count), buffer.baseAddress, nil))
+                guard length > 0 else { try LowLevelError.assertError(fallbackToUnknownError: true) }
+                guard length < buffer.count else { return .retry(requiredCapacity: length) }
+                return .result(FilePath(platformString: buffer.baseAddress!))
             }
         }
-
-        guard let fullPath else { try LowLevelError.assertError() }
-        return fullPath
-
     }
 
 }

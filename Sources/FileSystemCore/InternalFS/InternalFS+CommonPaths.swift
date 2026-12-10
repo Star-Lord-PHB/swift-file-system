@@ -13,49 +13,24 @@ extension InternalFS {
 
         #if canImport(WinSDK)
 
-        var buffer = UnsafeMutablePointer<WCHAR>.allocate(capacity: Int(MAX_PATH))
-        defer { buffer.deallocate() }
-
-        SetLastError(0)
-
-        let requiredSize = PlatformCLib.GetCurrentDirectoryW(DWORD(MAX_PATH), buffer)
-
-        guard requiredSize > 0 else {
-            try LowLevelError.assertError(fallbackToUnknownError: true)
+        return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+            // The length written without the terminator, or the capacity needed with it.
+            let length = Int(PlatformCLib.GetCurrentDirectoryW(DWORD(buffer.count), buffer.baseAddress))
+            guard length > 0 else { try LowLevelError.assertError(fallbackToUnknownError: true) }
+            guard length < buffer.count else { return .retry(requiredCapacity: length) }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
 
-        if requiredSize <= DWORD(MAX_PATH) {
-            return .init(platformString: buffer)
-        }
+        #else
 
-        buffer.deallocate()
-        buffer = .allocate(capacity: Int(requiredSize))
-
-        SetLastError(0)
-
-        guard PlatformCLib.GetCurrentDirectoryW(requiredSize, buffer) != 0 else {
-            try LowLevelError.assertError(fallbackToUnknownError: true)
-        }
-
-        return .init(platformString: buffer)
-
-        #else 
-        
-        var buffer = UnsafeMutableBufferPointer<CChar>.allocate(capacity: max(Int(PATH_MAX), 1024))
-        defer { buffer.deallocate() }
-
-        while PlatformCLib.getcwd(buffer.baseAddress!, .init(buffer.count)) == nil {
-            let errorCode = errno
-            if errorCode == ERANGE {
-                let newCount = buffer.count * 2
-                buffer.deallocate()
-                buffer = .allocate(capacity: newCount)
-            } else {
-                throw LowLevelError(rawSystemCode: errorCode)!
+        return try withUnsafeTemporaryAllocationRetrying(of: CChar.self, initialCapacity: max(Int(PATH_MAX), 1024)) { buffer throws(LowLevelError) in
+            guard PlatformCLib.getcwd(buffer.baseAddress!, buffer.count) != nil else {
+                let errorCode = errno
+                guard errorCode == ERANGE else { throw LowLevelError(rawSystemCode: errorCode)! }
+                return .retry(requiredCapacity: nil)
             }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        return .init(platformString: buffer.baseAddress!)
 
         #endif
 
@@ -66,43 +41,24 @@ extension InternalFS {
 
         #if canImport(WinSDK)
 
-        var buffer = UnsafeMutablePointer<WCHAR>.allocate(capacity: Int(MAX_PATH + 1))
-        defer { buffer.deallocate() }
-
-        let requiredSize = PlatformCLib.GetTempPathW(DWORD(MAX_PATH + 1), buffer)
-        guard requiredSize > 0 else {
-            try LowLevelError.assertError(fallbackToUnknownError: true)
+        return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+            // The length written without the terminator, or the capacity needed with it.
+            let length = Int(PlatformCLib.GetTempPathW(DWORD(buffer.count), buffer.baseAddress))
+            guard length > 0 else { try LowLevelError.assertError(fallbackToUnknownError: true) }
+            guard length < buffer.count else { return .retry(requiredCapacity: length) }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        if requiredSize <= DWORD(MAX_PATH + 1) {
-            return .init(platformString: buffer)
-        }
-
-        buffer.deallocate()
-        buffer = .allocate(capacity: Int(requiredSize))
-
-        guard PlatformCLib.GetTempPathW(requiredSize, buffer) != 0 else {
-            try LowLevelError.assertError(fallbackToUnknownError: true)
-        }
-
-        return .init(platformString: buffer)
 
         #elseif canImport(Darwin)
 
-        errno = 0
-        let sizeNeeded = confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
-        guard sizeNeeded > 0 else {
-            try LowLevelError.assertError(fallbackToUnknownError: true)
+        return try withUnsafeTemporaryAllocationRetrying(of: CChar.self, initialCapacity: Int(PATH_MAX)) { buffer throws(LowLevelError) in
+            errno = 0
+            // The size of the whole value with the terminator, which is cut short to fit the buffer.
+            let size = confstr(_CS_DARWIN_USER_TEMP_DIR, buffer.baseAddress, buffer.count)
+            guard size > 0 else { try LowLevelError.assertError(fallbackToUnknownError: true) }
+            guard size <= buffer.count else { return .retry(requiredCapacity: size) }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: sizeNeeded)
-        defer { buffer.deallocate() }
-
-        guard confstr(_CS_DARWIN_USER_TEMP_DIR, buffer, sizeNeeded) > 0 else {
-            try LowLevelError.assertError(fallbackToUnknownError: true)
-        }
-
-        return .init(platformString: buffer)
 
         #else
 
@@ -134,26 +90,16 @@ extension InternalFS {
 
         let tokenHandle = try WindowsProcessToken.current()
 
-        var pathBufferSize = DWORD(MAX_PATH)
-        var pathBuffer = UnsafeMutablePointer<WCHAR>.allocate(capacity: Int(pathBufferSize))
-
-        if GetUserProfileDirectoryW(tokenHandle.handle.unsafeResourcePtr, pathBuffer, &pathBufferSize) {
-            return .init(platformString: pathBuffer)
+        return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+            var size = DWORD(buffer.count)
+            guard GetUserProfileDirectoryW(tokenHandle.handle.unsafeResourcePtr, buffer.baseAddress, &size) else {
+                guard GetLastError() == ERROR_INSUFFICIENT_BUFFER else {
+                    try LowLevelError.assertError(fallbackToUnknownError: true)
+                }
+                return .retry(requiredCapacity: Int(size))
+            }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        let error = GetLastError()
-        if error != ERROR_INSUFFICIENT_BUFFER {
-            throw .init(rawSystemCode: error)!
-        }
-
-        pathBuffer.deallocate()
-        pathBuffer = .allocate(capacity: Int(pathBufferSize))
-
-        try execThrowingCFunction {
-            GetUserProfileDirectoryW(tokenHandle.handle.unsafeResourcePtr, pathBuffer, &pathBufferSize)
-        }
-
-        return .init(platformString: pathBuffer)
 
         #else
 
@@ -175,33 +121,19 @@ extension InternalFS {
 
         let currUid = getuid()
 
-        var size = max(sysconf(Int32(_SC_GETPW_R_SIZE_MAX)), 1024)
-
-        var pwd = passwd()
-        var buffer = UnsafeMutablePointer<CChar>.allocate(capacity: size)
-        defer { buffer.deallocate() }
-        var result = nil as UnsafeMutablePointer<passwd>?
-
-        while true {
-
-            let error = getpwuid_r(currUid, &pwd, buffer, size, &result)
-
-            if error == 0 { break }
-            if error == ERANGE {
-                size *= 2
-                buffer.deallocate()
-                buffer = .allocate(capacity: size)
-                continue
-            }
-
-            throw LowLevelError(rawSystemCode: error)!
-
+        return try withUnsafeTemporaryAllocationRetrying(
+            of: CChar.self,
+            initialCapacity: max(sysconf(Int32(_SC_GETPW_R_SIZE_MAX)), 1024)
+        ) { buffer throws(LowLevelError) in
+            var pwd = passwd()
+            var result = nil as UnsafeMutablePointer<passwd>?
+            let error = getpwuid_r(currUid, &pwd, buffer.baseAddress!, buffer.count, &result)
+            if error == ERANGE { return .retry(requiredCapacity: nil) }
+            guard error == 0 else { throw LowLevelError(rawSystemCode: error)! }
+            guard result != nil, let homeDirectory = pwd.pw_dir else { throw .unknown }
+            return .result(FilePath(platformString: homeDirectory))
         }
 
-        guard result != nil, let homeDirectory = pwd.pw_dir else { throw .unknown }
-
-        return .init(platformString: homeDirectory)
-        
         #endif 
 
     }
@@ -211,42 +143,22 @@ extension InternalFS {
 
         #if canImport(WinSDK)
 
-        var bufferSize = DWORD(MAX_PATH)
-        var buffer = UnsafeMutablePointer<WCHAR>.allocate(capacity: Int(bufferSize))
-        defer { buffer.deallocate() }
-
-        while true {
-            let length = GetModuleFileNameW(nil, buffer, bufferSize)
-            guard length > 0 else {
-                try LowLevelError.assertError(fallbackToUnknownError: true)
-            }
-            if length < bufferSize {
-                return .init(platformString: buffer)
-            }
-            bufferSize *= 2
-            buffer.deallocate()
-            buffer = .allocate(capacity: Int(bufferSize))
+        return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+            let length = Int(GetModuleFileNameW(nil, buffer.baseAddress, DWORD(buffer.count)))
+            guard length > 0 else { try LowLevelError.assertError(fallbackToUnknownError: true) }
+            // A path cut short fills the whole buffer, and the size it needs is not reported.
+            guard length < buffer.count else { return .retry(requiredCapacity: nil) }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
 
         #elseif canImport(Darwin)
 
-        var bufferSize = UInt32(PATH_MAX)
-        var buffer = UnsafeMutablePointer<CChar>.allocate(capacity: Int(bufferSize))
-        defer { buffer.deallocate() }
-
-        if _NSGetExecutablePath(buffer, &bufferSize) == 0 {
-            return .init(platformString: buffer)
+        return withUnsafeTemporaryAllocationRetrying(of: CChar.self, initialCapacity: Int(PATH_MAX)) { buffer in
+            var size = UInt32(buffer.count)
+            // The function fails only when the buffer is too small, and then reports the size it needs.
+            guard _NSGetExecutablePath(buffer.baseAddress!, &size) == 0 else { return .retry(requiredCapacity: Int(size)) }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        buffer.deallocate()
-        buffer = .allocate(capacity: Int(bufferSize))
-
-        guard _NSGetExecutablePath(buffer, &bufferSize) == 0 else {
-            // This function should only fail when the buffer size is not large enough
-            throw .unknown
-        }
-
-        return try realpath(of: .init(platformString: buffer))
 
         #else 
 
@@ -261,43 +173,33 @@ extension InternalFS {
 
         #if canImport(WinSDK)
 
-        do {
+        // On Windows, we are currently using the %LOCALAPPDATA% path (default to %USERPROFILE%\AppData\Local)
+        // as the cache directory. This is not the same as what provided by Foundation FileManager, which uses
+        // %LOCALAPPDATA%/Temp, but matches closer to the original definition of %LOCALAPPDATA%. A variable set to
+        // nothing is taken as unset.
 
-            // On Windows, we are currently using the %LOCALAPPDATA% path (default to %USERPROFILE%\AppData\Local)
-            // as the cache directory. This is not the same as what provided by Foundation FileManager, which uses
-            // %LOCALAPPDATA%/Temp, but matches closer to the original definition of %LOCALAPPDATA%.
-
-            var pathBuffer = UnsafeMutablePointer<WCHAR>.allocate(capacity: Int(MAX_PATH))
-            defer { pathBuffer.deallocate() }
-
-            let lengthRequired = "LOCALAPPDATA".withCString(encodedAs: UTF16.self) { varNamePtr in
-                GetEnvironmentVariableW(varNamePtr, pathBuffer, DWORD(MAX_PATH))
+        let localAppData = try "LOCALAPPDATA".withCStringTypedThrow(encodedAs: UTF16.self) { varNamePtr throws(LowLevelError) in
+            try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+                SetLastError(0)
+                // The length written without the terminator, or the capacity needed with it.
+                let length = Int(GetEnvironmentVariableW(varNamePtr, buffer.baseAddress, DWORD(buffer.count)))
+                guard length > 0 else {
+                    // A variable set to nothing gives 0 without setting the last error.
+                    guard GetLastError() == 0 || GetLastError() == ERROR_ENVVAR_NOT_FOUND else {
+                        try LowLevelError.assertError(fallbackToUnknownError: true)
+                    }
+                    return .result(nil)
+                }
+                guard length < buffer.count else { return .retry(requiredCapacity: length) }
+                return .result(FilePath(platformString: buffer.baseAddress!))
             }
+        } as FilePath?
 
-            guard lengthRequired > 0 else {
-                try LowLevelError.assertError(fallbackToUnknownError: true)
-            }
-
-            if lengthRequired < DWORD(MAX_PATH) {
-                return .init(platformString: pathBuffer)
-            }
-
-            pathBuffer.deallocate()
-            pathBuffer = .allocate(capacity: Int(lengthRequired))
-
-            let length = "LOCALAPPDATA".withCString(encodedAs: UTF16.self) { varNamePtr in
-                GetEnvironmentVariableW(varNamePtr, pathBuffer, lengthRequired)
-            }
-
-            guard length > 0 && length < lengthRequired else {
-                try LowLevelError.assertError(fallbackToUnknownError: true)
-            }
-
-            return .init(platformString: pathBuffer)
-
-        } catch where error.systemCode?.rawValue == DWORD(ERROR_ENVVAR_NOT_FOUND) {
-            return try homeDirectoryPath().appending("AppData").appending("Local")
+        if let localAppData {
+            return localAppData
         }
+
+        return try homeDirectoryPath().appending("AppData").appending("Local")
 
         #elseif canImport(Darwin)
 
@@ -317,3 +219,4 @@ extension InternalFS {
     }
 
 }
+

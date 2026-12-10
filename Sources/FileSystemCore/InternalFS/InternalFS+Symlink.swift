@@ -58,31 +58,22 @@ extension InternalFS {
 
         #else
 
-        var buffer = UnsafeMutableBufferPointer<CChar>.allocate(capacity: Int(max(PATH_MAX, 1024)))
-        defer { buffer.deallocate() }
-
-        while true {
-            let len = linkPath.withPlatformString { strPtr in 
+        return try withUnsafeTemporaryAllocationRetrying(of: CChar.self, initialCapacity: Int(max(PATH_MAX, 1024))) { buffer throws(LowLevelError) in
+            let length = linkPath.withPlatformString { strPtr in 
                 PlatformCLib.readlink(strPtr, buffer.baseAddress!, buffer.count - 1)
             }
-            if len < 0 {
-                do {
+            guard length >= 0 else {
+                do throws(LowLevelError) {
                     try LowLevelError.assertError()
                 } catch let error where error.systemCode == .invalidArgument {
                     throw error.overridingKind(.notASymlink)
                 }
-            } else if len == buffer.count - 1 {
-                let newBuffer = UnsafeMutableBufferPointer<CChar>.allocate(capacity: buffer.count * 2)
-                _ = newBuffer.moveInitialize(fromContentsOf: buffer)
-                buffer.deallocate()
-                buffer = newBuffer
-            } else {
-                buffer[len] = 0
-                break
             }
+            // A target that fills the space given may have been cut short.
+            guard length < buffer.count - 1 else { return .retry(requiredCapacity: nil) }
+            buffer[length] = 0
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        return .init(platformString: buffer.baseAddress!)
 
         #endif
 
@@ -94,31 +85,22 @@ extension InternalFS {
 
         precondition(relativePath.isRelative, "The path must be relative.")
         
-        var buffer = UnsafeMutableBufferPointer<CChar>.allocate(capacity: Int(max(PATH_MAX, 1024)))
-        defer { buffer.deallocate() }
-
-        while true {
-            let len = relativePath.withPlatformString { pathPtr in 
+        return try withUnsafeTemporaryAllocationRetrying(of: CChar.self, initialCapacity: Int(max(PATH_MAX, 1024))) { buffer throws(LowLevelError) in
+            let length = relativePath.withPlatformString { pathPtr in 
                 PlatformCLib.readlinkat(dirHandle.unsafeRawHandle, pathPtr, buffer.baseAddress!, buffer.count - 1)
             }
-            if len < 0 {
-                do {
+            guard length >= 0 else {
+                do throws(LowLevelError) {
                     try LowLevelError.assertError()
                 } catch let error where error.systemCode == .invalidArgument {
                     throw error.overridingKind(.notASymlink)
                 }
-            } else if len == buffer.count - 1 {
-                let newBuffer = UnsafeMutableBufferPointer<CChar>.allocate(capacity: buffer.count * 2)
-                _ = newBuffer.moveInitialize(fromContentsOf: buffer)
-                buffer.deallocate()
-                buffer = newBuffer
-            } else {
-                buffer[len] = 0
-                break
             }
+            // A target that fills the space given may have been cut short.
+            guard length < buffer.count - 1 else { return .retry(requiredCapacity: nil) }
+            buffer[length] = 0
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        return .init(platformString: buffer.baseAddress!)
 
     }
     #endif
@@ -204,24 +186,13 @@ extension InternalFS {
             openOptions: .init(access: .none, followSymlink: true, platformOpenFlagsDiff: .inserted(.windows.backupSemantics))
         )
 
-        var buffer = UnsafeMutableBufferPointer<WCHAR>.allocate(capacity: Int(MAX_PATH + 1))
-        defer { buffer.deallocate() }
-
-        while true {
-            let size = GetFinalPathNameByHandleW(handle.unsafeRawHandle, buffer.baseAddress!, DWORD(buffer.count), 0)
-            if size > buffer.count {
-                let newBuffer = UnsafeMutableBufferPointer<WCHAR>.allocate(capacity: Int(size))
-                _ = newBuffer.moveInitialize(fromContentsOf: buffer)
-                buffer.deallocate()
-                buffer = newBuffer
-            } else if size == 0 {
-                try LowLevelError.assertError()
-            } else {
-                break
-            }
+        return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
+            // The length written without the terminator, or the capacity needed with it.
+            let length = Int(GetFinalPathNameByHandleW(handle.unsafeRawHandle, buffer.baseAddress, DWORD(buffer.count), 0))
+            guard length > 0 else { try LowLevelError.assertError(fallbackToUnknownError: true) }
+            guard length < buffer.count else { return .retry(requiredCapacity: length) }
+            return .result(FilePath(platformString: buffer.baseAddress!))
         }
-
-        return .init(platformString: buffer.baseAddress!)
 
         #else
 

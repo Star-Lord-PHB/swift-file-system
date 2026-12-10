@@ -42,71 +42,55 @@ package enum InternalPlatformAPI {
 
             case .user: do {
 
-                var size = sysconf(Int32(_SC_GETPW_R_SIZE_MAX))
-                if size <= 0 { size = 1024 }
+                let sizeMax = sysconf(Int32(_SC_GETPW_R_SIZE_MAX))
 
-                var pwd = passwd()
-                var buffer = UnsafeMutablePointer<CChar>.allocate(capacity: size)
-                defer { buffer.deallocate() }
-                var result = nil as UnsafeMutablePointer<passwd>?
+                return try withUnsafeTemporaryAllocationRetrying(
+                    of: CChar.self, 
+                    initialCapacity: sizeMax > 0 ? sizeMax : 1024
+                ) { buffer throws(LowLevelError) in
 
-                while true {
+                    var pwd = passwd()
+                    var result = nil as UnsafeMutablePointer<passwd>?
+                    let error = getpwuid_r(identity.rawId, &pwd, buffer.baseAddress!, buffer.count, &result)
 
-                    let error = getpwuid_r(identity.rawId, &pwd, buffer, size, &result)
-
-                    if error == 0 { break }
                     // Some libcs (Bionic for groups) report a missing entry as ENOENT instead of 0 with a NULL result.
-                    if error == ENOENT { return nil }
-                    if error == ERANGE {
-                        size *= 2
-                        buffer.deallocate()
-                        buffer = .allocate(capacity: size)
-                        continue
-                    }
+                    if error == ENOENT { return .result(nil) }
+                    if error == ERANGE { return .retry(requiredCapacity: nil) }
+                    guard error == 0 else { throw .init(rawSystemCode: error)! }
 
-                    throw .init(rawSystemCode: error)!
+                    guard result != nil, let name = pwd.pw_name else { return .result(nil) }
 
-                }
+                    return .result(name.withMemoryRebound(to: UTF8.CodeUnit.self, capacity: 1) { pointer in
+                        String(decodingCString: pointer, as: UTF8.self)
+                    })
 
-                guard result != nil, let name = pwd.pw_name else { return nil }
-                
-                return name.withMemoryRebound(to: UTF8.CodeUnit.self, capacity: 1) { pointer in
-                    String(decodingCString: pointer, as: UTF8.self)
                 }
 
             }
 
             case .group: do {
 
-                var size = sysconf(Int32(_SC_GETGR_R_SIZE_MAX))
-                if size <= 0 { size = 1024 }
+                let sizeMax = sysconf(Int32(_SC_GETGR_R_SIZE_MAX))
 
-                var grp = group()
-                var buffer = UnsafeMutablePointer<CChar>.allocate(capacity: size)
-                defer { buffer.deallocate() }
-                var result = nil as UnsafeMutablePointer<group>?
+                return try withUnsafeTemporaryAllocationRetrying(
+                    of: CChar.self, 
+                    initialCapacity: sizeMax > 0 ? sizeMax : 1024
+                ) { buffer throws(LowLevelError) in
 
-                while true {
+                    var grp = group()
+                    var result = nil as UnsafeMutablePointer<group>?
+                    let error = getgrgid_r(identity.rawId, &grp, buffer.baseAddress!, buffer.count, &result)
 
-                    let error = getgrgid_r(identity.rawId, &grp, buffer, size, &result)
+                    if error == ENOENT { return .result(nil) }
+                    if error == ERANGE { return .retry(requiredCapacity: nil) }
+                    guard error == 0 else { throw .init(rawSystemCode: error)! }
 
-                    if error == 0 { break }
-                    if error == ENOENT { return nil }
-                    if error == ERANGE {
-                        size *= 2
-                        buffer.deallocate()
-                        buffer = .allocate(capacity: size)
-                        continue
-                    }
+                    guard result != nil, let name = grp.gr_name else { return .result(nil) }
 
-                    throw .init(rawSystemCode: error)!
+                    return .result(name.withMemoryRebound(to: UTF8.CodeUnit.self, capacity: 1) { pointer in
+                        String(decodingCString: pointer, as: UTF8.self)
+                    })
 
-                }
-
-                guard result != nil, let name = grp.gr_name else { return nil }
-
-                return name.withMemoryRebound(to: UTF8.CodeUnit.self, capacity: 1) { pointer in
-                    String(decodingCString: pointer, as: UTF8.self)
                 }
 
             }
@@ -167,68 +151,52 @@ package enum InternalPlatformAPI {
         
         func queryUserIdentity(_ name: String) throws(LowLevelError) -> PlatformIdentity? {
             
-            var pwd = passwd()
-            var size = sysconf(Int32(_SC_GETPW_R_SIZE_MAX))
-            if size <= 0 { size = 1024 }
+            let sizeMax = sysconf(Int32(_SC_GETPW_R_SIZE_MAX))
             
-            var buffer = UnsafeMutablePointer<CChar>.allocate(capacity: size)
-            defer { buffer.deallocate() }
-            var result = nil as UnsafeMutablePointer<passwd>?
-            
-            while true {
+            return try withUnsafeTemporaryAllocationRetrying(
+                of: CChar.self, 
+                initialCapacity: sizeMax > 0 ? sizeMax : 1024
+            ) { buffer throws(LowLevelError) in
                 
-                let error = getpwnam_r(name, &pwd, buffer, size, &result)
+                var pwd = passwd()
+                var result = nil as UnsafeMutablePointer<passwd>?
+                let error = getpwnam_r(name, &pwd, buffer.baseAddress!, buffer.count, &result)
                 
-                if error == 0 { break }
                 // Some libcs (Bionic for groups) report a missing entry as ENOENT instead of 0 with a NULL result.
-                if error == ENOENT { return nil }
-                if error == ERANGE {
-                    size *= 2
-                    buffer.deallocate()
-                    buffer = .allocate(capacity: size)
-                    continue
-                }
+                if error == ENOENT { return .result(nil) }
+                if error == ERANGE { return .retry(requiredCapacity: nil) }
+                guard error == 0 else { throw .init(rawSystemCode: error)! }
                 
-                throw .init(rawSystemCode: error)!
+                guard result != nil else { return .result(nil) }
+                
+                return .result(PlatformIdentity(rawId: pwd.pw_uid, platformKind: .user))
                 
             }
-            
-            guard result != nil else { return nil }
-            
-            return PlatformIdentity(rawId: pwd.pw_uid, platformKind: .user)
             
         }
         
         func queryGroupIdentity(_ name: String) throws(LowLevelError) -> PlatformIdentity? {
             
-            var grp = group()
-            var size = sysconf(Int32(_SC_GETGR_R_SIZE_MAX))
-            if size <= 0 { size = 1024 }
+            let sizeMax = sysconf(Int32(_SC_GETGR_R_SIZE_MAX))
             
-            var buffer = UnsafeMutablePointer<CChar>.allocate(capacity: size)
-            defer { buffer.deallocate() }
-            var result = nil as UnsafeMutablePointer<group>?
-            
-            while true {
+            return try withUnsafeTemporaryAllocationRetrying(
+                of: CChar.self, 
+                initialCapacity: sizeMax > 0 ? sizeMax : 1024
+            ) { buffer throws(LowLevelError) in
                 
-                let error = getgrnam_r(name, &grp, buffer, size, &result)
+                var grp = group()
+                var result = nil as UnsafeMutablePointer<group>?
+                let error = getgrnam_r(name, &grp, buffer.baseAddress!, buffer.count, &result)
                 
-                if error == 0 { break }
-                if error == ENOENT { return nil }
-                if error == ERANGE {
-                    size *= 2
-                    buffer.deallocate()
-                    buffer = .allocate(capacity: size)
-                    continue
-                }
+                if error == ENOENT { return .result(nil) }
+                if error == ERANGE { return .retry(requiredCapacity: nil) }
+                guard error == 0 else { throw .init(rawSystemCode: error)! }
                 
-                throw .init(rawSystemCode: error)!
+                guard result != nil else { return .result(nil) }
+                
+                return .result(PlatformIdentity(rawId: grp.gr_gid, platformKind: .group))
                 
             }
-            
-            guard result != nil else { return nil }
-            
-            return PlatformIdentity(rawId: grp.gr_gid, platformKind: .group)
             
         }
         

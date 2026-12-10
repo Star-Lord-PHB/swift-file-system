@@ -171,3 +171,77 @@ extension FileSystemAPITests.CommonPathsTests {
     }
 
 }
+
+
+
+// The environment belongs to the whole process, so these tests change it in the child process of an exit test.
+#if canImport(WinSDK)
+extension FileSystemAPITests.CommonPathsTests {
+
+    @Test
+    func `Cache dir is AppData Local in the home dir when LOCALAPPDATA is not set`() async {
+        await #expect(processExitsWith: .success) {
+            do {
+                try Self.setLocalAppData(to: nil)
+                try #require(ProcessInfo.processInfo.environment["LOCALAPPDATA"] == nil)
+                let fileSystem = FileSystem()
+                let expected = try fileSystem.homeDirectoryPath().appending("AppData").appending("Local")
+                #expect(try fileSystem.cacheDirectoryPath() == expected)
+            } catch is ExpectationFailedError {
+                // The failed `#require` has recorded its issue already.
+            } catch {
+                Issue.record(error)
+            }
+        }
+    }
+
+
+    @Test
+    func `Cache dir is AppData Local in the home dir when LOCALAPPDATA is set to nothing`() async {
+        await #expect(processExitsWith: .success) {
+            do {
+                try Self.setLocalAppData(to: "")
+                try #require(ProcessInfo.processInfo.environment["LOCALAPPDATA"] == "")
+                let fileSystem = FileSystem()
+                let expected = try fileSystem.homeDirectoryPath().appending("AppData").appending("Local")
+                #expect(try fileSystem.cacheDirectoryPath() == expected)
+            } catch is ExpectationFailedError {
+                // The failed `#require` has recorded its issue already.
+            } catch {
+                Issue.record(error)
+            }
+        }
+    }
+
+
+    @Test
+    func `Cache dir is LOCALAPPDATA as it is when it is longer than MAX_PATH`() async {
+        await #expect(processExitsWith: .success) {
+            do {
+                let value = #"C:\"# + Array(repeating: String(repeating: "x", count: 50), count: 6).joined(separator: #"\"#)
+                try #require(value.utf16.count > Int(MAX_PATH))
+                try Self.setLocalAppData(to: value)
+                #expect(try FileSystem().cacheDirectoryPath() == FilePath(value))
+            } catch is ExpectationFailedError {
+                // The failed `#require` has recorded its issue already.
+            } catch {
+                Issue.record(error)
+            }
+        }
+    }
+
+
+    private static func setLocalAppData(to value: String?) throws {
+        let succeeded = "LOCALAPPDATA".withCString(encodedAs: UTF16.self) { name in
+            if let value {
+                value.withCString(encodedAs: UTF16.self) { SetEnvironmentVariableW(name, $0) }
+            } else {
+                SetEnvironmentVariableW(name, nil)
+            }
+        }
+        let error = GetLastError()
+        try #require(succeeded, "SetEnvironmentVariableW failed with error \(error)")
+    }
+
+}
+#endif

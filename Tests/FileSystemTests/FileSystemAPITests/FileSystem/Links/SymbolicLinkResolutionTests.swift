@@ -1,5 +1,6 @@
 import SystemPackage
 import Testing
+import PlatformCLib
 import SwiftFileSystem
 
 
@@ -78,6 +79,30 @@ extension FileSystemAPITests.SymbolicLinkResolutionTests {
         #expect(destination == storedTarget)
 
     }
+
+
+    #if !canImport(WinSDK)
+    // `PATH_MAX - 1` bytes is the longest destination POSIX systems store; one byte more fails with `ENAMETOOLONG`.
+    @Test
+    func `Direct resolution returns a destination of PATH_MAX - 1 bytes unchanged`() throws {
+
+        let components = repeatElement(String(repeating: "x", count: 99), count: Int(PATH_MAX) / 100 + 1)
+        let storedTarget = FilePath(String(components.joined(separator: "/").prefix(Int(PATH_MAX) - 1)))
+        try #require(storedTarget.length == Int(PATH_MAX) - 1)
+        let link = try workspace.makeSymlink(
+            at: "link",
+            pointingTo: storedTarget
+        )
+
+        let destination = try fileSystem.destinationOfSymlink(
+            at: link,
+            recursive: false
+        )
+
+        #expect(destination == storedTarget)
+
+    }
+    #endif
 
 
     @Test
