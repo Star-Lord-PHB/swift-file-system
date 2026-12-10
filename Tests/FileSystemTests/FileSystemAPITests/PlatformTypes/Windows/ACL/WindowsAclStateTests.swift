@@ -31,7 +31,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclStateTests {
     ) {
         if let acl = state.value {
             #expect(acl.aceCount == 1, sourceLocation: sourceLocation)
-            #expect(acl[0].permission.sid.string == "S-1-1-0", sourceLocation: sourceLocation)
+            #expect(acl.ace(at: 0).permission.sid.string == "S-1-1-0", sourceLocation: sourceLocation)
         } else {
             Issue.record("The state should hold an ACL", sourceLocation: sourceLocation)
         }
@@ -118,7 +118,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclStateTests {
         // without consuming it.
         if let taken {
             #expect(taken.aceCount == 1)
-            #expect(taken[0].permission.sid.string == "S-1-1-0")
+            #expect(taken.ace(at: 0).permission.sid.string == "S-1-1-0")
         } else {
             Issue.record("A present state should hand its ACL over")
         }

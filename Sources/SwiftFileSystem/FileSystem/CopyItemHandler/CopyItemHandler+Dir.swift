@@ -95,7 +95,7 @@ extension CopyItemHandler {
             inheritance: .noInheritance, 
             trusteeSid: try getAndCacheCurrentUser().rawId
         ))
-        sd.dacl.insertAce(dacl[0], at: 0)
+        sd.dacl.insertAce(dacl.ace(at: 0), at: 0)
         if sd.control.contains(.daclAutoInherited) {
             sd.control.insert(.daclAutoInheritReq)
         }

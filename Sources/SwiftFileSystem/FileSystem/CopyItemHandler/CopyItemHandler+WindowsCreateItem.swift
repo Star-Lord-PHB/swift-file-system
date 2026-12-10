@@ -37,7 +37,7 @@ extension CopyItemHandler {
 
 
     fileprivate static func hasExplicitAces(in acl: WindowsRawAcl.View) -> Bool {
-        return acl.first(where: { $0.flags.contains(.inherited) == false }) != nil
+        return acl.contains(where: { $0.flags.contains(.inherited) == false })
     }
 
 
@@ -136,12 +136,12 @@ extension CopyItemHandler {
         var result = try createPrivateObjectSecurity(withDescriptor: nil, inDirWithSD: dirSD, isDir: isDir)
         if let sd, let dacl = sd.dacl.value, dacl.aceCount == 0 || hasExplicitAces(in: sd) {
             if let dirDacl = dirSD.dacl.value {
-                let firstInheritableAce = dirDacl.first { ace in
-                    (!isDir && ace.flags.contains(.objectInherit)) 
+                let hasInheritableAce = dirDacl.contains { ace in
+                    (!isDir && ace.flags.contains(.objectInherit))
                     || (isDir && ace.flags.contains(.containerInherit))
                     || (isDir && ace.flags.contains(.objectInherit) && !ace.flags.contains(.noPropagateInherit))
                 }
-                if firstInheritableAce == nil {
+                if !hasInheritableAce {
                     result.dacl = .acl(.emptyAcl)
                 }
             } else {

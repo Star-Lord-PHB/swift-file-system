@@ -188,13 +188,7 @@ extension WindowsRawSecurityDescriptor.View {
 
 
     private static func containsEmptyCondition(in acl: WindowsRawAcl.View, ofTypes types: [WindowsACEType]) -> Bool {
-        var found = false
-        acl.forEach { ace in
-            if !found && types.contains(ace.type) && aceHasEmptyCondition(ace) {
-                found = true
-            }
-        }
-        return found
+        return acl.contains(where: { types.contains($0.type) && aceHasEmptyCondition($0) })
     }
 
 

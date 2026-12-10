@@ -478,7 +478,7 @@ extension CopyItemHandler {
 
     fileprivate static func hasOwnerRightsEntries(inDaclOf sd: WindowsRawSecurityDescriptor.View) -> Bool {
         guard let dacl = sd.dacl.value else { return false }
-        return dacl.first(where: { isOwnerRightsEntry($0) }) != nil
+        return dacl.contains(where: { isOwnerRightsEntry($0) })
     }
 
 
@@ -559,9 +559,9 @@ extension CopyItemHandler {
     /// and its subtree, one more DACL write per item.
     static func daclHasEntriesAuthzMayMisjudge(_ sd: borrowing WindowsRawSecurityDescriptor) -> Bool {
         guard let dacl = sd.view.dacl.value else { return false }
-        return dacl.first(where: { ace in
+        return dacl.contains(where: { ace in
             !ace.flags.contains(.inheritOnly) && ace.type != .accessAllowed && ace.type != .accessDenied
-        }) != nil
+        })
     }
 
 

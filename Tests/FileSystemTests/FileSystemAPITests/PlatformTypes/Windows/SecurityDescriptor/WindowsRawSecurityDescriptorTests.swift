@@ -171,7 +171,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawSecurityDescripto
         // without consuming it.
         if let takenAcl {
             #expect(takenAcl.aceCount == 1)
-            #expect(takenAcl[0].permission.sid.string == "S-1-1-0")
+            #expect(takenAcl.ace(at: 0).permission.sid.string == "S-1-1-0")
         } else {
             Issue.record("A present DACL should be handed over by take(leaving:)")
         }

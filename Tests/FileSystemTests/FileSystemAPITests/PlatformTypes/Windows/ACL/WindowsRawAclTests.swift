@@ -48,7 +48,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
         #expect(acl.aceCount == 1)
 
-        let ace = acl[0]
+        let ace = acl.ace(at: 0)
 
         #expect(ace.type == .accessAllowed)
         #expect(ace.permission.mask == [.readData, .readAttributes])
@@ -68,10 +68,10 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         ])
 
         #expect(acl.aceCount == 2)
-        #expect(acl[0].type == .accessDenied)
-        #expect(acl[0].permission.sid.string == "S-1-5-18")
-        #expect(acl[1].type == .accessAllowed)
-        #expect(acl[1].permission.sid.string == "S-1-1-0")
+        #expect(acl.ace(at: 0).type == .accessDenied)
+        #expect(acl.ace(at: 0).permission.sid.string == "S-1-5-18")
+        #expect(acl.ace(at: 1).type == .accessAllowed)
+        #expect(acl.ace(at: 1).permission.sid.string == "S-1-1-0")
 
     }
 
@@ -124,7 +124,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
             .init(permission: .readData, inheritance: .allSubItems, trustee: .everyone)
         ])
 
-        let flags = acl[0].flags
+        let flags = acl.ace(at: 0).flags
 
         #expect(flags.contains(.objectInherit))
         #expect(flags.contains(.containerInherit))
@@ -166,7 +166,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
             - MemoryLayout<DWORD>.size
             + Int(sidLength)
 
-        #expect(acl[0].size == WORD(expectedSize))
+        #expect(acl.ace(at: 0).size == WORD(expectedSize))
 
     }
 
@@ -182,7 +182,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         }()
 
         #expect(detached.aceCount == 1)
-        #expect(detached[0].permission.sid.string == "S-1-1-0")
+        #expect(detached.ace(at: 0).permission.sid.string == "S-1-1-0")
 
     }
 
@@ -198,8 +198,8 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
 
         #expect(view.revision == acl.revision)
         #expect(view.aceCount == acl.aceCount)
-        #expect(view[0].permission.sid.string == acl[0].permission.sid.string)
-        #expect(view[1].permission.sid.string == acl[1].permission.sid.string)
+        #expect(view.ace(at: 0).permission.sid.string == acl.ace(at: 0).permission.sid.string)
+        #expect(view.ace(at: 1).permission.sid.string == acl.ace(at: 1).permission.sid.string)
 
     }
 
@@ -230,7 +230,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         #expect(descriptor.view.dacl.value?.aceCount == 1)
 
         if let dacl = descriptor.view.dacl.value {
-            let ace = dacl[0]
+            let ace = dacl.ace(at: 0)
 
             #expect(ace.type == type)
             #expect(ace.permission.mask == mask)
@@ -265,7 +265,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         #expect(descriptor.view.sacl.value?.aceCount == 1)
 
         if let sacl = descriptor.view.sacl.value {
-            let ace = sacl[0]
+            let ace = sacl.ace(at: 0)
 
             #expect(ace.type == type)
             #expect(ace.permission.mask == mask)
@@ -290,7 +290,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsRawAclTests {
         var acl = WindowsRawAcl()
 
         if let dacl = descriptor.view.dacl.value {
-            acl.appendAce(dacl[0])
+            acl.appendAce(dacl.ace(at: 0))
         }
 
         #expect(acl.aceCount == 1)

@@ -5,7 +5,7 @@ import SystemPackage
 
 
 /// Wrapper of a Windows ACL.
-public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
+public struct WindowsRawAcl: ~Copyable {
 
     private(set) var pacl: UnsafeOwnedAutoPointer<ACL>
 
@@ -13,7 +13,8 @@ public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
     public var view: View {
         @_lifetime(borrow self)
         get {
-            .init(pacl: pacl.unownedView())
+            // Checked when this instance was created, and the mutating members keep the ACL valid.
+            .init(uncheckedPacl: pacl.unownedView())
         }
     }
 
@@ -66,11 +67,12 @@ public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
     }
 
     private mutating func allocateEnoughSpace(forAdditionalByteCount additionalByteCount: Int) {
-        let currentSizeInUse = self.sizeInUse
+        let currentSizeInUse = self.view.sizeInUse
+        let currentSize = self.view.size
         let requiredByteCount = currentSizeInUse + additionalByteCount
-        guard self.size < requiredByteCount else { return }
+        guard currentSize < requiredByteCount else { return }
         precondition(requiredByteCount <= 0xFFFC, "Requrie \(requiredByteCount) bytes for the new ACL, exceeding the maximum size (64K)")
-        let newSize = min(max(self.size * 2, requiredByteCount), 0xFFFC)
+        let newSize = min(max(currentSize * 2, requiredByteCount), 0xFFFC)
         let newPacl = UnsafeOwnedMutableRawAutoPointer.swiftAllocate(byteCount: newSize, alignment: MemoryLayout<ACL>.alignment)
             .assumingMemoryBound(to: ACL.self)
         guard InitializeAcl(newPacl.unsafeRawPtr, DWORD(newSize), DWORD(self.revision)) else {
@@ -157,34 +159,120 @@ public struct WindowsRawAcl: ~Copyable, WindowRawAclProtocol {
     /// An empty ACL with no entries.
     public static var emptyAcl: WindowsRawAcl { .init() }
 
-    /// Unowned view of a Windows ACL.
-    public struct View: ~Escapable, WindowRawAclProtocol {
+}
 
-        let pacl: UnsafeUnownedPointer<ACL>
 
-        @_lifetime(copy pacl)
-        init(pacl: UnsafeUnownedPointer<ACL>) {
-            precondition(IsValidAcl(pacl.unsafelyCastedMutableRawPtr), "Invalid ACL pointer")
-            self.pacl = pacl
+
+extension WindowsRawAcl {
+
+    /// The revision number of the ACL.
+    public var revision: BYTE {
+        view.revision
+    }
+
+    /// The total count of ACEs in this ACL.
+    public var aceCount: Int {
+        view.aceCount
+    }
+
+    /// Returns the ACE at the given position in the ACL.
+    /// - Parameter index: The position of the ACE, from `0` to `aceCount - 1`.
+    /// - Returns: The ACE at `index`.
+    ///
+    /// Each call steps through the ACEs before `index`. To read the ACEs in order, use ``makeIterator()`` or
+    /// ``forEach(_:)``.
+    ///
+    /// - Complexity: O(*n*), where *n* is `index`.
+    ///
+    /// - Seealso: ``View/ace(at:)``
+    @_lifetime(borrow self)
+    public func ace(at index: Int) -> WindowsRawAceView {
+        view.ace(at: index)
+    }
+
+    /// Returns an iterator over the ACEs in this ACL, in order.
+    ///
+    /// - Seealso: ``View/makeIterator()``
+    @_lifetime(borrow self)
+    public func makeIterator() -> Iterator {
+        view.makeIterator()
+    }
+
+    /// Iterates over each ACE in the ACL with the given closure.
+    /// - Parameter body: A closure for accessing each ACE.
+    ///
+    /// - Seealso: ``View/forEach(_:)``
+    public func forEach<E: Error>(_ body: (WindowsRawAceView) throws(E) -> Void) throws(E) {
+        try view.forEach(body)
+    }
+
+    /// Creates a new array by transforming each ACE with the given closure.
+    /// - Parameter transform: A closure that transforms each ACE into a new value.
+    ///
+    /// - Seealso: ``View/map(_:)``
+    public func map<T, E: Error>(_ transform: (WindowsRawAceView) throws(E) -> T) throws(E) -> [T] {
+        try view.map(transform)
+    }
+
+    /// Aggregates the ACEs in the ACL into a single value by applying a closure to each ACE and an accumulating result.
+    /// - Parameters:
+    ///   - initialResult: The initial value to start the aggregation.
+    ///   - nextPartialResult: A closure forms a new accumulated value from the current accumulated value and the next ACE.
+    ///
+    /// - Seealso: ``View/reduce(_:_:)``
+    public func reduce<T: ~Copyable, E: Error>(
+        _ initialResult: consuming T,
+        _ nextPartialResult: (consuming T, WindowsRawAceView) throws(E) -> T
+    ) throws(E) -> T {
+        try view.reduce(initialResult, nextPartialResult)
+    }
+
+    /// Creates a new array by transforming each ACE with the given closure, filtering out any nil results.
+    /// - Parameter transform: A closure that transforms each ACE into an optional new value.
+    ///
+    /// - Seealso: ``View/compactMap(_:)``
+    public func compactMap<T, E: Error>(_ transform: (WindowsRawAceView) throws(E) -> T?) throws(E) -> [T] {
+        try view.compactMap(transform)
+    }
+
+    /// Aggregates the ACEs in the ACL into a single value by applying a closure to each ACE and an accumulating result.
+    /// - Parameters:
+    ///   - initialResult: The initial value to start the aggregation.
+    ///   - updateAccumulatingResult: A closure that updates the accumulated value with the next ACE.
+    ///
+    /// - Seealso: ``View/reduce(into:_:)``
+    public func reduce<T: ~Copyable, E: Error>(
+        into initialResult: consuming T,
+        _ updateAccumulatingResult: (inout T, WindowsRawAceView) throws(E) -> Void
+    ) throws(E) -> T {
+        try view.reduce(into: initialResult, updateAccumulatingResult)
+    }
+
+    /// Returns the first ACE in the ACL, or nil if the ACL is empty.
+    public var first: WindowsRawAceView? {
+        @_lifetime(borrow self)
+        get {
+            view.first
         }
+    }
 
-        /// Access the underlying ACL pointer in a closure for reading.
-        /// - Parameter operation: A closure for accessing the underlying ACL pointer.
-        ///
-        /// - Warning: Do not return or store the pointer outside the closure. The pointer is mutable only because the
-        ///            Win32 APIs take `PACL`, do not modify the ACL through it.
-        public func withUnsafePACL<R, E>(_ operation: (PACL) throws(E) -> R) throws(E) -> R where E : Error, R : ~Copyable {
-            return try operation(pacl.unsafelyCastedMutableRawPtr)
-        }
+    /// Finds the first ACE in the ACL that satisfies the given predicate, or nil if no such ACE exists.
+    /// - Parameter predicate: A closure checking whether an ACE satisfies a certain condition.
+    /// - Returns: The first ACE that satisfies the predicate, or nil if no such ACE exists.
+    ///
+    /// - Seealso: ``View/first(where:)``
+    @_lifetime(borrow self)
+    public func first<E: Error>(where predicate: (WindowsRawAceView) throws(E) -> Bool) throws(E) -> WindowsRawAceView? {
+        try view.first(where: predicate)
+    }
 
-        /// Copies the view into a standalone ``WindowsRawAcl``.
-        public func detach() -> WindowsRawAcl {
-            let size = pacl.pointee.AclSize
-            let newPacl = UnsafeOwnedMutableRawAutoPointer.swiftAllocate(byteCount: Int(size), alignment: MemoryLayout<ACL>.alignment)
-            newPacl.unsafeRawPtr.copyMemory(from: pacl.unsafeRawPtr, byteCount: Int(size))
-            return .init(pacl: newPacl.assumingMemoryBound(to: ACL.self).immutableCast())
-        }
-
+    /// Returns whether the ACL has an ACE that satisfies the given predicate.
+    /// - Parameter predicate: A closure checking whether an ACE satisfies a certain condition.
+    /// - Returns: `true` if an ACE satisfies the predicate, otherwise `false`.
+    ///
+    /// - Seealso: ``View/contains(where:)``
+    public func contains<E: Error>(where predicate: (WindowsRawAceView) throws(E) -> Bool) throws(E) -> Bool {
+        try view.contains(where: predicate)
     }
 
 }
@@ -328,10 +416,5 @@ extension WindowsRawAcl {
 // owner shares the buffer, so concurrent borrows are safe; @unchecked only because the stored pointer wrapper
 // is not Sendable.
 extension WindowsRawAcl: @unchecked Sendable {}
-
-// A read-only view whose storage the lifetime system keeps immutably borrowed for as long
-// as the view lives (all ACL mutations are `mutating` on the owner), so concurrent reads
-// are safe; @unchecked only because the stored pointer wrapper is not Sendable.
-extension WindowsRawAcl.View: @unchecked Sendable {}
 
 #endif

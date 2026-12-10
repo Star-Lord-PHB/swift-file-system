@@ -93,14 +93,8 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclStateViewTests {
         #expect(state.isAbsent == false)
         #expect(state.isNull == false)
 
-        // Optional-chaining a subscript into the borrowed ACL crashes the Windows 6.2
-        // MoveOnlyChecker, so the ACL is bound before its ACEs are read.
-        if let acl = state.value {
-            #expect(acl.aceCount == 1)
-            #expect(acl[0].permission.sid.string == "S-1-1-0")
-        } else {
-            Issue.record("A present DACL should expose its ACL")
-        }
+        #expect(state.value?.aceCount == 1)
+        #expect(state.value?.ace(at: 0).permission.sid.string == "S-1-1-0")
 
     }
 
@@ -119,7 +113,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclStateViewTests {
         // without consuming it.
         if let detachedAcl = detachedState.value {
             #expect(detachedAcl.aceCount == 1)
-            #expect(detachedAcl[0].permission.sid.string == "S-1-1-0")
+            #expect(detachedAcl.ace(at: 0).permission.sid.string == "S-1-1-0")
         } else {
             Issue.record("A present DACL should detach into an owning copy")
         }

@@ -87,17 +87,14 @@ extension WindowsMandatoryLabel {
     /// Returns `nil` if the SACL has no mandatory label ACE, or if the SID of that ACE is not a label SID.
     /// An inherit-only label is returned as well, although Windows treats the item itself as unlabeled.
     package init?(firstIn sacl: WindowsRawAcl.View) {
-        for index in 0 ..< sacl.aceCount {
-            let ace = sacl[index]
-            guard ace.type == .systemMandatoryLabel else { continue }
-            let (sid, mask) = ace.permission
-            guard sid.identifierAuthority == .mandatoryLabel, sid.subAuthorityCount == 1 else {
-                return nil
-            }
-            self.init(level: .init(rawValue: sid.subAuthorities[0]), policy: .init(rawValue: mask.rawValue), inheritance: ace.flags)
-            return
+        guard let ace = sacl.first(where: { $0.type == .systemMandatoryLabel }) else {
+            return nil
         }
-        return nil
+        let (sid, mask) = ace.permission
+        guard sid.identifierAuthority == .mandatoryLabel, sid.subAuthorityCount == 1 else {
+            return nil
+        }
+        self.init(level: .init(rawValue: sid.subAuthorities[0]), policy: .init(rawValue: mask.rawValue), inheritance: ace.flags)
     }
 
 
