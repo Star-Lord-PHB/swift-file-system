@@ -221,6 +221,83 @@ extension FileSystemAPITests.RemovalTests.RemovalSessionTests {
 
 
     @Test
+    func `Entries left after the root is moved are removed from it, and the directory now at the root path is reported as not empty`() throws {
+
+        let root = try workspace.makeFixture(
+            at: "directory",
+            [
+                "a": .file(contents: "a"),
+                "b": .file(contents: "b"),
+                "c": .file(contents: "c"),
+            ]
+        )
+        var handler = RecursiveRemoveItemHandler(path: root)
+        // The first step opens the root by its path and removes its first entry.
+        #expect(handler.next() == .paused)
+        let moved = workspace.path("moved")
+        try FileManager.default.moveItem(atPath: root.string, toPath: moved.string)
+        try workspace.makeFixture(
+            at: "directory",
+            [
+                "a": .file(contents: "new a"),
+                "b": .file(contents: "new b"),
+                "c": .file(contents: "new c"),
+            ]
+        )
+        let newRootSnapshot = try Support.TreeSnapshot.capture(at: root)
+
+        _ = try stepToCompletion(&handler)
+
+        // Only the root itself is removed by its path again.
+        #expect(handler.firstError?.kind == .notEmptyDirectory)
+        #expect(handler.firstError?.operation == .remove(root))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: moved.string).isEmpty)
+        try Support.expectTree(at: root, matches: newRootSnapshot, using: .unchanged)
+
+    }
+
+
+    @Test
+    func `Entries left after a subdirectory is replaced by a link are removed from the subdirectory, not from the link target`() throws {
+
+        let root = try workspace.makeFixture(
+            at: "directory",
+            [
+                "sub": [
+                    "a": .file(contents: "a"),
+                    "b": .file(contents: "b"),
+                ]
+            ]
+        )
+        let target = try workspace.makeFixture(
+            at: "target",
+            [
+                "a": .file(contents: "target a"),
+                "b": .file(contents: "target b"),
+            ]
+        )
+        var handler = RecursiveRemoveItemHandler(path: root)
+        // The first step lists `sub`; the second opens it and removes its first entry.
+        #expect(handler.next() == .paused)
+        #expect(handler.next() == .paused)
+        let moved = workspace.path("moved")
+        try FileManager.default.moveItem(atPath: root.appending("sub").string, toPath: moved.string)
+        try workspace.makeSymlink(at: "directory/sub", pointingTo: target)
+        let targetSnapshot = try Support.TreeSnapshot.capture(at: target)
+
+        // What happens to the link itself differs, so the error and the root are not checked: Windows deletes it
+        // when the session leaves `sub`, as `RemoveDirectoryW` deletes a directory link, and the root goes with it;
+        // POSIX reports `ENOTDIR` for it and keeps the root, unless the root's listing returns the new link again
+        // and the session unlinks it then, which depends on the file system.
+        _ = try stepToCompletion(&handler)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: moved.string).isEmpty)
+        try Support.expectTree(at: target, matches: targetSnapshot, using: .unchanged)
+
+    }
+
+
+    @Test
     func `A directory removed by someone else before the session enters it is not an error`() throws {
 
         let root = try workspace.makeFixture(

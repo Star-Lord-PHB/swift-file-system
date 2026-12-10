@@ -73,23 +73,20 @@ extension UnsafeSystemHandle {
     }
 
 
-    package func posixSemanticUnlink() throws(LowLevelError) {
+    /// Deletes the item through this handle, which holds `DELETE`, with POSIX semantics: its name is gone once the
+    /// handle is closed, even while other handles to it stay open. Without `ignoringReadOnlyAttribute`, an item with
+    /// the READONLY attribute is not deleted, and the deletion fails with `ERROR_ACCESS_DENIED`.
+    ///
+    /// The volume must report `FILE_SUPPORTS_POSIX_UNLINK_RENAME`; see ``unlink()`` otherwise.
+    package func posixSemanticUnlink(ignoringReadOnlyAttribute: Bool) throws(LowLevelError) {
 
         var info = FILE_DISPOSITION_INFO_EX()
         info.Flags = DWORD(FILE_DISPOSITION_FLAG_DELETE) 
                      | DWORD(FILE_DISPOSITION_FLAG_POSIX_SEMANTICS) 
-                     | DWORD(FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE)
+                     | (ignoringReadOnlyAttribute ? DWORD(FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE) : 0)
 
         try execThrowingCFunction {
             SetFileInformationByHandle(unsafeRawHandle, FileDispositionInfoEx, &info, DWORD(MemoryLayout<FILE_DISPOSITION_INFO_EX>.size))
-        } onError: { () throws(LowLevelError) in
-            let error = LowLevelError.fromLastError() ?? .unknown
-            switch error.systemCode {
-                case .accessDenied:
-                    throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)
-                default:
-                    throw error
-            }
         }
 
     }
@@ -238,6 +235,8 @@ extension UnsafeSystemHandle {
     }
 
 
+    /// Deletes the item through this handle, which holds `DELETE`, once every handle to it is closed. An item with the
+    /// READONLY attribute is not deleted, and the deletion fails with `ERROR_ACCESS_DENIED`.
     package func unlink() throws(LowLevelError) {
 
         var info = FILE_DISPOSITION_INFO()
@@ -245,14 +244,6 @@ extension UnsafeSystemHandle {
 
         try execThrowingCFunction {
             SetFileInformationByHandle(unsafeRawHandle, FileDispositionInfo, &info, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
-        } onError: { () throws(LowLevelError) in
-            let error = LowLevelError.fromLastError() ?? .unknown
-            switch error.systemCode {
-                case .accessDenied:
-                    throw error.overridingKind(.windows.permissionDeniedOrIsADirectory)
-                default:
-                    throw error
-            }
         }
 
     }

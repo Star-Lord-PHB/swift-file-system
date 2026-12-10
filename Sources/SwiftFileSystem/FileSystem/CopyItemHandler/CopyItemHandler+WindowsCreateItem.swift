@@ -576,7 +576,7 @@ extension CopyItemHandler {
     /// of the temp directory of a directory link.
     static func unlinkItem(handle: borrowing UnsafeSystemHandle) {
         if handle.volumeSupportPosixUnlinkRename() {
-            try? handle.posixSemanticUnlink()
+            try? handle.posixSemanticUnlink(ignoringReadOnlyAttribute: true)
         } else {
             try? handle.setAttributes(.windows.isNormal)
             try? handle.unlink()

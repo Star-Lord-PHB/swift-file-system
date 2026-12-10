@@ -87,16 +87,19 @@ extension InternalFS {
 
 
     #if !canImport(WinSDK)
+    /// `unlinkat(2)`: removes a non-directory, or with `removeDir` an empty directory (`AT_REMOVEDIR`), at
+    /// `relativePath` under the directory of `dirHandle`.
     package static func unlinkat(
         dir dirHandle: UnsafeUnownedSystemHandle, 
-        relativePath: FilePath
+        relativePath: FilePath,
+        removeDir: Bool = false
     ) throws(LowLevelError) {
 
         precondition(relativePath.isRelative, "The path must be relative.")
 
         try execThrowingCFunction {
             relativePath.withPlatformString { pathPtr in 
-                PlatformCLib.unlinkat(dirHandle.unsafeRawHandle, pathPtr, 0)
+                PlatformCLib.unlinkat(dirHandle.unsafeRawHandle, pathPtr, removeDir ? AT_REMOVEDIR : 0)
             }
         }
 
