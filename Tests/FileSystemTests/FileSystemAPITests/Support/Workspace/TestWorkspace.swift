@@ -26,15 +26,24 @@ extension FileSystemTestSupport {
         /// The number of clock times handed out by `nextItemTimes()`.
         private var issuedItemTimes: Int64 = 0
 
-        init(
+        convenience init(
             parentDirectory: FilePath = Workspace.parentDirectory,
             keepArtifacts: Bool = Workspace.defaultKeepArtifacts
         ) throws {
             let test = try #require(Test.current, "Workspace must be created while a test is running")
-            let testName = Self.sanitizedPathComponent(from: test.name)
+            try self.init(name: test.name, parentDirectory: parentDirectory, keepArtifacts: keepArtifacts)
+        }
+
+        /// Makes a workspace named after `name` instead of the current test, for code that runs
+        /// outside one: in the child process of an exit test `Test.current` is `nil`.
+        init(
+            name: String,
+            parentDirectory: FilePath = Workspace.parentDirectory,
+            keepArtifacts: Bool = Workspace.defaultKeepArtifacts
+        ) throws {
             root = try Self.makeUniqueRoot(
                 in: parentDirectory,
-                testName: testName
+                testName: Self.sanitizedPathComponent(from: name)
             )
             self.keepArtifacts = keepArtifacts
         }
