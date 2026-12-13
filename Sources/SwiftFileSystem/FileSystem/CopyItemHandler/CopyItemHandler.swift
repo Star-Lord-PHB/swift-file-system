@@ -118,10 +118,8 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
         let storesAcls = if let handle = try? UnsafeSystemHandle.open(
             at: srcAbsolutePath(of: .init()),
             openOptions: .init(
-                access: .none,
-                followSymlink: false,
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                windowsExtraAccess: .readAttributes
+                access: .windows(.readAttributes),
+                flags: [.symlinkItself, .windows.backupSemantics]
             )
         ) {
             Self.windowsVolumeStoresAcls(forHandle: handle)

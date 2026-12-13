@@ -206,11 +206,9 @@ extension CopyItemHandler {
                 _ = try UnsafeSystemHandle.open(
                     at: rootParentPath, 
                     openOptions: .init(
-                        access: .none, 
-                        creation: .never, 
-                        followSymlink: true, 
-                        platformOpenFlagsDiff: .inserted(.windows.backupSemantics), 
-                        windowsExtraAccess: .deleteChild, windowsShareMode: [.read, .write, .delete]
+                        access: .windows(.deleteChild), 
+                        flags: .windows.backupSemantics, 
+                        windowsShareMode: [.read, .write, .delete]
                     )
                 )
                 return true
@@ -420,13 +418,9 @@ extension CopyItemHandler {
                             )
                         } else {
                             let openOptions = UnsafeSystemHandle.OpenOptions(
-                                access: .none, 
+                                access: .windows(access), 
                                 creation: .assertMissing, 
-                                followSymlink: false, 
-                                platformOpenFlagsDiff: encrypted
-                                    ? .init(rawInserted: DWORD(FILE_ATTRIBUTE_ENCRYPTED), rawRemoved: DWORD(FILE_ATTRIBUTE_NORMAL))
-                                    : .init(),
-                                windowsExtraAccess: access,
+                                flags: [.symlinkItself, encrypted ? .init(rawValue: DWORD(FILE_ATTRIBUTE_ENCRYPTED)) : []],
                                 windowsShareMode: [.read, .write, .delete]
                             )
                             if let placeholderSD {

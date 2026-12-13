@@ -29,7 +29,7 @@ extension AppendHandle {
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The permissions to use when creating the file, 
-    ///                          or `nil` for default permissions, ignored if creation is not required.
+    ///                          or `nil` for default permissions. An open that doesn't create the file ignores them.
     /// 
     /// The default permissions being used when `creationPermissions` is not specified are `0o644` for Posix
     /// and inheriting from parent directory for Windows.
@@ -52,12 +52,10 @@ extension AppendHandle {
         #else
         
         let openOptions = UnsafeSystemHandle.OpenOptions(
-            access: .writeOnly, 
-            creation: options.createFile,
-            truncate: options.truncate, 
-            append: true,
-            closeOnExec: options.closeOnExec,
-            platformOpenFlagsDiff: .inserted(options.noFollow ? .posix.noFollow : [])
+            access: .appendOnly, 
+            creation: .init(options.createFile, truncate: options.truncate),
+            flags: options.noFollow ? .posix.noFollow : [],
+            closeOnExec: options.closeOnExec
         )
 
         let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
@@ -81,7 +79,7 @@ extension AppendHandle {
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
     public init(
@@ -98,7 +96,7 @@ extension AppendHandle {
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
     public init(
@@ -120,30 +118,34 @@ extension AppendHandle {
         creationPermissions: WindowsCreationPermissions
     ) throws(PlatformError) {
 
-        let creationOption = options.createFile
-        
-        var openOptions = UnsafeSystemHandle.OpenOptions(
-            access: .writeOnly, 
-            creation: creationOption,
-            truncate: options.truncate, 
-            append: true,
-            followSymlink: !options.noFollow, 
+        // With `noFollow` the item is opened itself, and is truncated only after its type is checked, so that only a
+        // regular file is truncated.
+        let defersTruncation = options.noFollow && options.truncate && options.createFile != .assertMissing
+
+        let openOptions = UnsafeSystemHandle.OpenOptions(
+            access: .appendOnly, 
+            creation: .init(options.createFile, truncate: options.truncate && !defersTruncation),
+            flags: options.noFollow ? .symlinkItself : [], 
             closeOnExec: options.closeOnExec
         )
 
-        if options.noFollow && options.truncate && creationOption != .assertMissing {
-            openOptions.windowsExtraAccess.insert(.genericWrite)
-            openOptions.truncate = false
+        // Truncating needs `FILE_WRITE_DATA`, which lets a handle write anywhere in the file, while `append(_:)` writes
+        // at the end only through a handle without it. The item is then opened with it as well, by a handle that isn't
+        // inheritable, which is reduced to the access of `openOptions` after the truncation.
+        var actualOpenOptions = openOptions
+        if defersTruncation {
+            actualOpenOptions.access.windows.insert(.writeData)
+            actualOpenOptions.closeOnExec = true
         }
 
-        let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        var handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
             switch creationPermissions {
                 case .inheritFromParent:
-                    try UnsafeSystemHandle.open(at: path, openOptions: openOptions)
+                    try UnsafeSystemHandle.open(at: path, openOptions: actualOpenOptions)
                 case .posix(let permissions):
-                    try UnsafeSystemHandle.open(at: path, openOptions: openOptions, creationPermissions: permissions)
+                    try UnsafeSystemHandle.open(at: path, openOptions: actualOpenOptions, creationPermissions: permissions)
                 case .securityDescriptor(let sd):
-                    try UnsafeSystemHandle.open(at: path, openOptions: openOptions, creationPermissions: sd)
+                    try UnsafeSystemHandle.open(at: path, openOptions: actualOpenOptions, creationPermissions: sd)
             }
         } kindConversion: { error in 
             switch error.systemCode {
@@ -163,10 +165,19 @@ extension AppendHandle {
             }
         }
 
-        if options.noFollow && options.truncate && creationOption != .assertMissing && type == .regular {
-            try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
-                try handle.truncate()
+        if defersTruncation {
+            if type == .regular {
+                try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+                    try handle.setAllocationSizeToZero()
+                }
             }
+            let reducedHandle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+                try handle.duplicate(
+                    withAccess: openOptions.estimatedMappedWindowsAccess,
+                    inheritable: !openOptions.closeOnExec
+                )
+            }
+            handle = reducedHandle
         }
 
         self.init(
@@ -208,11 +219,9 @@ extension AppendHandle {
 
         try bytes.withUnsafeBytes { buffer throws(PlatformError) in
             try catchLowLevelError(operation: .writeHandle(originalPath: path)) { () throws(LowLevelError) in
-                #if canImport(WinSDK)
-                try context.systemHandle.pwrite(contentsOf: buffer, to: -1)
-                #else
+                // The handle has `O_APPEND` on POSIX platforms, and `FILE_APPEND_DATA` without `FILE_WRITE_DATA` on
+                // Windows. Either way every write goes to the end of the file.
                 try context.systemHandle.write(contentsOf: buffer)
-                #endif
             }
         }
 

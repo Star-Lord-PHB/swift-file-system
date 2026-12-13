@@ -156,6 +156,58 @@ extension UnsafeSystemHandle {
 
 
 
+#if canImport(WinSDK)
+extension UnsafeSystemHandle {
+
+    /// Empties the file by setting its allocation size to 0, as `CreateFileW` does after opening a file for
+    /// `TRUNCATE_EXISTING`.
+    ///
+    /// The handle needs `FILE_WRITE_DATA`.
+    package func setAllocationSizeToZero() throws(LowLevelError) {
+        var allocationInfo = FILE_ALLOCATION_INFO()
+        allocationInfo.AllocationSize = LARGE_INTEGER(QuadPart: 0)
+        try execThrowingCFunction {
+            SetFileInformationByHandle(
+                self.unsafeRawHandle,
+                FileAllocationInfo,
+                &allocationInfo,
+                DWORD(MemoryLayout<FILE_ALLOCATION_INFO>.size)
+            )
+        }
+    }
+
+
+    /// Duplicates the handle with the given access.
+    ///
+    /// - Parameters:
+    ///   - access: The access of the new handle. It must be part of the access of this handle.
+    ///   - inheritable: Whether child processes created to inherit handles get the new handle.
+    ///
+    /// The new handle refers to the same file object as this one.
+    package func duplicate(withAccess access: WindowsAccessMask, inheritable: Bool) throws(LowLevelError) -> UnsafeSystemHandle {
+        var newHandle: WinSDK.HANDLE? = nil
+        try execThrowingCFunction {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                self.unsafeRawHandle,
+                GetCurrentProcess(),
+                &newHandle,
+                access.rawValue,
+                inheritable,
+                0
+            )
+        }
+        guard let newHandle else {
+            try LowLevelError.assertError()
+        }
+        return .init(owningRawHandle: newHandle)
+    }
+
+}
+#endif
+
+
+
 extension UnsafeUnownedSystemHandle {
 
     package func duplicate() throws(LowLevelError) -> UnsafeSystemHandle {

@@ -102,10 +102,8 @@ extension InternalFS {
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
-                    access: .none,
-                    followSymlink: followSymlink,
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: flags.accessRequiredBySetSecurityInfo
+                    access: .windows(flags.accessRequiredBySetSecurityInfo),
+                    flags: .windows.backupSemantics
                 )
             )
             try handle.setSecurityInfo(flags, dacl: dacl, sacl: sacl, owner: owner, group: group)
@@ -142,10 +140,8 @@ extension InternalFS {
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
-                    access: .none,
-                    followSymlink: followSymlink,
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: flags.accessRequiredToQuery
+                    access: .windows(flags.accessRequiredToQuery),
+                    flags: .windows.backupSemantics
                 )
             )
             let sd = try handle.securityInfo(flags)
@@ -185,10 +181,8 @@ extension InternalFS {
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
-                    access: .none,
-                    followSymlink: followSymlink,
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: flags.accessRequiredToQuery
+                    access: .windows(flags.accessRequiredToQuery),
+                    flags: .windows.backupSemantics
                 )
             )
             let sd = try handle.kernelObjectSecurity(flags)
@@ -236,10 +230,8 @@ extension InternalFS {
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
-                    access: .none,
-                    followSymlink: followSymlink,
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: flags.accessRequiredBySetKernelObjectSecurity
+                    access: .windows(flags.accessRequiredBySetKernelObjectSecurity),
+                    flags: .windows.backupSemantics
                 )
             )
             try handle.setKernelObjectSecurity(flags, descriptor: descriptor)
@@ -286,7 +278,7 @@ extension InternalFS {
                 }
             } catch let originalError where originalError.kind == .unsupported {
                 #if os(Linux) || os(Android)
-                let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .none, followSymlink: false))
+                let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .minimal, flags: .symlinkItself))
                 if try handle.type() == .symlink { throw originalError }
                 do {
                     try execThrowingCFunction {
@@ -318,7 +310,7 @@ extension InternalFS {
             }
         } catch let originalError where originalError.kind == .unsupported {
             #if os(Linux) || os(Android)
-            let handle = try dirHandle.openDescendant(at: relativePath, options: .init(access: .none, followSymlink: followSymlink))
+            let handle = try dirHandle.openDescendant(at: relativePath, options: .init(access: .minimal, flags: followSymlink ? [] : .symlinkItself))
             if try handle.type() == .symlink { throw originalError }
             do {
                 try execThrowingCFunction {

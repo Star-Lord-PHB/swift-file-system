@@ -763,7 +763,7 @@ extension CopyItemHandler {
 
         let dstReOpenedHandle = try? state.dstHandle.openDescendant(
             at: ".", 
-            options: .init(access: .readOnly, followSymlink: false, platformOpenFlagsDiff: .inserted(.posix.directory))
+            options: .init(access: .readOnly, flags: [.symlinkItself, .posix.directory])
         )
 
         if dstReOpenedHandle != nil {

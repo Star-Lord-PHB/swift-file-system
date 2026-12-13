@@ -14,7 +14,7 @@ extension CopyItemHandler {
         let openOptions = UnsafeSystemHandle.OpenOptions(
             access: .writeOnly,
             creation: .assertMissing,
-            followSymlink: false
+            flags: .symlinkItself
         )
 
         return try withTmpItemName(baseOn: resolvedItemName) { tmpPath, parentDirHandle throws(LowLevelError) in

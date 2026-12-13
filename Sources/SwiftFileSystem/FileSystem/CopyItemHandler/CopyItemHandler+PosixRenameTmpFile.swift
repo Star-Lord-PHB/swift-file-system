@@ -114,7 +114,7 @@ extension CopyItemHandler {
             do {
                 let _ = try UnsafeSystemHandle.open(
                     at: dstPath, 
-                    openOptions: .init(access: .readOnly, creation: .assertMissing, followSymlink: false)
+                    openOptions: .init(access: .readOnly, creation: .assertMissing, flags: .symlinkItself)
                 )
             } catch {
                 return .failure(error)
@@ -229,7 +229,7 @@ extension CopyItemHandler {
         do {
             let _ = try dirHandle.openDescendant(
                 at: dstName, 
-                options: .init(access: .readOnly, creation: .assertMissing, followSymlink: false)
+                options: .init(access: .readOnly, creation: .assertMissing, flags: .symlinkItself)
             )
         } catch {
             return .failure(error)

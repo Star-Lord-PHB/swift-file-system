@@ -174,10 +174,8 @@ extension InternalFS {
         let handle = try UnsafeSystemHandle.open(
             at: path, 
             openOptions: .init(
-                access: .none, 
-                followSymlink: followSymlink, 
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics), 
-                windowsExtraAccess: .readAttributes
+                access: .windows(.readAttributes),
+                flags: [.windows.backupSemantics, followSymlink ? [] : .symlinkItself]
             )
         )
 
@@ -231,10 +229,8 @@ extension InternalFS {
         let handle = try UnsafeSystemHandle.open(
             at: path, 
             openOptions: .init(
-                access: .none,
-                followSymlink: false, 
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics), 
-                windowsExtraAccess: .readAttributes
+                access: .windows(.readAttributes),
+                flags: [.symlinkItself, .windows.backupSemantics]
             )
         )
 
@@ -348,10 +344,8 @@ extension InternalFS {
         let handle = try UnsafeSystemHandle.open(
             at: path, 
             openOptions: .init(
-                access: .none,
-                followSymlink: followSymlink,
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                windowsExtraAccess: .writeAttributes
+                access: .windows(.writeAttributes),
+                flags: [.windows.backupSemantics, followSymlink ? [] : .symlinkItself]
             )
         )
         try handle.setTimes(access: access, modification: modification, creation: creation)
@@ -412,10 +406,8 @@ extension InternalFS {
         let handle = try UnsafeSystemHandle.open(
             at: path,
             openOptions: .init(
-                access: .none,
-                followSymlink: followSymlink,
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                windowsExtraAccess: .readAttributes
+                access: .windows(.readAttributes),
+                flags: [.windows.backupSemantics, followSymlink ? [] : .symlinkItself]
             )
         )
         
@@ -456,10 +448,8 @@ extension InternalFS {
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
-                    access: .none, 
-                    followSymlink: true, 
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics), 
-                    windowsExtraAccess: .readAttributes
+                    access: .windows(.readAttributes),
+                    flags: .windows.backupSemantics
                 )
             )
             let attr = try handle.attributes()
@@ -489,10 +479,8 @@ extension InternalFS {
             let handle = try UnsafeSystemHandle.open(
                 at: path,
                 openOptions: .init(
-                    access: .none,
-                    followSymlink: true,
-                    platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                    windowsExtraAccess: .writeAttributes
+                    access: .windows(.writeAttributes),
+                    flags: .windows.backupSemantics
                 )
             )
             try handle.setAttributes(attributes)
@@ -558,8 +546,7 @@ extension InternalFS {
             at: path,
             openOptions: .init(
                 access: .readOnly,
-                followSymlink: followSymlink,
-                platformOpenFlagsDiff: .inserted([.posix.nonBlocking, .posix.noCtty])
+                flags: [.posix.nonBlocking, .posix.noCtty, followSymlink ? [] : .symlinkItself]
             )
         )
         let openedType = try handle.type()

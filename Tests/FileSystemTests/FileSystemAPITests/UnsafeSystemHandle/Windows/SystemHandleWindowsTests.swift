@@ -7,8 +7,8 @@ import Testing
 extension UnsafeSystemHandleAPITests {
 
     /// Windows-only behavior of `UnsafeSystemHandle`: share modes, handle inheritance, backup
-    /// semantics, creation security descriptors, the no-follow truncate guard, and overlapped
-    /// I/O.
+    /// semantics, creation security descriptors, the truncate guard for a link opened itself, and
+    /// overlapped I/O.
     @Suite("Windows")
     struct WindowsTests {
 

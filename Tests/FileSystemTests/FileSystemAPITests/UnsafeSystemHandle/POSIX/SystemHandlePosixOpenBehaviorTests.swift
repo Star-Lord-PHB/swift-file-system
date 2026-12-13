@@ -48,15 +48,15 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
     #if canImport(Darwin)
 
-    // NOTE: `followSymlink: false` derives O_SYMLINK on Darwin: the symlink itself opens instead of
-    // failing. Other POSIX platforms derive O_NOFOLLOW and report ELOOP; see the sibling test.
+    // NOTE: `.symlinkItself` is O_SYMLINK on Darwin: the symlink itself opens instead of failing.
+    // Other POSIX platforms map it to O_NOFOLLOW and report ELOOP; see the sibling test.
     @Test
-    func `followSymlink false opens the symlink itself`() throws {
+    func `symlinkItself flag opens a symlink itself`() throws {
 
         let target = try workspace.makeFile(at: "target", contents: "data")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
 
-        let handle = try UnsafeSystemHandle.open(at: link, openOptions: .init(followSymlink: false))
+        let handle = try UnsafeSystemHandle.open(at: link, openOptions: .init(flags: .symlinkItself))
 
         #expect(try handle.type() == .symlink)
 
@@ -68,13 +68,13 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
     // NOTE: On Darwin the same options open the symlink itself; see the sibling test.
     @Test
-    func `followSymlink false reports pathResolutionFailed on a symlink`() throws {
+    func `symlinkItself flag reports pathResolutionFailed on a symlink`() throws {
 
         let target = try workspace.makeFile(at: "target", contents: "data")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
 
         let error = #expect(throws: LowLevelError.self) {
-            _ = try UnsafeSystemHandle.open(at: link, openOptions: .init(followSymlink: false))
+            _ = try UnsafeSystemHandle.open(at: link, openOptions: .init(flags: .symlinkItself))
         }
 
         #expect(error?.kind == .pathResolutionFailed)
@@ -85,10 +85,10 @@ extension UnsafeSystemHandleAPITests.PosixTests {
     #endif
 
 
-    // NOTE: Unlike `followSymlink: false`, the .posix.noFollow diff constant is O_NOFOLLOW on every
-    // POSIX platform including Darwin, so opening a symlink with it fails uniformly.
+    // NOTE: Unlike `.symlinkItself`, `.posix.noFollow` is O_NOFOLLOW on every POSIX platform
+    // including Darwin, so opening a symlink with it fails uniformly.
     @Test
-    func `Inserted noFollow flag rejects a symlink`() throws {
+    func `noFollow flag rejects a symlink`() throws {
 
         let target = try workspace.makeFile(at: "target", contents: "data")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
@@ -96,7 +96,7 @@ extension UnsafeSystemHandleAPITests.PosixTests {
         let error = #expect(throws: LowLevelError.self) {
             _ = try UnsafeSystemHandle.open(
                 at: link,
-                openOptions: .init(platformOpenFlagsDiff: .inserted(.posix.noFollow))
+                openOptions: .init(flags: .posix.noFollow)
             )
         }
 
@@ -107,11 +107,11 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
 
     @Test
-    func `followSymlink false opens a regular file`() throws {
+    func `symlinkItself flag opens a regular file`() throws {
 
         let path = try workspace.makeFile(at: "file", contents: "data")
 
-        let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(followSymlink: false))
+        let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(flags: .symlinkItself))
 
         #expect(try handle.type() == .regular)
 
@@ -128,7 +128,7 @@ extension UnsafeSystemHandleAPITests.PosixTests {
         let error = #expect(throws: LowLevelError.self) {
             _ = try UnsafeSystemHandle.open(
                 at: path,
-                openOptions: .init(platformOpenFlagsDiff: .inserted(.posix.directory))
+                openOptions: .init(flags: .posix.directory)
             )
         }
 
@@ -139,16 +139,16 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
     #if !(canImport(Darwin) || os(OpenBSD))
 
-    // NOTE: Metadata-only access derives O_PATH here; Darwin and OpenBSD have no O_PATH and fall
-    // back to a plain read-only descriptor, so this restriction is not portable.
+    // NOTE: `.minimal` access is O_PATH here; Darwin and OpenBSD have no O_PATH and fall back to a
+    // plain read-only descriptor, so this restriction is not portable.
     @Test
-    func `Metadata-only open permits metadata queries but rejects reads`() throws {
+    func `Minimal access permits metadata queries but rejects reads`() throws {
 
         let path = try workspace.makeFile(at: "file", contents: "data")
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .none)
+            openOptions: .init(access: .minimal)
         )
 
         #expect(try handle.type() == .regular)
@@ -165,17 +165,18 @@ extension UnsafeSystemHandleAPITests.PosixTests {
     }
 
 
-    // NOTE: O_NOFOLLOW alone fails on a symlink; paired with O_PATH it addresses the symlink
-    // itself, which is the portable way to hold a metadata handle to a link here.
+    // NOTE: `.symlinkItself` is O_NOFOLLOW here, which alone fails on a symlink; paired with the
+    // O_PATH access of `.minimal` it addresses the symlink itself, which is the portable way to
+    // hold a metadata handle to a link here.
     @Test
-    func `Metadata-only followSymlink false opens a symlink and reads its metadata`() throws {
+    func `Minimal access with the symlinkItself flag opens a symlink itself`() throws {
 
         let target = try workspace.makeFile(at: "target", contents: "data")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
 
         let handle = try UnsafeSystemHandle.open(
             at: link,
-            openOptions: .init(access: .none, followSymlink: false)
+            openOptions: .init(access: .minimal, flags: .symlinkItself)
         )
 
         #expect(try handle.type() == .symlink)

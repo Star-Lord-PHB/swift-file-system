@@ -107,7 +107,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, append: true)
+            openOptions: .init(access: .appendOnly)
         )
 
         let firstPayload = Data(" is Cute!".utf8)
@@ -117,7 +117,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
         #expect(try handle.tell() == 15)
 
         // NOTE: Forced append-at-end must hold even after an explicit seek: POSIX through O_APPEND,
-        // Windows through an access mask that holds FILE_APPEND_DATA without FILE_WRITE_DATA.
+        // Windows through the appendOnly access mask, which holds FILE_APPEND_DATA without FILE_WRITE_DATA.
         // Multi-handle append interleaving is covered by the FileHandle Append suite.
         try handle.seek(to: 0)
 

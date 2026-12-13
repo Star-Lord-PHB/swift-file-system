@@ -7,21 +7,27 @@ import PlatformCLib
 
 
 
-// Opening a reparse point with a truncating disposition can replace the symlink itself with an
-// empty file, so open() refuses that combination unless the caller states a native disposition
-// explicitly. The guard reads the effective open flags rather than the semantic followSymlink
-// property, and these tests pin both directions of that distinction.
+// `CreateFileW` accepts `CREATE_ALWAYS` with `FILE_FLAG_OPEN_REPARSE_POINT` and overwrites a file
+// symbolic link itself, which becomes an empty file, so open() refuses
+// `createIfMissing(truncate: true)` with `symlinkItself` before any system call. The guard covers
+// only that combination: `never(truncate: true)` opens the item as it is and then empties the data
+// of what it opened, which leaves a link and its target alone, and `assertMissing` never replaces
+// an existing item.
 extension UnsafeSystemHandleAPITests.WindowsTests {
 
     @Test
-    func `No-follow truncate without an override is unsupported`() throws {
+    func `createIfMissing(truncate: true) with symlinkItself is unsupported`() throws {
 
         let path = try workspace.makeFile(at: "file", contents: "contents")
 
         let error = #expect(throws: LowLevelError.self) {
             _ = try UnsafeSystemHandle.open(
                 at: path,
-                openOptions: .init(access: .writeOnly, truncate: true, followSymlink: false)
+                openOptions: .init(
+                    access: .writeOnly,
+                    creation: .createIfMissing(truncate: true),
+                    flags: .symlinkItself
+                )
             )
         }
 
@@ -33,19 +39,18 @@ extension UnsafeSystemHandleAPITests.WindowsTests {
 
 
     @Test
-    func `Inserted reparse-point flag also triggers the guard`() throws {
+    func `createIfMissing(truncate: true) with symlinkItself on a symlink fails and leaves the link intact`() throws {
 
-        let path = try workspace.makeFile(at: "file", contents: "contents")
+        let target = try workspace.makeFile(at: "target", contents: "target contents")
+        let link = try workspace.makeSymlink(at: "link", pointingTo: target)
 
-        // The semantic followSymlink stays true: the flag arrives through the native diff, and the
-        // guard still sees it in the effective open flags.
         let error = #expect(throws: LowLevelError.self) {
             _ = try UnsafeSystemHandle.open(
-                at: path,
+                at: link,
                 openOptions: .init(
                     access: .writeOnly,
-                    truncate: true,
-                    platformOpenFlagsDiff: .inserted(.windows.openReparsePoint)
+                    creation: .createIfMissing(truncate: true),
+                    flags: .symlinkItself
                 )
             )
         }
@@ -53,68 +58,54 @@ extension UnsafeSystemHandleAPITests.WindowsTests {
         #expect(error?.kind == .unsupported)
         #expect(error?.systemCode == nil)
 
+        let linkHandle = try UnsafeSystemHandle.open(at: link, openOptions: .init(flags: .symlinkItself))
+
+        #expect(try linkHandle.type() == .symlink)
+        #expect(try Data(contentsOf: URL(filePath: target.string)) == Data("target contents".utf8))
+
+        try linkHandle.close()
+
     }
 
 
+    // Emptying the link's own data stream leaves its reparse data alone, so the link keeps its
+    // target and the target keeps its contents.
     @Test
-    func `Removing the reparse-point flag lifts the guard`() throws {
+    func `never(truncate: true) with symlinkItself opens a symlink itself and leaves it and its target unchanged`() throws {
 
-        let path = try workspace.makeFile(at: "file", contents: "contents")
+        let target = try workspace.makeFile(at: "target", contents: "target contents")
+        let link = try workspace.makeSymlink(at: "link", pointingTo: target)
+        let linkSnapshot = try Support.ItemSnapshot.capture(at: link)
 
-        // The semantic followSymlink is false, but the diff takes the flag back out, so the effective
-        // open flags no longer carry it.
         let handle = try UnsafeSystemHandle.open(
-            at: path,
+            at: link,
             openOptions: .init(
                 access: .writeOnly,
-                truncate: true,
-                followSymlink: false,
-                platformOpenFlagsDiff: .removed(.windows.openReparsePoint)
+                creation: .never(truncate: true),
+                flags: .symlinkItself
             )
         )
-
+        let type = try handle.type()
         try handle.close()
 
-        #expect(try Data(contentsOf: URL(filePath: path.string)).isEmpty)
+        #expect(type == .symlink)
+        #expect(try Support.ItemSnapshot.capture(at: link).payload == linkSnapshot.payload)
+        #expect(try Data(contentsOf: URL(filePath: target.string)) == Data("target contents".utf8))
 
     }
 
 
     @Test
-    func `A creation override opts into no-follow truncate`() throws {
-
-        let path = try workspace.makeFile(at: "file", contents: "contents")
-
-        var options = UnsafeSystemHandle.OpenOptions(
-            access: .writeOnly,
-            truncate: true,
-            followSymlink: false
-        )
-        options.platformCreationFlagsOverride = .windows.truncateExisting
-
-        let handle = try UnsafeSystemHandle.open(at: path, openOptions: options)
-
-        try handle.close()
-
-        #expect(try Data(contentsOf: URL(filePath: path.string)).isEmpty)
-
-    }
-
-
-    @Test
-    func `assertMissing is exempt from the guard`() throws {
+    func `assertMissing with symlinkItself creates a missing file`() throws {
 
         let path = workspace.path("created")
 
-        // CREATE_NEW cannot overwrite an existing symlink, so the combination is safe and the
-        // guard leaves it alone.
         let handle = try UnsafeSystemHandle.open(
             at: path,
             openOptions: .init(
                 access: .writeOnly,
                 creation: .assertMissing,
-                truncate: true,
-                followSymlink: false
+                flags: .symlinkItself
             )
         )
 
@@ -128,27 +119,28 @@ extension UnsafeSystemHandleAPITests.WindowsTests {
     }
 
 
+    // The open reaches the system, which refuses the existing link, instead of being stopped by the
+    // guard.
     @Test
-    func `No-follow truncate on a symlink fails and leaves the link intact`() throws {
+    func `assertMissing with symlinkItself on a symlink reports alreadyExists and leaves the link unchanged`() throws {
 
         let target = try workspace.makeFile(at: "target", contents: "target contents")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
+        let linkSnapshot = try Support.ItemSnapshot.capture(at: link)
 
         let error = #expect(throws: LowLevelError.self) {
             _ = try UnsafeSystemHandle.open(
                 at: link,
-                openOptions: .init(access: .writeOnly, truncate: true, followSymlink: false)
+                openOptions: .init(
+                    access: .writeOnly,
+                    creation: .assertMissing,
+                    flags: .symlinkItself
+                )
             )
         }
 
-        #expect(error?.kind == .unsupported)
-
-        let linkHandle = try UnsafeSystemHandle.open(at: link, openOptions: .init(followSymlink: false))
-
-        #expect(try linkHandle.type() == .symlink)
-        #expect(try Data(contentsOf: URL(filePath: target.string)) == Data("target contents".utf8))
-
-        try linkHandle.close()
+        #expect(error?.kind == .alreadyExists)
+        #expect(try Support.ItemSnapshot.capture(at: link).payload == linkSnapshot.payload)
 
     }
 

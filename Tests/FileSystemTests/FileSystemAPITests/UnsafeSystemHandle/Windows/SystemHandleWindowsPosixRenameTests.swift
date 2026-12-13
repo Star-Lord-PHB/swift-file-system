@@ -114,11 +114,8 @@ extension UnsafeSystemHandleAPITests.WindowsTests.PosixRenameTests {
         try UnsafeSystemHandle.open(
             at: src,
             openOptions: .init(
-                access: .none,
-                creation: .never,
-                followSymlink: false,
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                windowsExtraAccess: [.delete, .readAttributes],
+                access: .windows([.delete, .readAttributes]),
+                flags: [.symlinkItself, .windows.backupSemantics],
                 windowsShareMode: [.read, .write, .delete]
             )
         )
@@ -139,12 +136,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.PosixRenameTests {
             case .relativeToParent:
                 let parent = try UnsafeSystemHandle.open(
                     at: dst.removingLastComponent(),
-                    openOptions: .init(
-                        access: .none,
-                        creation: .never,
-                        platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                        windowsExtraAccess: [.readAttributes]
-                    )
+                    openOptions: .init(access: .windows(.readAttributes), flags: .windows.backupSemantics)
                 )
                 // The parent handle closes on its way out of scope: once it lent its unowned view, it
                 // cannot be consumed by an explicit close.

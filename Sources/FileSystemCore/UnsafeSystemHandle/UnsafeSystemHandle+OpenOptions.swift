@@ -5,467 +5,871 @@ import PlatformCLib
 
 extension UnsafeSystemHandle {
 
-    /// Options for opening an ``UnsafeSystemHandle``
-    public struct OpenOptions: Sendable {
+    /// Options for opening a file handle.
+    ///
+    /// Each option sets part of the native arguments of the open:
+    /// - ``access`` sets what the handle can do with the item.
+    /// - ``creation`` sets whether the open creates a file, and whether it truncates an existing one.
+    /// - ``flags`` holds the other native flags.
+    /// - ``closeOnExec`` sets whether programs that the process starts get the handle.
+    /// - ``windowsShareMode`` sets what other opens of the item can do while the handle is open on Windows.
+    ///
+    /// On POSIX platforms the options make up the flags of `open` (``openFlags``). On Windows they make up the
+    /// arguments of `CreateFileW` (`desiredAccess`, `creationDisposition`, `flagsAndAttributes`, `securityAttributes`
+    /// and the share mode).
+    ///
+    /// Each option keeps only the native bits it covers, and drops the others. For example, `O_CREAT` given to
+    /// ``PlatformOpenFlags`` is dropped, because ``Creation`` covers it.
+    ///
+    /// Option values for another platform are 0 on the current one. Options for several platforms can therefore be
+    /// written together. For example, the flags `[.posix.directory, .windows.backupSemantics]` are `O_DIRECTORY` on
+    /// POSIX platforms and `FILE_FLAG_BACKUP_SEMANTICS` on Windows.
+    ///
+    /// This type has not yet been built or tested on FreeBSD and OpenBSD.
+    ///
+    /// - Warning: This type doesn't check whether the options are valid or safe. This matters most for native
+    ///   values that no member names, such as flags added through ``PlatformOpenFlags/init(rawValue:)`` or an access
+    ///   mode added through ``PosixAccess/init(rawValue:)``. Use such a value only if you understand what it does on
+    ///   each platform you support.
+    ///
+    /// - Seealso: [open, openat][posix-open]
+    /// - Seealso: [CreateFileW function][createfilew]
+    ///
+    /// [posix-open]: https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html
+    /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+    public struct OpenOptions: Sendable, Hashable {
 
-        #if canImport(WinSDK)
-        public typealias FlagType = DWORD
-        #else
-        public typealias FlagType = CInt
-        #endif
+        /// The access of an open on POSIX platforms.
+        ///
+        /// It covers the access mode (`O_RDONLY`, `O_WRONLY` or `O_RDWR`), `O_APPEND`, and the `O_PATH` or `O_EXEC`
+        /// flag that ``path`` and ``executeOnly`` use on platforms that have them. On Windows it covers nothing, and
+        /// every value is 0.
+        ///
+        /// - Seealso: ``PlatformAccess``
+        /// - Seealso: [open, openat][posix-open]
+        ///
+        /// [posix-open]: https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html
+        public struct PosixAccess: Sendable, RawRepresentable, Hashable {
 
+            /// The native flags.
+            public let rawValue: Int32
 
-        /// Access mode for opening a file handle
-        /// 
-        /// |  | Windows | Darwin & OpenBSD | Linux |
-        /// | -- | -- | -- | -- |
-        /// | readOnly | `GENERIC_READ` | `O_RDONLY` | `O_RDONLY` |
-        /// | writeOnly | `GENERIC_WRITE` | `O_WRONLY` | `O_WRONLY` |
-        /// | readWrite | `GENERIC_READ \| GENERIC_WRITE` | `O_RDWR` | `O_RDWR` |
-        /// | none | `0` | `O_RDONLY` | `O_PATH` |
-        public enum AccessMode: Sendable {
-            case readOnly
-            /// Write-only access
-            case writeOnly
-            /// Read-write access
-            case readWrite
-            /// Minimum access
-            case none
-        }
-
-        /// The native flags for creating files on each platform
-        public struct NativeCreationFlag: RawRepresentable, Sendable {
-
-            public var rawValue: FlagType
-            public init(rawValue: FlagType) {
-                self.rawValue = rawValue
+            /// Creates an access from native flags.
+            ///
+            /// - Parameter rawValue: The native flags. Flags that this type doesn't cover are dropped.
+            ///
+            /// The flags that it keeps aren't checked.
+            public init(rawValue: Int32) {
+                self.rawValue = rawValue & Self.coveredFlags
             }
 
-            public static var windows: Windows.Type { Windows.self }
-            public static var posix: Posix.Type { Posix.self }
-
-            public enum Posix {
-                #if !canImport(WinSDK)
-                /// Create a file if it does not exist, and open it if it exists.
-                /// 
-                /// Mapped to `O_CREAT`.
-                public static var create: NativeCreationFlag { .init(rawValue: O_CREAT) }
-                /// Create a file if it does not exist, and fail if it exists.
-                /// 
-                /// Mapped to `O_EXCL | O_CREAT`.
-                public static var exclusiveCreate: NativeCreationFlag { .init(rawValue: O_EXCL | O_CREAT) }
-                #else
-                /// Create a file if it does not exist, and open it if it exists.
-                @available(*, unavailable, message: "Not available on Windows")
-                public static var create: NativeCreationFlag { fatalError() }
-                /// Create a file if it does not exist, and fail if it exists.
-                @available(*, unavailable, message: "Not available on Windows")
-                public static var exclusiveCreate: NativeCreationFlag { fatalError() }
-                #endif
-            }
-
-            public enum Windows {
+            /// The native flags that this type covers on the current platform.
+            package static var coveredFlags: Int32 {
                 #if canImport(WinSDK)
-                /// Open an existing file. Fails if the file does not exist.
-                /// 
-                /// Mapped to `OPEN_EXISTING`.
-                public static var openExisting: NativeCreationFlag { .init(rawValue: DWORD(OPEN_EXISTING)) }
-                /// Open an existing file and truncate it to zero length. Fails if the file does not exist.
-                /// 
-                /// Mapped to `TRUNCATE_EXISTING`.
-                public static var truncateExisting: NativeCreationFlag { .init(rawValue: DWORD(TRUNCATE_EXISTING)) }
-                /// Open a file if it exists, or create a new file if it does not exist.
-                /// 
-                /// Mapped to `OPEN_ALWAYS`.
-                public static var openAlways: NativeCreationFlag { .init(rawValue: DWORD(OPEN_ALWAYS)) }
-                /// Create a new file, always. If the file exists, it will be overwritten.
-                /// 
-                /// Mapped to `CREATE_ALWAYS`.
-                public static var createAlways: NativeCreationFlag { .init(rawValue: DWORD(CREATE_ALWAYS)) }
-                /// Create a new file, always. If the file exists, the operation will fail.
-                /// 
-                /// Mapped to `CREATE_NEW`.
-                public static var createNew: NativeCreationFlag { .init(rawValue: DWORD(CREATE_NEW)) }
+                0
+                #elseif os(Linux) || os(Android)
+                O_ACCMODE | O_APPEND | O_PATH
+                #elseif os(FreeBSD)
+                O_ACCMODE | O_APPEND | O_PATH | O_EXEC
+                #elseif canImport(Darwin)
+                O_ACCMODE | O_APPEND | O_EXEC
                 #else
-                @available(*, unavailable, message: "Not available on POSIX")
-                public static var openExisting: NativeCreationFlag { fatalError() }
-                @available(*, unavailable, message: "Not available on POSIX")
-                public static var truncateExisting: NativeCreationFlag { fatalError() }
-                @available(*, unavailable, message: "Not available on POSIX")
-                public static var openAlways: NativeCreationFlag { fatalError() }
-                @available(*, unavailable, message: "Not available on POSIX")
-                public static var createAlways: NativeCreationFlag { fatalError() }
-                @available(*, unavailable, message: "Not available on POSIX")
-                public static var createNew: NativeCreationFlag { fatalError() }
+                O_ACCMODE | O_APPEND
                 #endif
             }
 
-        }
-
-
-        /// The native flags for opening files on each platform
-        public struct NativeOpenFlag: OptionSet, Sendable {
-
-            public var rawValue: FlagType
-            public init(rawValue: FlagType) {
-                self.rawValue = rawValue
+            /// Whether writes go to the end of the file.
+            ///
+            /// Mapped to `O_APPEND`. It has an effect only with write access. On Linux and Android a write at a given
+            /// offset (`pwrite`) also goes to the end. On Apple platforms it goes to that offset.
+            ///
+            /// On Windows it is always `false`, and setting it has no effect.
+            public var append: Bool {
+                get {
+                    #if canImport(WinSDK)
+                    false
+                    #else
+                    self.rawValue & O_APPEND != 0
+                    #endif
+                }
+                set {
+                    #if !canImport(WinSDK)
+                    if newValue {
+                        self = .init(rawValue: self.rawValue | O_APPEND)
+                    } else {
+                        self = .init(rawValue: self.rawValue & (~O_APPEND))
+                    }
+                    #endif
+                }
             }
 
-            public static var windows: Windows.Type { Windows.self }
-            public static var posix: Posix.Type { Posix.self }
-
-            public enum Posix {
-                #if !canImport(WinSDK)
-                /// Truncate the file to zero length after opening it.
-                /// 
-                /// Mapped to `O_TRUNC`.
-                public static var truncate: NativeOpenFlag { .init(rawValue: O_TRUNC) }
-                /// Write operations will append to the end of the file.
-                /// 
-                /// Mapped to `O_APPEND`.
-                public static var append: NativeOpenFlag { .init(rawValue: O_APPEND) }
-                /// Forbid symbolic links at the final path component.
-                /// 
-                /// Mapped to `O_NOFOLLOW`.
-                public static var noFollow: NativeOpenFlag { .init(rawValue: O_NOFOLLOW) }
-                /// Close the file descriptor on `exec` calls.
-                /// 
-                /// Mapped to `O_CLOEXEC`.
-                public static var closeOnExec: NativeOpenFlag { .init(rawValue: O_CLOEXEC) }
-                /// Open the file in non-blocking mode.
-                /// 
-                /// Mapped to `O_NONBLOCK`.
-                public static var nonBlocking: NativeOpenFlag { .init(rawValue: O_NONBLOCK) }
-                /// Do not assign a controlling terminal to the opened file.
-                /// 
-                /// Mapped to `O_NOCTTY`.
-                public static var noCtty: NativeOpenFlag { .init(rawValue: O_NOCTTY) }
-                /// Expect the opened file to be a directory. If it is not, the open will fail.
-                /// 
-                /// Mapped to `O_DIRECTORY`.
-                public static var directory: NativeOpenFlag { .init(rawValue: O_DIRECTORY) }
-                #else
-                /// Truncate the file to zero length after opening it.
-                public static var truncate: NativeOpenFlag { .init(rawValue: 0) }
-                /// Write operations will append to the end of the file.
-                public static var append: NativeOpenFlag { .init(rawValue: 0) }
-                /// Forbid symbolic links at the final path component.
-                public static var noFollow: NativeOpenFlag { .init(rawValue: 0) }
-                /// Close the file descriptor on `exec` calls.
-                public static var closeOnExec: NativeOpenFlag { .init(rawValue: 0) }
-                /// Open the file in non-blocking mode.
-                public static var nonBlocking: NativeOpenFlag { .init(rawValue: 0) }
-                /// Do not assign a controlling terminal to the opened file.
-                public static var noCtty: NativeOpenFlag { .init(rawValue: 0) }
-                /// Expect the opened file to be a directory. If it is not, the open will fail.
-                public static var directory: NativeOpenFlag { .init(rawValue: 0) }
-                #endif
-            }
-
-            public enum Windows {
+            /// Read access.
+            ///
+            /// Mapped to `O_RDONLY`, and 0 on Windows.
+            public static var readOnly: Self {
                 #if canImport(WinSDK)
-                /// Open the reparse point itself, rather than the target of the reparse point.
-                /// 
-                /// Mapped to `FILE_FLAG_OPEN_REPARSE_POINT`.
-                public static var openReparsePoint: NativeOpenFlag { .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT)) }
-                /// Enable overlapped I/O on the opened file.
-                /// 
-                /// Mapped to `FILE_FLAG_OVERLAPPED`.
-                public static var overlappedIO: NativeOpenFlag { .init(rawValue: DWORD(FILE_FLAG_OVERLAPPED)) }
-                /// Open the file with backup semantics, allowing access to directories and other special files.
-                /// 
-                /// Mapped to `FILE_FLAG_BACKUP_SEMANTICS`.
-                public static var backupSemantics: NativeOpenFlag { .init(rawValue: DWORD(FILE_FLAG_BACKUP_SEMANTICS)) }
+                .init(rawValue: 0)
                 #else
-                /// Open the reparse point itself, rather than the target of the reparse point.
-                public static var openReparsePoint: NativeOpenFlag { .init(rawValue: 0) }
-                /// Enable overlapped I/O on the opened file.
-                public static var overlappedIO: NativeOpenFlag { .init(rawValue: 0) }
-                /// Open the file with backup semantics, allowing access to directories and other special files.
-                public static var backupSemantics: NativeOpenFlag { .init(rawValue: 0) }
+                .init(rawValue: O_RDONLY)
+                #endif
+            }
+
+            /// Write access.
+            ///
+            /// Mapped to `O_WRONLY`, and 0 on Windows.
+            public static var writeOnly: Self {
+                #if canImport(WinSDK)
+                .init(rawValue: 0)
+                #else
+                .init(rawValue: O_WRONLY)
+                #endif
+            }
+
+            /// Read and write access.
+            ///
+            /// Mapped to `O_RDWR`, and 0 on Windows.
+            public static var readWrite: Self {
+                #if canImport(WinSDK)
+                .init(rawValue: 0)
+                #else
+                .init(rawValue: O_RDWR)
+                #endif
+            }
+
+            /// Write access where writes go to the end of the file.
+            ///
+            /// Mapped to `O_WRONLY | O_APPEND`, and 0 on Windows. On Linux and Android a write at a given offset
+            /// (`pwrite`) also goes to the end. On Apple platforms it goes to that offset.
+            public static var appendOnly: Self {
+                #if canImport(WinSDK)
+                .init(rawValue: 0)
+                #else
+                .init(rawValue: O_WRONLY | O_APPEND)
+                #endif
+            }
+
+            /// Access for identifying the item rather than reading or writing it.
+            ///
+            /// Mapped to `O_PATH` on Linux, Android and FreeBSD. On Linux and Android, such an open needs no
+            /// permission on the item and doesn't block on a FIFO. It also ignores ``Creation`` and the other flags
+            /// there, except ``PlatformOpenFlags/Posix/directory``, ``PlatformOpenFlags/Posix/noFollow`` and
+            /// ``PlatformOpenFlags/symlinkItself``.
+            ///
+            /// It is `O_RDONLY` on other POSIX platforms, and 0 on Windows. On Apple platforms that is a real read
+            /// open. It needs read permission and applies ``Creation``. It can also block on a FIFO, unless
+            /// ``PlatformOpenFlags/Posix/nonBlocking`` is set.
+            public static var path: Self {
+                #if canImport(WinSDK)
+                .init(rawValue: 0)
+                #elseif os(Linux) || os(Android) || os(FreeBSD)
+                .init(rawValue: O_PATH)
+                #else
+                .init(rawValue: O_RDONLY)
+                #endif
+            }
+
+            /// Access for executing a file or searching a directory.
+            ///
+            /// Mapped to `O_EXEC` on Apple platforms and FreeBSD. On Apple platforms it checks execute permission
+            /// (search permission for a directory) when opening. A directory there also needs
+            /// ``PlatformOpenFlags/Posix/directory``. Without it, opening a directory fails.
+            ///
+            /// Mapped to `O_PATH` on Linux and Android. Such a handle can be passed to `fexecve`. It checks permission
+            /// only when the handle is used. The notes on ``path`` apply to it.
+            ///
+            /// It is `O_RDONLY` on other POSIX platforms, and 0 on Windows.
+            public static var executeOnly: Self {
+                #if canImport(WinSDK)
+                .init(rawValue: 0)
+                #elseif canImport(Darwin) || os(FreeBSD)
+                .init(rawValue: O_EXEC)
+                #elseif os(Linux) || os(Android)
+                .init(rawValue: O_PATH)
+                #else
+                .init(rawValue: O_RDONLY)
                 #endif
             }
 
         }
 
 
-        /// The native flags for sharing opened files on Windows
-        /// 
-        /// - Note: This is only applicable on Windows.
-        public struct WindowsNativeShareMode: OptionSet, Sendable {
+        /// The access of an open on each platform.
+        ///
+        /// It holds only the value for the current platform. The presets, such as ``readOnly``, have a value for
+        /// every platform. To give both values yourself, use ``init(posix:windows:)``. For a single platform, use
+        /// ``posix(_:)`` or `windows(_:)`, each of which is available only on its own platform.
+        ///
+        /// On Windows, `CreateFileW` adds `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` to the access of every open. The
+        /// handle always has them, and the open fails with access denied if the caller can't get them.
+        ///
+        /// - Seealso: ``PosixAccess``
+        /// - Seealso: [open, openat][posix-open]
+        /// - Seealso: [CreateFileW function][createfilew]
+        ///
+        /// [posix-open]: https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html
+        /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+        public struct PlatformAccess: Sendable, Hashable {
 
-            public var rawValue: FlagType
-            public init(rawValue: FlagType) {
-                self.rawValue = rawValue
+            #if canImport(WinSDK)
+            /// The type of the native access on the current platform.
+            public typealias RawValue = WindowsAccessMask.RawValue
+            #else
+            /// The type of the native access on the current platform.
+            public typealias RawValue = PosixAccess.RawValue
+            #endif
+
+            #if canImport(WinSDK)
+            private var value: WindowsAccessMask
+            #else
+            private var value: PosixAccess
+            #endif
+
+            /// The access on POSIX platforms.
+            ///
+            /// On Windows, reading it gives an access of 0, and setting it has no effect.
+            public var posix: PosixAccess {
+                get {
+                    #if canImport(WinSDK)
+                    .path
+                    #else
+                    value
+                    #endif
+                }
+                set {
+                    #if !canImport(WinSDK)
+                    value = newValue
+                    #endif
+                }
+            }
+
+            /// The access on Windows.
+            ///
+            /// On other platforms, reading it gives an empty mask, and setting it has no effect.
+            public var windows: WindowsAccessMask {
+                get {
+                    #if canImport(WinSDK)
+                    value
+                    #else
+                    []
+                    #endif
+                }
+                set {
+                    #if canImport(WinSDK)
+                    value = newValue
+                    #endif
+                }
+            }
+
+            /// The native access on the current platform.
+            public var rawValue: RawValue {
+                value.rawValue
+            }
+
+            /// Creates an access with a value for each platform.
+            ///
+            /// - Parameters:
+            ///   - posix: The access on POSIX platforms.
+            ///   - windows: The access on Windows.
+            public init(posix: PosixAccess, windows: WindowsAccessMask) {
+                #if canImport(WinSDK)
+                self.value = windows
+                #else
+                self.value = posix
+                #endif
             }
 
             #if canImport(WinSDK)
-            /// Allow other processes to read the opened file.
-            /// 
-            /// Mapped to `FILE_SHARE_READ`.
-            public static var read: WindowsNativeShareMode { .init(rawValue: DWORD(FILE_SHARE_READ)) }
-            /// Allow other processes to write to the opened file.
-            /// 
-            /// Mapped to `FILE_SHARE_WRITE`.
-            public static var write: WindowsNativeShareMode { .init(rawValue: DWORD(FILE_SHARE_WRITE)) }
-            /// Allow other processes to delete the opened file.
-            /// 
-            /// Mapped to `FILE_SHARE_DELETE`.
-            public static var delete: WindowsNativeShareMode { .init(rawValue: DWORD(FILE_SHARE_DELETE)) }
+            @available(*, unavailable, message: "Not available on Windows")
+            public static func posix(_ access: PosixAccess) -> Self { fatalError() }
+            /// Creates an access for Windows.
+            ///
+            /// - Parameter access: The access on Windows.
+            ///
+            /// It is available only on Windows.
+            public static func windows(_ access: WindowsAccessMask) -> Self { .init(posix: .path, windows: access) }
             #else
-            /// Allow other processes to read the opened file.
-            public static var read: WindowsNativeShareMode { .init(rawValue: 0) }
-            /// Allow other processes to write to the opened file.
-            public static var write: WindowsNativeShareMode { .init(rawValue: 0) }
-            /// Allow other processes to delete the opened file.
-            public static var delete: WindowsNativeShareMode { .init(rawValue: 0) }
+            /// Creates an access for POSIX platforms.
+            ///
+            /// - Parameter access: The access on POSIX platforms.
+            ///
+            /// It is available only on POSIX platforms.
+            public static func posix(_ access: PosixAccess) -> Self { .init(posix: access, windows: []) }
+            @available(*, unavailable, message: "Not available on POSIX")
+            public static func windows(_ access: WindowsAccessMask) -> Self { fatalError() }
+            #endif
+
+            /// Read access.
+            ///
+            /// It is `O_RDONLY` on POSIX platforms and `GENERIC_READ` on Windows.
+            public static let readOnly: Self = .init(posix: .readOnly, windows: .genericRead)
+            /// Write access.
+            ///
+            /// It is `O_WRONLY` on POSIX platforms and `GENERIC_WRITE` on Windows.
+            public static let writeOnly: Self = .init(posix: .writeOnly, windows: .genericWrite)
+            /// Read and write access.
+            ///
+            /// It is `O_RDWR` on POSIX platforms and `GENERIC_READ | GENERIC_WRITE` on Windows.
+            public static let readWrite: Self = .init(posix: .readWrite, windows: [.genericRead, .genericWrite])
+            /// Write access where writes go to the end of the file.
+            ///
+            /// On POSIX platforms it is ``PosixAccess/appendOnly`` (`O_WRONLY | O_APPEND`). On Apple platforms a write
+            /// at a given offset (`pwrite`) goes to that offset.
+            ///
+            /// On Windows it is the write access of `GENERIC_WRITE` without `FILE_WRITE_DATA`. For local files, Windows
+            /// then writes at the end of the file every time, even when a write gives an offset. The handle also can't
+            /// set the size of the file.
+            public static let appendOnly: Self = .init(posix: .appendOnly, windows: .mappedGenericWrite.subtracting(.writeData))
+            /// As little access as the platform allows.
+            ///
+            /// It is ``PosixAccess/path`` on POSIX platforms, and the notes on it apply. On Apple platforms that is a
+            /// read open, which needs read permission.
+            ///
+            /// On Windows it asks for no access. The handle then has only the access that `CreateFileW` adds, such as
+            /// `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`. The open doesn't need permission to read the data of the item.
+            public static let minimal: Self = .init(posix: .path, windows: [])
+
+        }
+
+
+        /// Whether an open creates a file, and whether it truncates an existing one.
+        ///
+        /// | Creation | POSIX flags | Windows disposition |
+        /// | -- | -- | -- |
+        /// | `never()` | none | `OPEN_EXISTING` |
+        /// | `never(truncate: true)` | `O_TRUNC` | `TRUNCATE_EXISTING` |
+        /// | `createIfMissing()` | `O_CREAT` | `OPEN_ALWAYS` |
+        /// | `createIfMissing(truncate: true)` | `O_CREAT \| O_TRUNC` | `CREATE_ALWAYS` |
+        /// | `assertMissing` | `O_CREAT \| O_EXCL` | `CREATE_NEW` |
+        ///
+        /// Truncating needs write permission on the file. It doesn't change the access of the handle. Use it with
+        /// ``PlatformAccess/writeOnly`` or ``PlatformAccess/readWrite``. With other access, the result depends on
+        /// the platform.
+        ///
+        /// On Windows the two ways of truncating differ. `never(truncate: true)` only empties the data of the file.
+        /// `createIfMissing(truncate: true)` overwrites the file, even with read access. When the path names the
+        /// file itself rather than one of its alternate data streams, it also removes the alternate data streams
+        /// and extended attributes of the file. It then also fails with access denied on a hidden or system file,
+        /// unless ``flags`` has the same attributes (``PlatformOpenFlags/Windows/attributeHidden`` or
+        /// ``PlatformOpenFlags/Windows/attributeSystem``).
+        ///
+        /// `CreateFileW` itself accepts `CREATE_ALWAYS` with ``PlatformOpenFlags/symlinkItself``, although its
+        /// documentation says they can't be used together. It then overwrites a file symbolic link itself, which
+        /// becomes an empty file. The open functions of ``UnsafeSystemHandle`` therefore fail with
+        /// ``PlatformErrorKind/unsupported`` for `createIfMissing(truncate: true)` with
+        /// ``PlatformOpenFlags/symlinkItself`` on Windows.
+        ///
+        /// On Linux and Android, the `O_PATH` access of ``PosixAccess/path`` and ``PosixAccess/executeOnly`` ignores
+        /// the creation. The open then never creates or truncates a file.
+        ///
+        /// - Seealso: ``FileOperationOptions/CreateFile``
+        /// - Seealso: [open, openat][posix-open]
+        /// - Seealso: [CreateFileW function][createfilew]
+        ///
+        /// [posix-open]: https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html
+        /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+        public enum Creation: Sendable, Hashable {
+
+            /// Opens an existing item, and fails if there is none.
+            ///
+            /// - Parameter truncate: Whether to truncate an existing file to zero length.
+            case never(truncate: Bool = false)
+            /// Opens the item, and creates a file if there is none.
+            ///
+            /// - Parameter truncate: Whether to truncate an existing file to zero length.
+            ///
+            /// On Windows, truncating overwrites the file, as ``Creation`` describes. On Linux and Android, the open
+            /// fails if the item is a directory.
+            ///
+            /// If the path is a symbolic link whose target is missing, the link is followed and the target is created.
+            /// ``PlatformOpenFlags/symlinkItself`` prevents this, and so does ``PlatformOpenFlags/Posix/noFollow`` on
+            /// POSIX platforms.
+            ///
+            /// On Linux and Android, the `O_PATH` access of ``PosixAccess/path`` and ``PosixAccess/executeOnly``
+            /// ignores it. The open then doesn't create or truncate a file, and doesn't fail on a directory.
+            case createIfMissing(truncate: Bool = false)
+            /// Creates a file, and fails if an item already exists at the path.
+            ///
+            /// On POSIX platforms it also fails if the path is a symbolic link, even one whose target is missing. On
+            /// Windows such a link is followed and its target is created, unless ``PlatformOpenFlags/symlinkItself``
+            /// is set.
+            ///
+            /// On Linux and Android, the `O_PATH` access of ``PosixAccess/path`` and ``PosixAccess/executeOnly``
+            /// ignores it. The open then doesn't create a file, and doesn't fail on an existing item.
+            case assertMissing
+
+            /// Creates the option for a ``FileOperationOptions/CreateFile`` value.
+            ///
+            /// - Parameters:
+            ///   - createFile: Whether the open creates a file.
+            ///   - truncate: Whether the open truncates an existing file. It is ignored for
+            ///     ``FileOperationOptions/CreateFile/assertMissing``.
+            public init(_ createFile: FileOperationOptions.CreateFile, truncate: Bool = false) {
+                self = switch createFile {
+                    case .never:            .never(truncate: truncate)
+                    case .createIfMissing:  .createIfMissing(truncate: truncate)
+                    case .assertMissing:    .assertMissing
+                }
+            }
+
+            /// Whether the open truncates an existing file to zero length.
+            ///
+            /// It is always `false` for ``assertMissing``, where setting it has no effect.
+            public var truncate: Bool {
+                get {
+                    switch self {
+                        case .never(let truncate):              truncate
+                        case .createIfMissing(let truncate):    truncate
+                        case .assertMissing:                    false
+                    }
+                }
+                set {
+                    switch self {
+                        case .never:            self = .never(truncate: newValue)
+                        case .createIfMissing:  self = .createIfMissing(truncate: newValue)
+                        case .assertMissing:    break
+                    }
+                }
+            }
+
+            #if canImport(WinSDK)
+
+            /// The `dwCreationDisposition` argument of `CreateFileW` for this option.
+            package var win32Disposition: DWORD {
+                switch self {
+                    case .never(truncate: false):           DWORD(OPEN_EXISTING)
+                    case .never(truncate: true):            DWORD(TRUNCATE_EXISTING)
+                    case .createIfMissing(truncate: false): DWORD(OPEN_ALWAYS)
+                    case .createIfMissing(truncate: true):  DWORD(CREATE_ALWAYS)
+                    case .assertMissing:                    DWORD(CREATE_NEW)
+                }
+            }
+
+            #else
+
+            /// The flags of `open` for this option.
+            package var posixFlags: Int32 {
+                switch self {
+                    case .never(truncate: false):           0
+                    case .never(truncate: true):            O_TRUNC
+                    case .createIfMissing(truncate: false): O_CREAT
+                    case .createIfMissing(truncate: true):  O_CREAT | O_TRUNC
+                    case .assertMissing:                    O_CREAT | O_EXCL
+                }
+            }
+
             #endif
 
         }
 
 
-        /// A type holding additionally inserted or removed native flags
-        public struct NativeFlagDiff<NativeFlagType: OptionSet>: Sendable where NativeFlagType.RawValue == FlagType {
+        /// The other native flags of an open.
+        ///
+        /// On POSIX platforms these are the flags of `open` that ``PosixAccess``, ``Creation`` and ``closeOnExec``
+        /// don't cover. Flags they cover are dropped.
+        ///
+        /// On Windows these are the `dwFlagsAndAttributes` argument of `CreateFileW`. Every bit is kept. They hold the
+        /// `FILE_FLAG_*` flags and the `FILE_ATTRIBUTE_*` attributes. The attributes apply only when the open creates
+        /// or overwrites a file.
+        ///
+        /// The members under ``posix``, ``windows`` and ``darwin`` are 0 on other platforms. Because such a member is
+        /// 0, `contains(_:)` is always `true` for it there.
+        ///
+        /// - Seealso: [open, openat][posix-open]
+        /// - Seealso: [CreateFileW function][createfilew]
+        ///
+        /// [posix-open]: https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html
+        /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+        public struct PlatformOpenFlags: Sendable, OptionSet, Hashable {
 
-            /// The raw flags that are additionally inserted
-            public private(set) var inserted: FlagType = 0
-            /// The raw flags that are removed
-            public private(set) var removed: FlagType = 0
+            #if canImport(WinSDK)
+            /// The type of the native flags on the current platform.
+            public typealias RawValue = DWORD
+            #else
+            /// The type of the native flags on the current platform.
+            public typealias RawValue = Int32
+            #endif
 
-            public init(rawInserted: FlagType = 0, rawRemoved: FlagType = 0) {
-                self.remove(rawRemoved)
-                self.insert(rawInserted) 
+            /// The native flags.
+            public let rawValue: RawValue
+
+            /// Creates flags from native flags.
+            ///
+            /// - Parameter rawValue: The native flags. On POSIX platforms, flags that ``PosixAccess``, ``Creation``
+            ///   and ``closeOnExec`` cover are dropped.
+            ///
+            /// The flags that it keeps aren't checked.
+            public init(rawValue: RawValue) {
+                #if canImport(WinSDK)
+                let mask = ~0 as DWORD
+                #else
+                let mask = ~(PosixAccess.coveredFlags | O_CREAT | O_EXCL | O_TRUNC | O_CLOEXEC)
+                #endif
+                self.rawValue = rawValue & mask
             }
 
-            public init(inserted: NativeFlagType = [], removed: NativeFlagType = []) {
-                self.remove(removed)
-                self.insert(inserted) 
+            /// Opens a symbolic link at the final path component itself, instead of the item it points to.
+            ///
+            /// Links earlier in the path are still followed. On POSIX platforms, an item that isn't a link opens as
+            /// usual. The flag and what it opens differ by platform:
+            /// - On Windows it is `FILE_FLAG_OPEN_REPARSE_POINT`. It opens any reparse point itself, including a
+            ///   junction. A directory link also needs ``PlatformOpenFlags/Windows/backupSemantics``.
+            /// - On Apple platforms it is `O_SYMLINK`. The link opens with any access except
+            ///   ``PosixAccess/executeOnly``, but its data can't be read or written through the handle.
+            /// - On Linux and Android it is `O_NOFOLLOW`. The link opens only with the `O_PATH` access of
+            ///   ``PosixAccess/path`` or ``PosixAccess/executeOnly``, and the open fails with other access.
+            /// - Elsewhere it is `O_NOFOLLOW`.
+            ///
+            /// ``PlatformAccess/minimal`` can open a link itself on Apple platforms, Linux, Android and Windows.
+            ///
+            /// - Seealso: ``PlatformOpenFlags/Posix/noFollow``
+            public static var symlinkItself: PlatformOpenFlags {
+                #if canImport(WinSDK)
+                .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT))
+                #elseif canImport(Darwin)
+                .init(rawValue: O_SYMLINK)
+                #else
+                .init(rawValue: O_NOFOLLOW)
+                #endif
             }
 
-            public init() {}
+            /// The flags and attributes for Windows, as in `.windows.backupSemantics`.
+            public static var windows: Windows.Type { Windows.self }
+            /// The flags for POSIX platforms, as in `.posix.directory`.
+            public static var posix: Posix.Type { Posix.self }
+            /// The flags for Apple platforms, as in `.darwin.symlink`.
+            public static var darwin: Darwin.Type { Darwin.self }
 
-            /// Insert additional native flags
-            public static func inserted(_ flags: NativeFlagType) -> NativeFlagDiff {
-                return .init(inserted: flags)
+            /// Flags for POSIX platforms, which are 0 on Windows.
+            public enum Posix {
+                /// Doesn't follow a symbolic link at the final path component.
+                ///
+                /// Mapped to `O_NOFOLLOW`, and 0 on Windows. A symbolic link at the final path component fails the
+                /// open. On Linux and Android, the `O_PATH` access of ``PosixAccess/path`` and
+                /// ``PosixAccess/executeOnly`` opens the link itself instead.
+                ///
+                /// - Seealso: ``PlatformOpenFlags/symlinkItself``
+                public static var noFollow: PlatformOpenFlags {
+                    #if !canImport(WinSDK)
+                    .init(rawValue: O_NOFOLLOW)
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
+
+                /// Opens the file in non-blocking mode.
+                ///
+                /// Mapped to `O_NONBLOCK`, and 0 on Windows.
+                public static var nonBlocking: PlatformOpenFlags {
+                    #if !canImport(WinSDK)
+                    .init(rawValue: O_NONBLOCK)
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
+
+                /// Keeps an opened terminal from becoming the controlling terminal of the process.
+                ///
+                /// Mapped to `O_NOCTTY`, and 0 on Windows.
+                public static var noCtty: PlatformOpenFlags {
+                    #if !canImport(WinSDK)
+                    .init(rawValue: O_NOCTTY)
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
+
+                /// Fails the open if the item isn't a directory.
+                ///
+                /// Mapped to `O_DIRECTORY`, and 0 on Windows. Don't use it with a ``Creation`` that creates a file.
+                /// Depending on the platform and kernel version, the open then fails or creates a regular file.
+                public static var directory: PlatformOpenFlags {
+                    #if !canImport(WinSDK)
+                    .init(rawValue: O_DIRECTORY)
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
             }
 
-            /// Remove the native flags
-            public static func removed(_ flags: NativeFlagType) -> NativeFlagDiff {
-                return .init(removed: flags)
+            /// Flags for Apple platforms, which are 0 on other platforms.
+            public enum Darwin {
+                /// Opens a symbolic link at the final path component itself.
+                ///
+                /// Mapped to `O_SYMLINK`, and 0 on other platforms. It is the flag that
+                /// ``PlatformOpenFlags/symlinkItself`` uses on Apple platforms.
+                public static var symlink: PlatformOpenFlags {
+                    #if canImport(Darwin)
+                    .init(rawValue: O_SYMLINK)
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
             }
 
-            func apply(to flags: FlagType, mask: FlagType) -> FlagType {
-                return (flags | (inserted & mask)) & ~(removed & mask)
-            }
+            /// Flags and attributes for Windows, which are 0 on other platforms.
+            public enum Windows {
+                /// Opens a reparse point at the final path component itself.
+                ///
+                /// Mapped to `FILE_FLAG_OPEN_REPARSE_POINT`, and 0 on other platforms. It is the flag that
+                /// ``PlatformOpenFlags/symlinkItself`` uses on Windows.
+                public static var openReparsePoint: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
 
-            /// Insert additional native flags
-            public mutating func insert(_ flags: FlagType) {
-                inserted |= flags
-                removed ^= (removed & flags)
-            }
+                /// Opens the file for overlapped I/O.
+                ///
+                /// Mapped to `FILE_FLAG_OVERLAPPED`, and 0 on other platforms.
+                ///
+                /// - Warning: Don't use synchronous reads or writes on a handle opened with this flag. Use only
+                ///   overlapped I/O on it.
+                public static var overlappedIO: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_FLAG_OVERLAPPED))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
 
-            /// Remove the native flags
-            public mutating func remove(_ flags: FlagType) {
-                inserted ^= (inserted & flags)
-                removed |= flags
-            }
+                /// Opens the item with backup semantics, which opening a directory needs.
+                ///
+                /// Mapped to `FILE_FLAG_BACKUP_SEMANTICS`, and 0 on other platforms. If the process has enabled its
+                /// backup and restore privileges, it also skips the security checks of the open.
+                public static var backupSemantics: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_FLAG_BACKUP_SEMANTICS))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
 
-            /// Insert additional native flags
-            public mutating func insert(_ flags: NativeFlagType) {
-                self.insert(flags.rawValue)
-            }
+                /// Deletes the item after all of its handles are closed.
+                ///
+                /// Mapped to `FILE_FLAG_DELETE_ON_CLOSE`, and 0 on other platforms. `CreateFileW` then adds `DELETE`
+                /// to the access. The handle has it, and the open fails with access denied if the caller can't get it.
+                /// The open also fails with access denied on a read-only file, and when it creates the file with
+                /// ``attributeReadOnly``.
+                ///
+                /// A directory that isn't empty when the handle of the open is closed stays, and no error is reported.
+                public static var deleteOnClose: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_FLAG_DELETE_ON_CLOSE))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
 
-            /// Remove the native flags
-            public mutating func remove(_ flags: NativeFlagType) {
-                self.remove(flags.rawValue)
+                /// Makes the file read-only when the open creates or overwrites it.
+                ///
+                /// Mapped to `FILE_ATTRIBUTE_READONLY`, and 0 on other platforms. The handle of the open can still
+                /// write to the file.
+                public static var attributeReadOnly: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_ATTRIBUTE_READONLY))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
+
+                /// Makes the file hidden when the open creates or overwrites it.
+                ///
+                /// Mapped to `FILE_ATTRIBUTE_HIDDEN`, and 0 on other platforms. Overwriting an existing hidden file
+                /// needs it, as ``Creation`` describes.
+                public static var attributeHidden: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_ATTRIBUTE_HIDDEN))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
+
+                /// Makes the file a system file when the open creates or overwrites it.
+                ///
+                /// Mapped to `FILE_ATTRIBUTE_SYSTEM`, and 0 on other platforms. Overwriting an existing system file
+                /// needs it, as ``Creation`` describes.
+                public static var attributeSystem: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_ATTRIBUTE_SYSTEM))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
+
+                /// Marks the file as temporary when the open creates or overwrites it.
+                ///
+                /// Mapped to `FILE_ATTRIBUTE_TEMPORARY`, and 0 on other platforms.
+                public static var attributeTemporary: PlatformOpenFlags {
+                    #if canImport(WinSDK)
+                    .init(rawValue: DWORD(FILE_ATTRIBUTE_TEMPORARY))
+                    #else
+                    .init(rawValue: 0)
+                    #endif
+                }
             }
 
         }
 
 
-        /// The access mode for opening the file handle
-        public var access: AccessMode
-        /// The creation options when opening the file handle
-        public var creation: FileOperationOptions.CreateFile
-        /// Whether to truncate the file to zero length after opening it
-        public var truncate: Bool
-        /// Whether to open the file in append mode, where write operations will 
-        /// always append to the end of the file
-        public var append: Bool 
-        /// Whether a symbolic link at the final path component is resolved.
+        /// What other opens of the item can do while the handle is open on Windows.
         ///
-        /// If `true` (the default), the link is resolved and its target is opened. 
-        /// 
-        /// If `false` the link is never resolved and will never open the target. The open will try to open a
-        /// handle to the link itself if the platform supports that, otherwise it will fail.
-        /// 
-        /// In otherwords, this is the `lstat`-style semantic rather than POSIX `O_NOFOLLOW`, and the derived 
-        /// flag differs per platform:
+        /// It is the `dwShareMode` argument of `CreateFileW`. Every member is 0 on other platforms, where the share
+        /// mode has no effect. Because the members are 0 there, `contains(_:)` is always `true` for them.
         ///
-        /// | Platform | Derived flag | Opening a symlink yields |
-        /// | -- | -- | -- |
-        /// | Windows | `FILE_FLAG_OPEN_REPARSE_POINT` | a handle to the link itself |
-        /// | Darwin | `O_SYMLINK` | a handle to the link itself, with any access mode |
-        /// | Linux | `O_NOFOLLOW` | a handle to the link itself only with `access == .none` (`O_PATH`); a data-access open fails with `ELOOP` |
-        /// | OpenBSD (no `O_PATH`) | `O_NOFOLLOW` | always fails with `ELOOP` |
+        /// - Seealso: [CreateFileW function][createfilew]
         ///
-        /// A regular file opens the same way with either value. 
-        /// 
-        /// > Note: 
-        /// > To reject symlinks completely (POSIX `O_NOFOLLOW` semantics), insert `.posix.noFollow` 
-        /// > through ``platformOpenFlagsDiff``. 
-        /// >
-        /// > Windows has no native equivalent, so callers open the link itself and check the type on the returned handle.
+        /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+        public struct WindowsShareMode: OptionSet, Sendable, Hashable {
+
+            #if canImport(WinSDK)
+            /// The type of the native share mode on the current platform.
+            public typealias RawValue = DWORD
+            #else
+            /// The type of the native share mode on the current platform.
+            public typealias RawValue = CInt
+            #endif
+
+            /// The native share mode.
+            public var rawValue: RawValue
+            /// Creates a share mode from native flags.
+            ///
+            /// - Parameter rawValue: The native share mode.
+            public init(rawValue: RawValue) {
+                self.rawValue = rawValue
+            }
+
+            /// Lets other opens read the file.
+            ///
+            /// Mapped to `FILE_SHARE_READ`, and 0 on other platforms.
+            public static var read: WindowsShareMode {
+                #if canImport(WinSDK)
+                .init(rawValue: DWORD(FILE_SHARE_READ))
+                #else
+                .init(rawValue: 0)
+                #endif
+            }
+
+            /// Lets other opens write to the file.
+            ///
+            /// Mapped to `FILE_SHARE_WRITE`, and 0 on other platforms.
+            public static var write: WindowsShareMode {
+                #if canImport(WinSDK)
+                .init(rawValue: DWORD(FILE_SHARE_WRITE))
+                #else
+                .init(rawValue: 0)
+                #endif
+            }
+
+            /// Lets other opens delete or rename the file.
+            ///
+            /// Mapped to `FILE_SHARE_DELETE`, and 0 on other platforms.
+            public static var delete: WindowsShareMode {
+                #if canImport(WinSDK)
+                .init(rawValue: DWORD(FILE_SHARE_DELETE))
+                #else
+                .init(rawValue: 0)
+                #endif
+            }
+
+        }
+
+
+        /// The access of the open.
         ///
-        /// > Attention:
-        /// > On Linux and Android, a data-access open of a symlink with `followSymlink == false` and `.posix.directory`
-        /// > fails with `ELOOP` on kernels before 4.7 and with `ENOTDIR` from 4.7 on, where the directory check comes first.
-        public var followSymlink: Bool
-        /// Whether to close the file handle when executing a new program
+        /// The default is ``PlatformAccess/readOnly``.
+        public var access: PlatformAccess
+        /// Whether the open creates a file, and whether it truncates an existing one.
+        ///
+        /// By default it does neither.
+        public var creation: Creation
+        /// The other native flags of the open.
+        ///
+        /// The default is none.
+        public var flags: PlatformOpenFlags
+        /// Whether programs that the process starts are kept from getting the handle.
+        ///
+        /// On POSIX platforms, `true` adds `O_CLOEXEC`. The handle is then closed when the process runs a new program.
+        /// With `false`, the new program gets the handle.
+        ///
+        /// On Windows, `true` makes the handle not inheritable. With `false`, child processes created to inherit
+        /// handles get it.
+        ///
+        /// The default is `true`.
         public var closeOnExec: Bool
+        /// The share mode of the open on Windows.
+        ///
+        /// The default lets other opens read, write, delete and rename the item. It has no effect on other platforms.
+        public var windowsShareMode: WindowsShareMode
 
-        /// The platform-specific native creation flags to override the semantic ones
-        public var platformCreationFlagsOverride: NativeCreationFlag?
-        /// The platform-specific native open flags used for altering the semantic ones
-        public var platformOpenFlagsDiff: NativeFlagDiff<NativeOpenFlag>
-
-        /// Additional access requested on Windows, which is combined with the access mode option
-        public var windowsExtraAccess: WindowsAccessMask
-        /// The Windows native flags for sharing the opened file
-        public var windowsShareMode: WindowsNativeShareMode
-
+        /// Creates options for opening a file handle.
+        ///
+        /// - Parameters:
+        ///   - access: The access of the open. The default is read access.
+        ///   - creation: Whether the open creates a file, and whether it truncates an existing one. By default it
+        ///     does neither.
+        ///   - flags: The other native flags. The default is none.
+        ///   - closeOnExec: Whether programs that the process starts are kept from getting the handle. The default
+        ///     is `true`.
+        ///   - windowsShareMode: The share mode on Windows. By default other opens can read, write, delete and rename
+        ///     the item.
         public init(
-            access: AccessMode = .readOnly,
-            creation: FileOperationOptions.CreateFile = .never,
-            truncate: Bool = false,
-            append: Bool = false, 
-            followSymlink: Bool = true, 
+            access: PlatformAccess = .readOnly,
+            creation: Creation = .never(),
+            flags: PlatformOpenFlags = [],
             closeOnExec: Bool = true,
-            platformCreationFlagsOverride: NativeCreationFlag? = nil,
-            platformOpenFlagsDiff: NativeFlagDiff<NativeOpenFlag> = .init(),
-            windowsExtraAccess: WindowsAccessMask = [],
-            windowsShareMode: WindowsNativeShareMode = [.read, .write, .delete]
+            windowsShareMode: WindowsShareMode = [.read, .write, .delete]
         ) {
             self.access = access
             self.creation = creation
-            self.truncate = truncate
-            self.append = append
-            self.followSymlink = followSymlink
+            self.flags = flags
             self.closeOnExec = closeOnExec
-            self.windowsExtraAccess = windowsExtraAccess
-            self.platformCreationFlagsOverride = platformCreationFlagsOverride
-            self.platformOpenFlagsDiff = platformOpenFlagsDiff
             self.windowsShareMode = windowsShareMode
         }
 
-
-        /// The derived native access mode flags for opening file handles on the current platform
-        public var accessModeFlags: FlagType {
-
-            #if canImport(WinSDK)
-            
-            var flags = switch access {
-                case .readOnly:                        GENERIC_READ
-                case .writeOnly where append:          FILE_GENERIC_WRITE ^ FlagType(bitPattern: FILE_WRITE_DATA)
-                case .writeOnly:                       FlagType(bitPattern: GENERIC_WRITE)
-                case .readWrite where append:          GENERIC_READ | (FILE_GENERIC_WRITE ^ FlagType(bitPattern: FILE_WRITE_DATA))
-                case .readWrite:                       GENERIC_READ | FlagType(bitPattern: GENERIC_WRITE)
-                case .none:                            0 as FlagType
-            }
-
-            if truncate {
-                flags |= FlagType(bitPattern: GENERIC_WRITE)
-            }
-
-            return flags | windowsExtraAccess.rawValue
-
-            #else
-
-            return switch access {
-                #if !(canImport(Darwin) || os(OpenBSD))      // O_PATH is not available on OpenBSD or macOS
-                case .none:      O_PATH
-                #else
-                case .none:      O_RDONLY
-                #endif
-                case .readOnly:  O_RDONLY
-                case .writeOnly: O_WRONLY
-                case .readWrite: O_RDWR
-            }
-
-            #endif
-
-        }
-
-        /// The derived native creation flags for opening file handles on the current platform
-        public var creationFlags: FlagType {
-
-            #if canImport(WinSDK)
-
-            if let platformCreationFlagsOverride {
-                return platformCreationFlagsOverride.rawValue
-            }
-
-            return switch (creation, truncate) {
-                case (.never, false):           FlagType(bitPattern: OPEN_EXISTING)
-                case (.never, true):            FlagType(bitPattern: TRUNCATE_EXISTING)
-                case (.createIfMissing, false): FlagType(bitPattern: OPEN_ALWAYS)
-                case (.createIfMissing, true):  FlagType(bitPattern: CREATE_ALWAYS)
-                case (.assertMissing, _):       FlagType(bitPattern: CREATE_NEW)
-            }
-
-            #else 
-
-            if let platformCreationFlagsOverride {
-                return platformCreationFlagsOverride.rawValue & (O_EXCL | O_CREAT)
-            }
-
-            return switch creation {
-                case .never:            0
-                case .createIfMissing:  O_CREAT
-                case .assertMissing:    O_EXCL | O_CREAT
-            }
-
-            #endif
-
-        }
-
-        /// The derived native open flags for opening file handles on the current platform
-        public var openFlags: FlagType {
-
-            var flags = 0 as FlagType
-
-            #if canImport(WinSDK)
-
-            flags |= FlagType(bitPattern: FILE_ATTRIBUTE_NORMAL)
-            if !followSymlink { flags |= FlagType(bitPattern: FILE_FLAG_OPEN_REPARSE_POINT) }     // opens the reparse point itself
-
-            return platformOpenFlagsDiff.apply(to: flags, mask: ~0)
-
-            #else 
-
-            if truncate { flags |= O_TRUNC }
-            if append { flags |= O_APPEND }
-            #if canImport(Darwin)       // Darwin: O_SYMLINK opens the link itself with any access mode
-            if !followSymlink { flags |= O_SYMLINK }
-            #else                       // other POSIX: O_NOFOLLOW opens the link itself only with O_PATH, otherwise fails with ELOOP
-            if !followSymlink { flags |= O_NOFOLLOW }
-            #endif 
-            if closeOnExec { flags |= O_CLOEXEC }
-
-            #if !(canImport(Darwin) || os(OpenBSD))
-            let mask = ~(O_ACCMODE | O_PATH | O_CREAT | O_EXCL)
-            #else
-            let mask = ~(O_ACCMODE | O_CREAT | O_EXCL)
-            #endif
-
-            return platformOpenFlagsDiff.apply(to: flags, mask: mask)
-
-            #endif 
-
-        }
-
         #if canImport(WinSDK)
-        /// The derived security attributes for opening file handles on Windows
+
+        /// The `dwDesiredAccess` argument of `CreateFileW`.
+        ///
+        /// It is the raw value of ``access``.
+        public var desiredAccess: DWORD {
+            access.rawValue
+        }
+
+        /// The `dwCreationDisposition` argument of `CreateFileW`, from ``creation``.
+        ///
+        /// For `never(truncate: true)` it is `TRUNCATE_EXISTING`. `CreateFileW` accepts it only when
+        /// ``desiredAccess`` has the `GENERIC_WRITE` bit itself. Other access that can write, such as
+        /// ``WindowsAccessMask/mappedGenericWrite`` or `MAXIMUM_ALLOWED`, doesn't count. ``desiredAccess`` doesn't
+        /// add the bit. Of the presets of ``PlatformAccess``, only ``PlatformAccess/writeOnly`` and
+        /// ``PlatformAccess/readWrite`` have it.
+        ///
+        /// - Seealso: [CreateFileW function][createfilew]
+        ///
+        /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
+        public var creationDisposition: DWORD {
+            creation.win32Disposition
+        }
+
+        /// The `dwFlagsAndAttributes` argument of `CreateFileW`.
+        ///
+        /// It is ``flags``, with `FILE_ATTRIBUTE_NORMAL` added when ``flags`` has no attribute.
+        public var flagsAndAttributes: DWORD {
+            // The attributes are the low 16 bits of the argument. The higher bits hold the `FILE_FLAG_*` flags and the
+            // security quality of service, even where their values match those of attributes such as
+            // `FILE_ATTRIBUTE_VIRTUAL`.
+            let attributeBits = 0xFFFF as DWORD
+            return if flags.rawValue & attributeBits == 0 {
+                flags.rawValue | DWORD(bitPattern: FILE_ATTRIBUTE_NORMAL)
+            } else {
+                flags.rawValue
+            }
+        }
+
+        /// The `lpSecurityAttributes` argument of `CreateFileW`.
+        ///
+        /// It has no security descriptor. The handle is inheritable when ``closeOnExec`` is `false`.
         public var securityAttributes: SECURITY_ATTRIBUTES {
             var attrs = SECURITY_ATTRIBUTES()
             attrs.nLength = DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size)
@@ -474,38 +878,42 @@ extension UnsafeSystemHandle {
             return attrs
         }
 
+        /// The access that the handle is expected to have.
+        ///
+        /// It is ``desiredAccess`` with each generic right replaced by the rights it maps to for files, plus the
+        /// rights that `CreateFileW` adds. It adds `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE` to every open, and
+        /// `DELETE` when ``flags`` has ``PlatformOpenFlags/Windows/deleteOnClose``. Other bits, such as
+        /// `MAXIMUM_ALLOWED`, stay as they are.
         package var estimatedMappedWindowsAccess: WindowsAccessMask {
-            var mappedAccess = WindowsAccessMask(rawValue: accessModeFlags)
-            mappedAccess.insert([.readAttributes, .synchronize])
-            if mappedAccess.contains(.genericRead) {
-                mappedAccess.insert(.mappedGenericRead)
+            var fileGenericMapping = GENERIC_MAPPING(
+                GenericRead: FILE_GENERIC_READ,
+                GenericWrite: FILE_GENERIC_WRITE,
+                GenericExecute: FILE_GENERIC_EXECUTE,
+                GenericAll: FILE_ALL_ACCESS
+            )
+            var mappedAccess = desiredAccess
+            MapGenericMask(&mappedAccess, &fileGenericMapping)
+            var access = WindowsAccessMask(rawValue: mappedAccess).union([.readAttributes, .synchronize])
+            if flags.contains(.windows.deleteOnClose) {
+                access.insert(.delete)
             }
-            if mappedAccess.contains(.genericWrite) {
-                mappedAccess.insert(.mappedGenericWrite)
-            }
-            if mappedAccess.contains(.genericExecute) {
-                mappedAccess.insert(.mappedGenericExecute)
-            }
-            if mappedAccess.contains(.genericAll) {
-                mappedAccess.insert(.mappedGenericRead)
-                mappedAccess.insert(.mappedGenericWrite)
-                mappedAccess.insert(.mappedGenericExecute)
-            }
-            return mappedAccess
+            return access
         }
-        #endif 
 
+        #else
 
-        var willCreate: Bool {
-            #if canImport(WinSDK)
-            switch creationFlags {
-                case DWORD(OPEN_ALWAYS), DWORD(CREATE_ALWAYS), DWORD(CREATE_NEW): true
-                default: false
+        /// The flags argument of `open` and `openat`.
+        ///
+        /// It combines ``access``, ``creation`` and ``flags``, plus `O_CLOEXEC` when ``closeOnExec`` is `true`.
+        public var openFlags: Int32 {
+            var openFlags = access.rawValue | creation.posixFlags | flags.rawValue
+            if closeOnExec {
+                openFlags |= O_CLOEXEC
             }
-            #else
-            return creationFlags & O_CREAT != 0
-            #endif
+            return openFlags
         }
+
+        #endif
 
     }
 

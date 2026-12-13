@@ -35,7 +35,7 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing)
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing())
         )
 
         try handle.close()
@@ -54,7 +54,7 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing),
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing()),
             creationPermissions: requested
         )
 
@@ -78,38 +78,13 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing),
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing()),
             creationPermissions: FilePermissions(rawValue: 0o777)
         )
 
         try handle.close()
 
         #expect(try capturePermissions(at: path) == initial)
-
-    }
-
-
-    @Test
-    func `Creation override applies the creation permissions`() throws {
-
-        let mask = try effectiveCreationMask()
-        let requested = FilePermissions(rawValue: 0o700)
-        let path = workspace.path("file")
-
-        // NOTE: The semantic creation stays .never; the creation behavior and the mode argument
-        // both follow the effective flags after the override injects O_CREAT.
-        var options = UnsafeSystemHandle.OpenOptions(access: .writeOnly)
-        options.platformCreationFlagsOverride = .posix.create
-
-        let handle = try UnsafeSystemHandle.open(
-            at: path,
-            openOptions: options,
-            creationPermissions: requested
-        )
-
-        try handle.close()
-
-        #expect(try capturePermissions(at: path) == requested.intersection(mask))
 
     }
 
@@ -123,7 +98,7 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing),
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing()),
             creationPermissions: []
         )
 

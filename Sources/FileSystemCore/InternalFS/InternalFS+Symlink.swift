@@ -11,7 +11,7 @@ extension InternalFS {
 
         let handle = try UnsafeSystemHandle.open(
             at: linkPath, 
-            openOptions: .init(access: .readOnly, followSymlink: false, platformOpenFlagsDiff: .inserted(.windows.backupSemantics))
+            openOptions: .init(access: .readOnly, flags: [.symlinkItself, .windows.backupSemantics])
         )
 
         let buffer = UnsafeMutableRawPointer.allocate(
@@ -183,7 +183,7 @@ extension InternalFS {
         
         let handle = try UnsafeSystemHandle.open(
             at: path, 
-            openOptions: .init(access: .none, followSymlink: true, platformOpenFlagsDiff: .inserted(.windows.backupSemantics))
+            openOptions: .init(access: .minimal, flags: .windows.backupSemantics)
         )
 
         return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in

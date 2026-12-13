@@ -59,11 +59,8 @@ extension InternalFS {
         let srcHandle = try UnsafeSystemHandle.open(
             at: srcPath, 
             openOptions: .init(
-                access: .none, 
-                creation: .never, 
-                followSymlink: false, 
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics), 
-                windowsExtraAccess: [.delete, .readAttributes], 
+                access: .windows([.delete, .readAttributes]), 
+                flags: [.symlinkItself, .windows.backupSemantics], 
                 windowsShareMode: [.read, .write, .delete]
             )
         )

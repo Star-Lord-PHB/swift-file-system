@@ -24,7 +24,7 @@ public struct AsyncWriteFileHandle
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The permissions to use when creating the file, 
-    ///                          or `nil` for default permissions, ignored if creation is not required.
+    ///                          or `nil` for default permissions. An open that doesn't create the file ignores them.
     ///   - executor: The executor for executing the IO operations
     /// 
     /// The default permissions being used when `creationPermissions` is not specified are `0o644` for Posix
@@ -58,7 +58,7 @@ public struct AsyncWriteFileHandle
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     ///   - executor: The executor for executing the IO operations
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
@@ -84,7 +84,7 @@ public struct AsyncWriteFileHandle
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     ///   - executor: The executor for executing the IO operations
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``

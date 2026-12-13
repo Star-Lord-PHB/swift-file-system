@@ -9,16 +9,14 @@ extension CopyItemHandler {
 
     static func openHandle(
         forItemAt resolvedItemName: ResolvedItemName,
-        access: UnsafeSystemHandle.OpenOptions.AccessMode,
+        access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
         followSymlink: Bool = false,
-        flags: UnsafeSystemHandle.OpenOptions.NativeOpenFlag = []
+        flags: UnsafeSystemHandle.OpenOptions.PlatformOpenFlags = []
     ) throws(LowLevelError) -> UnsafeSystemHandle {
 
         let openOptions = UnsafeSystemHandle.OpenOptions(
             access: access,
-            creation: .never,
-            followSymlink: followSymlink,
-            platformOpenFlagsDiff: .inserted(flags)
+            flags: [flags, followSymlink ? [] : .symlinkItself]
         )
 
         switch resolvedItemName {
@@ -131,7 +129,7 @@ extension CopyItemHandler {
                 requiredAccess: requiredAccess,
                 bestEffortAccess: bestEffortAccess,
                 followSymlink: followSymlink,
-                platformOpenFlagsDiff: .inserted(allowDir ? .windows.backupSemantics : [])
+                flags: allowDir ? .windows.backupSemantics : []
             )
         }
     }
@@ -148,14 +146,12 @@ extension CopyItemHandler {
         requiredAccess: WindowsAccessMask,
         bestEffortAccess: [WindowsAccessMask],
         followSymlink: Bool = false,
-        platformOpenFlagsDiff: UnsafeSystemHandle.OpenOptions.NativeFlagDiff<UnsafeSystemHandle.OpenOptions.NativeOpenFlag> = .init()
+        flags: UnsafeSystemHandle.OpenOptions.PlatformOpenFlags = []
     ) throws(LowLevelError) -> UnsafeSystemHandle {
 
         var openOptions = UnsafeSystemHandle.OpenOptions(
-            access: .none,
-            followSymlink: followSymlink,
-            platformOpenFlagsDiff: platformOpenFlagsDiff,
-            windowsExtraAccess: bestEffortAccess.reduce([requiredAccess, .synchronize]) { $0.union($1) }
+            access: .windows(bestEffortAccess.reduce([requiredAccess, .synchronize]) { $0.union($1) }),
+            flags: [flags, followSymlink ? [] : .symlinkItself]
         )
 
         // Only a denial can come from the rights the callers ask for best effort: share modes do not apply to them,
@@ -166,22 +162,22 @@ extension CopyItemHandler {
             } catch where error.systemCode == .accessDenied {}
         }
 
-        openOptions.windowsExtraAccess = [requiredAccess, .synchronize]
+        var access: WindowsAccessMask = [requiredAccess, .synchronize]
+        openOptions.access = .windows(access)
         var handle = try UnsafeSystemHandle.open(at: path, openOptions: openOptions)
-        var access = openOptions.windowsExtraAccess
 
         // The reopens resolve the item the way the open did.
-        var flags = WindowsNtOpenFlags.synchronousIONonAlert
-        if openOptions.openFlags & DWORD(FILE_FLAG_OPEN_REPARSE_POINT) != 0 {
-            flags.insert(.openReparsePoint)
+        var ntOpenFlags = WindowsNtOpenFlags.synchronousIONonAlert
+        if openOptions.flags.contains(.windows.openReparsePoint) {
+            ntOpenFlags.insert(.openReparsePoint)
         }
-        if openOptions.openFlags & DWORD(FILE_FLAG_BACKUP_SEMANTICS) != 0 {
-            flags.insert(.openForBackupIntent)
+        if openOptions.flags.contains(.windows.backupSemantics) {
+            ntOpenFlags.insert(.openForBackupIntent)
         }
 
         for extraAccess in bestEffortAccess {
             do {
-                handle = try handle.reOpen(withAccess: [access, extraAccess], openOptions: flags)
+                handle = try handle.reOpen(withAccess: [access, extraAccess], openOptions: ntOpenFlags)
                 access.insert(extraAccess)
             } catch {}
         }

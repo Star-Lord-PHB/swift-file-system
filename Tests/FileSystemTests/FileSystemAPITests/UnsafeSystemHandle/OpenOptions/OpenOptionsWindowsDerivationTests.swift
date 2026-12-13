@@ -8,11 +8,7 @@ import PlatformCLib
 private typealias Options = UnsafeSystemHandle.OpenOptions
 
 private let genericRead = GENERIC_READ
-private let genericWrite = DWORD(bitPattern: GENERIC_WRITE)
-private let fileGenericRead = FILE_GENERIC_READ
-private let fileGenericWrite = FILE_GENERIC_WRITE
-private let appendWrite = FILE_GENERIC_WRITE & ~DWORD(bitPattern: FILE_WRITE_DATA)
-private let implicitCreateFileRights = DWORD(bitPattern: FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+private let fileAttributeNormal = DWORD(FILE_ATTRIBUTE_NORMAL)
 
 
 
@@ -25,165 +21,273 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests {
 
 
 
+// MARK: - Access
+
 extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
 
-    // The access mode derives the data rights only; every right beyond reading and writing the
-    // data is requested explicitly through `windowsExtraAccess`.
+    // The presets ask for generic rights, which the system maps to the file rights. `appendOnly` is
+    // FILE_GENERIC_WRITE without FILE_WRITE_DATA, which makes Windows write at the end of the file.
     @Test(arguments: [
-        (.readOnly, genericRead),
-        (.writeOnly, genericWrite),
-        (.readWrite, genericRead | genericWrite),
-        (.none, 0),
-    ] as [(Options.AccessMode, Options.FlagType)])
-    func `Access mode derives only the data access`(
-        access: UnsafeSystemHandle.OpenOptions.AccessMode,
+        (.readOnly, .genericRead),
+        (.writeOnly, .genericWrite),
+        (.readWrite, [.genericRead, .genericWrite]),
+        (.appendOnly, [.appendData, .writeAttributes, .writeExtendedAttrs, .readControl, .synchronize]),
+        (.minimal, []),
+    ] as [(Options.PlatformAccess, WindowsAccessMask)])
+    func `Access presets map to their Windows access`(
+        access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
+        expected: WindowsAccessMask
+    ) {
+
+        #expect(access.windows == expected)
+        #expect(access.rawValue == expected.rawValue)
+
+    }
+
+
+    // NOTE: Only the value for the current platform is kept, so the POSIX access reads as 0 here.
+    @Test
+    func `An access for both platforms keeps only the Windows value`() {
+
+        let access = Options.PlatformAccess(posix: .readWrite, windows: .genericAll)
+
+        #expect(access.windows == .genericAll)
+        #expect(access.rawValue == WindowsAccessMask.genericAll.rawValue)
+        #expect(access.posix.rawValue == 0)
+
+    }
+
+
+    @Test
+    func `Setting the Windows access changes the access`() {
+
+        var access = Options.PlatformAccess.readOnly
+
+        access.windows.insert(.writeData)
+
+        #expect(access.windows == [.genericRead, .writeData])
+
+    }
+
+
+    @Test
+    func `Setting the POSIX access has no effect`() {
+
+        var access = Options.PlatformAccess.readOnly
+
+        access.posix = .appendOnly
+
+        #expect(access == .readOnly)
+
+    }
+
+
+    // NOTE: `PosixAccess` covers no bits on Windows, so every value, preset or not, is 0, and `append` stays false.
+    @Test
+    func `POSIX access is 0 and append has no effect`() {
+
+        var access = Options.PosixAccess(rawValue: ~0)
+
+        #expect(access.rawValue == 0)
+        #expect(Options.PosixAccess.appendOnly.rawValue == 0)
+
+        access.append = true
+
+        #expect(!access.append)
+        #expect(access.rawValue == 0)
+
+    }
+
+
+    // NOTE: The access is passed as given, whether it is built by `windows(_:)` or by `init(posix:windows:)`.
+    @Test
+    func `Desired access is the Windows access as given`() {
+
+        let attributesOnly = Options(access: .windows(.writeAttributes))
+        let readWithSecurity = Options(access: .init(posix: .readOnly, windows: [.genericRead, .writeDAC, .writeOwner]))
+
+        #expect(attributesOnly.desiredAccess == DWORD(FILE_WRITE_ATTRIBUTES))
+        #expect(readWithSecurity.desiredAccess == genericRead | DWORD(WRITE_DAC | WRITE_OWNER))
+
+    }
+
+
+    // Truncation doesn't change the access of the handle. `CreateFileW` itself needs GENERIC_WRITE for
+    // TRUNCATE_EXISTING, so `open` doesn't pass that disposition for `never(truncate: true)`; the Open suites pin how
+    // it truncates instead.
+    @Test(
+        arguments: [.readOnly, .appendOnly, .minimal] as [Options.PlatformAccess],
+        [.never(truncate: true), .createIfMissing(truncate: true)] as [Options.Creation]
+    )
+    func `Truncation doesn't add GENERIC_WRITE to the desired access`(
+        access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
+        creation: UnsafeSystemHandle.OpenOptions.Creation
+    ) {
+
+        #expect(Options(access: access, creation: creation).desiredAccess == access.rawValue)
+
+    }
+
+
+    // The estimate stands in for the access that a `CreateFileW` open is granted when the DACL allows it: each generic
+    // right is replaced by the file rights it maps to, and FILE_READ_ATTRIBUTES | SYNCHRONIZE, which `CreateFileW`
+    // adds to every open, are added. Other rights, including MAXIMUM_ALLOWED, stay as they are.
+    @Test(arguments: [
+        (.readOnly, 0x120089),                                           // FILE_GENERIC_READ
+        (.writeOnly, 0x120196),                                          // FILE_GENERIC_WRITE | FILE_READ_ATTRIBUTES
+        (.readWrite, 0x12019F),                                          // FILE_GENERIC_READ | FILE_GENERIC_WRITE
+        (.appendOnly, 0x120194),                                         // appendOnly | FILE_READ_ATTRIBUTES
+        (.minimal, 0x100080),                                            // FILE_READ_ATTRIBUTES | SYNCHRONIZE
+        (.windows(.genericAll), 0x1F01FF),                               // FILE_ALL_ACCESS
+        (.windows(.writeAttributes), 0x100180),                          // kept, with the CreateFileW rights
+        (.windows(.init(rawValue: DWORD(MAXIMUM_ALLOWED))), 0x2100080),  // kept, with the CreateFileW rights
+    ] as [(Options.PlatformAccess, DWORD)])
+    func `Estimated access replaces generic rights and adds the CreateFileW rights`(
+        access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
         expected: DWORD
     ) {
 
-        #expect(Options(access: access).accessModeFlags == expected)
+        #expect(Options(access: access).estimatedMappedWindowsAccess.rawValue == expected)
 
     }
 
 
+    // `CreateFileW` also adds DELETE for FILE_FLAG_DELETE_ON_CLOSE.
     @Test
-    func `Append derives the file generic write rights without write-data`() {
+    func `Estimated access adds DELETE for delete-on-close`() {
 
-        let writeOnly = Options(access: .writeOnly, append: true)
-        let readWrite = Options(access: .readWrite, append: true)
+        let options = Options(access: .appendOnly, flags: .windows.deleteOnClose)
 
-        #expect(writeOnly.accessModeFlags == appendWrite)
-        #expect(readWrite.accessModeFlags == genericRead | appendWrite)
+        #expect(options.estimatedMappedWindowsAccess.rawValue == 0x130194)
 
     }
 
-
-    @Test
-    func `Truncate adds generic write to the access mask`() {
-
-        let options = Options(access: .readOnly, truncate: true)
-
-        #expect(options.accessModeFlags == genericRead | genericWrite)
-
-    }
+}
 
 
-    @Test
-    func `Extra Windows access is added on top of the derived mask`() {
 
-        let metadataOnly = Options(access: .none, windowsExtraAccess: .writeAttributes)
-        let readWithSecurity = Options(access: .readOnly, windowsExtraAccess: [.writeDAC, .writeOwner])
+// MARK: - Creation
 
-        #expect(metadataOnly.accessModeFlags == DWORD(FILE_WRITE_ATTRIBUTES))
-        #expect(readWithSecurity.accessModeFlags == genericRead | DWORD(WRITE_DAC | WRITE_OWNER))
+extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
 
-    }
-
-
-    // The estimate stands in for the rights a `CreateFileW` open actually granted: the generic
-    // rights expand the way the object manager maps them for files, and the two rights
-    // `CreateFileW` adds to every request are always present.
-    @Test
-    func `Estimated mapped access expands generic rights and adds the implicit CreateFileW rights`() {
-
-        #expect(Options(access: .readOnly).estimatedMappedWindowsAccess.rawValue == genericRead | fileGenericRead)
-        #expect(
-            Options(access: .writeOnly).estimatedMappedWindowsAccess.rawValue
-                == genericWrite | fileGenericWrite | DWORD(FILE_READ_ATTRIBUTES)
-        )
-        #expect(
-            Options(access: .readWrite).estimatedMappedWindowsAccess.rawValue
-                == genericRead | genericWrite | fileGenericRead | fileGenericWrite
-        )
-        #expect(
-            Options(access: .writeOnly, append: true).estimatedMappedWindowsAccess.rawValue
-                == appendWrite | DWORD(FILE_READ_ATTRIBUTES)
-        )
-        #expect(Options(access: .none).estimatedMappedWindowsAccess.rawValue == implicitCreateFileRights)
-        #expect(
-            Options(access: .none, windowsExtraAccess: .writeAttributes).estimatedMappedWindowsAccess.rawValue
-                == DWORD(FILE_WRITE_ATTRIBUTES) | implicitCreateFileRights
-        )
-
-    }
-
-
+    // NOTE: This is the plain Win32 mapping. `open` replaces TRUNCATE_EXISTING with OPEN_EXISTING and truncates
+    // through the handle.
     @Test(arguments: [
-        (creation: .never, truncate: false, expected: DWORD(OPEN_EXISTING)),
-        (creation: .never, truncate: true, expected: DWORD(TRUNCATE_EXISTING)),
-        (creation: .createIfMissing, truncate: false, expected: DWORD(OPEN_ALWAYS)),
-        (creation: .createIfMissing, truncate: true, expected: DWORD(CREATE_ALWAYS)),
-        (creation: .assertMissing, truncate: false, expected: DWORD(CREATE_NEW)),
-        (creation: .assertMissing, truncate: true, expected: DWORD(CREATE_NEW)),
-    ] as [(FileOperationOptions.CreateFile, Bool, DWORD)])
-    func `Disposition derives from creation and truncate`(
-        creation: FileOperationOptions.CreateFile, truncate: Bool, expected: DWORD
+        (.never(), DWORD(OPEN_EXISTING)),
+        (.never(truncate: true), DWORD(TRUNCATE_EXISTING)),
+        (.createIfMissing(), DWORD(OPEN_ALWAYS)),
+        (.createIfMissing(truncate: true), DWORD(CREATE_ALWAYS)),
+        (.assertMissing, DWORD(CREATE_NEW)),
+    ] as [(Options.Creation, DWORD)])
+    func `Disposition derives from the creation`(
+        creation: UnsafeSystemHandle.OpenOptions.Creation,
+        expected: DWORD
     ) {
 
-        #expect(Options(creation: creation, truncate: truncate).creationFlags == expected)
+        #expect(Options(creation: creation).creationDisposition == expected)
+
+    }
+
+}
+
+
+
+// MARK: - Flags
+
+extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
+
+    // Non-blocking is not a cross-platform flag: overlapped I/O is a Windows member of its own, as O_NONBLOCK is a
+    // POSIX one.
+    @Test(arguments: [
+        (.symlinkItself, DWORD(FILE_FLAG_OPEN_REPARSE_POINT)),
+        (.windows.openReparsePoint, DWORD(FILE_FLAG_OPEN_REPARSE_POINT)),
+        (.windows.overlappedIO, DWORD(FILE_FLAG_OVERLAPPED)),
+        (.windows.backupSemantics, DWORD(FILE_FLAG_BACKUP_SEMANTICS)),
+        (.windows.deleteOnClose, DWORD(FILE_FLAG_DELETE_ON_CLOSE)),
+        (.windows.attributeReadOnly, DWORD(FILE_ATTRIBUTE_READONLY)),
+        (.windows.attributeHidden, DWORD(FILE_ATTRIBUTE_HIDDEN)),
+        (.windows.attributeSystem, DWORD(FILE_ATTRIBUTE_SYSTEM)),
+        (.windows.attributeTemporary, DWORD(FILE_ATTRIBUTE_TEMPORARY)),
+    ] as [(Options.PlatformOpenFlags, DWORD)])
+    func `Windows flags and attributes wrap their native values`(
+        flags: UnsafeSystemHandle.OpenOptions.PlatformOpenFlags,
+        expected: DWORD
+    ) {
+
+        #expect(flags.rawValue == expected)
 
     }
 
 
+    // Unlike on POSIX platforms, no other option covers any of these bits, so none is dropped.
     @Test
-    func `Creation override replaces the derived disposition in both directions`() {
+    func `Flags keep every bit`() {
 
-        var options = Options(creation: .createIfMissing)
+        let allBits = ~0 as DWORD
 
-        options.platformCreationFlagsOverride = .windows.truncateExisting
-        #expect(options.creationFlags == DWORD(TRUNCATE_EXISTING))
-
-        options.platformCreationFlagsOverride = nil
-        #expect(options.creationFlags == DWORD(OPEN_ALWAYS))
+        #expect(Options.PlatformOpenFlags(rawValue: allBits).rawValue == allBits)
 
     }
 
 
+    // NOTE: POSIX and Darwin members are 0 on Windows so that cross-platform code can write them without conditional
+    // compilation. Being 0, they are contained in any set.
     @Test
-    func `Semantic options derive the flags and attributes`() {
+    func `POSIX and Darwin flags are 0, so an empty set contains them`() {
 
-        #expect(Options().openFlags == DWORD(FILE_ATTRIBUTE_NORMAL))
-        #expect(
-            Options(followSymlink: false).openFlags
-                == DWORD(FILE_ATTRIBUTE_NORMAL) | DWORD(FILE_FLAG_OPEN_REPARSE_POINT)
-        )
+        let flags = [
+            .posix.noFollow, .posix.nonBlocking, .posix.noCtty, .posix.directory, .darwin.symlink,
+        ] as Options.PlatformOpenFlags
+        let none = [] as Options.PlatformOpenFlags
+
+        #expect(flags.rawValue == 0)
+        #expect(none.contains(.posix.directory))
 
     }
 
 
-    // Non-blocking is not a semantic option: overlapped I/O is requested through the
-    // native-flag diff instead.
-    @Test
-    func `Overlapped-IO diff constant wraps its native flag`() {
+    // FILE_ATTRIBUTE_NORMAL is added only when the low 16 bits, which hold the attributes, are 0. In the argument of
+    // CreateFileW 0x10000 belongs to the security quality of service (SECURITY_IDENTIFICATION), not to the attributes
+    // (FILE_ATTRIBUTE_VIRTUAL).
+    @Test(arguments: [
+        ([], DWORD(FILE_ATTRIBUTE_NORMAL)),
+        (
+            [.symlinkItself, .windows.backupSemantics], 
+            DWORD(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS | FILE_ATTRIBUTE_NORMAL)
+        ),
+        (.init(rawValue: 0x1_0000), 0x1_0000 | DWORD(FILE_ATTRIBUTE_NORMAL)),
+        (.windows.attributeHidden, DWORD(FILE_ATTRIBUTE_HIDDEN)),
+        (
+            [.windows.deleteOnClose, .windows.attributeTemporary], 
+            DWORD(FILE_FLAG_DELETE_ON_CLOSE | FILE_ATTRIBUTE_TEMPORARY)
+        ),
+        (.init(rawValue: DWORD(FILE_ATTRIBUTE_ENCRYPTED)), DWORD(FILE_ATTRIBUTE_ENCRYPTED)),
+    ] as [(Options.PlatformOpenFlags, DWORD)])
+    func `Flags and attributes add FILE_ATTRIBUTE_NORMAL only to flags without an attribute`(
+        flags: UnsafeSystemHandle.OpenOptions.PlatformOpenFlags,
+        expected: DWORD
+    ) {
 
-        #expect(Options.NativeOpenFlag.windows.overlappedIO.rawValue == DWORD(FILE_FLAG_OVERLAPPED))
+        #expect(Options(flags: flags).flagsAndAttributes == expected)
 
     }
 
+}
+
+
+
+// MARK: - Other arguments
+
+extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
 
     @Test
-    func `Open-flags diff applies inserts and removes without a jurisdiction mask`() {
+    func `Default options derive a read open of an existing item without flags`() {
 
-        var options = Options(followSymlink: false)
+        let options = Options()
 
-        options.platformOpenFlagsDiff.insert(.windows.backupSemantics)
-        options.platformOpenFlagsDiff.remove(.windows.openReparsePoint)
-
-        #expect(options.openFlags == DWORD(FILE_ATTRIBUTE_NORMAL) | DWORD(FILE_FLAG_BACKUP_SEMANTICS))
-
-    }
-
-
-    @Test
-    func `Foreign-platform diff constants are no-ops`() {
-
-        var options = Options()
-
-        // NOTE: POSIX-only diff constants have rawValue 0 on Windows so that cross-platform code
-        // can insert them without conditional compilation.
-        options.platformOpenFlagsDiff.insert([.posix.directory, .posix.closeOnExec])
-
-        #expect(options.openFlags == DWORD(FILE_ATTRIBUTE_NORMAL))
-        #expect(options.accessModeFlags == genericRead)
+        #expect(options.desiredAccess == genericRead)
+        #expect(options.creationDisposition == DWORD(OPEN_EXISTING))
+        #expect(options.flagsAndAttributes == fileAttributeNormal)
 
     }
 
@@ -198,11 +302,13 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
     }
 
 
-    @Test
-    func `closeOnExec controls handle inheritance in the security attributes`() {
+    @Test(arguments: [false, true])
+    func `Security attributes have no descriptor, and closeOnExec controls inheritance`(closeOnExec: Bool) {
 
-        #expect(Options(closeOnExec: true).securityAttributes.bInheritHandle.boolValue == false)
-        #expect(Options(closeOnExec: false).securityAttributes.bInheritHandle.boolValue == true)
+        let attributes = Options(closeOnExec: closeOnExec).securityAttributes
+
+        #expect(attributes.lpSecurityDescriptor == nil)
+        #expect(attributes.bInheritHandle.boolValue == !closeOnExec)
 
     }
 

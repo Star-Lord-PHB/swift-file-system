@@ -5,51 +5,51 @@ import PlatformCLib
 
 extension UnsafeSystemHandle {
 
-    /// Opens a file handle at the specified path using the given open options
-    /// 
-    /// - Parameter path: The path to the file to open.
-    /// - Parameter openOptions: The options to use when opening the file.
-    /// - Parameter creationPermissions: The permissions to use when creating the file. 
-    ///             Ignored if file creation is not requested.
-    /// 
-    /// - Returns: An ``UnsafeSystemHandle`` representing the opened file handle.
-    /// 
-    /// ### Creation Permissions Behavior
-    /// 
-    /// On both Windows and Posix platforms, the posix-style [`FilePermissions`] can be used to specify 
-    /// the permissions when creating a new file, but it behaves differently on the two platforms.
-    /// 
-    /// On Posix, it is mapped directly to the standard file mode bits. If specified as `nil` while creation
-    /// is requested, it will be defaulted to `0o644` (rw-r--r--).
-    /// 
-    /// On Windows, the permissions will be mapped to a DACL with the best effect with the following rules:
-    /// 
-    /// | Posix Permission Identity | Mapped Win ACE Identity |
+    /// Opens a handle to the item at a path.
+    ///
+    /// - Parameters:
+    ///   - path: The path of the item.
+    ///   - openOptions: The options of the open.
+    ///   - creationPermissions: The permissions of a file that the open creates, or `nil` for the default ones. An
+    ///     open that doesn't create a file ignores them.
+    ///
+    /// - Returns: The opened handle.
+    ///
+    /// On POSIX platforms the options and the permissions are passed to `open` as they are.
+    ///
+    /// On Windows the options are passed to `CreateFileW`, with these differences:
+    /// - For `never(truncate: true)`, the item is opened with `OPEN_EXISTING` and then emptied through the handle,
+    ///   which is what `CreateFileW` does for `TRUNCATE_EXISTING`. Unlike `TRUNCATE_EXISTING`, it doesn't need
+    ///   `GENERIC_WRITE` in the access, and the handle keeps the access it asks for. If emptying the file fails, the
+    ///   open fails and leaves the file as it is. An access that can neither write nor append data fails this way
+    ///   with access denied. With ``OpenOptions/PlatformOpenFlags/Windows/deleteOnClose``, a failure to empty the
+    ///   file deletes it instead, as the handle is closed.
+    /// - `createIfMissing(truncate: true)` with ``OpenOptions/PlatformOpenFlags/symlinkItself`` fails with
+    ///   ``PlatformErrorKind/unsupported``, as ``OpenOptions/Creation`` describes.
+    ///
+    /// ### Creation Permissions
+    ///
+    /// On POSIX platforms the permissions are the mode argument of `open`. The default is `0o644` (`rw-r--r--`).
+    ///
+    /// On Windows the permissions are mapped to a DACL as closely as possible:
+    ///
+    /// | POSIX class | Windows trustee |
     /// | -- | -- |
-    /// | Owner | Current User |
-    /// | Group | Primary Group of Current User |
-    /// | Other | "Everyone" Group |
-    /// 
-    /// | Posix Permission | Mapped Win Permission |
+    /// | Owner | The current user |
+    /// | Group | The primary group of the current user |
+    /// | Other | Everyone |
+    ///
+    /// | POSIX permission | Windows access |
     /// | -- | -- |
-    /// | Read | FILE_READ_ATTRIBUTES \| FILE_READ_EA \| FILE_READ_DATA \| STANDARD_RIGHTS_READ \| SYNCHRONIZE |
-    /// | Write | FILE_WRITE_ATTRIBUTES \| FILE_WRITE_EA \| FILE_WRITE_DATA \| STANDARD_RIGHTS_WRITE \| SYNCHRONIZE |
-    /// | Execute | FILE_EXECUTE \| STANDARD_RIGHTS_EXECUTE \| SYNCHRONIZE |
-    /// 
-    /// Such mapping is not exactly the same as the semantics of Posix file mode. For example, 0o044 means that 
-    /// anyone can read the file except the owner. However, on Windows, the owner will also have read access.
-    /// 
-    /// Beside the difference in permission semantics, the default value behavior (when `creationPermissions` 
-    /// parameter is set to `nil`) is also different, as described in the table below:
-    /// 
-    /// | Platform | Default Creation Permissions |
-    /// | -- | -- |
-    /// | Posix | 0o644 (rw-r--r--) |
-    /// | Windows | Inherited from Parent Directory |
-    /// 
+    /// | Read | `FILE_READ_ATTRIBUTES \| FILE_READ_EA \| FILE_READ_DATA \| STANDARD_RIGHTS_READ \| SYNCHRONIZE` |
+    /// | Write | `FILE_WRITE_ATTRIBUTES \| FILE_WRITE_EA \| FILE_WRITE_DATA \| STANDARD_RIGHTS_WRITE \| SYNCHRONIZE` |
+    /// | Execute | `FILE_EXECUTE \| STANDARD_RIGHTS_EXECUTE \| SYNCHRONIZE` |
+    ///
+    /// The mapping doesn't keep every POSIX meaning. For example, `0o044` lets everyone except the owner read a file
+    /// on POSIX platforms, but the owner can read it on Windows too. Without permissions, a new file on Windows gets
+    /// the permissions it inherits from its parent directory.
+    ///
     /// - Seealso: ``UnsafeSystemHandle/OpenOptions``
-    /// 
-    /// [`FilePermissions`]: https://swiftpackageindex.com/apple/swift-system/documentation/systempackage/filepermissions
     public static func open(
         at path: FilePath, 
         openOptions: OpenOptions = .init(),
@@ -58,62 +58,16 @@ extension UnsafeSystemHandle {
 
         #if canImport(WinSDK)
 
-        if openOptions.openFlags & DWORD(FILE_FLAG_OPEN_REPARSE_POINT) != 0
-           && openOptions.truncate
-           && openOptions.creation != .assertMissing
-           && openOptions.platformCreationFlagsOverride == nil {
-            // On Windows, opening a symlink with truncate may erase the symlink to a regular file
-            // To avoid this, we need to delay the truncate operation after opening the handle, which need to be done by
-            // the caller themselves.
-            throw .init(kind: .unsupported)
+        if let creationPermissions {
+            let sd = try WindowsRawSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: creationPermissions)
+            return try openOnWindows(at: path, openOptions: openOptions, securityDescriptor: sd.view)
         }
-
-        var securityAttributes = openOptions.securityAttributes
-
-        // Set up security descriptor only when file creation may occur. 
-        let sd = if openOptions.willCreate, let creationPermissions {
-            try WindowsRawSecurityDescriptor.makeForCurrentUser(fromPosixPermissions: creationPermissions)
-        } else {
-            nil as WindowsRawSecurityDescriptor?
-        }
-        switch sd {
-            case .some(let sd): securityAttributes.lpSecurityDescriptor = .init(sd.psd.unsafelyCastedMutableRawPtr)
-            case .none: break
-        }
-
-        let handle = path.withPlatformString { cStr in
-            CreateFileW(
-                cStr, 
-                openOptions.accessModeFlags, 
-                openOptions.windowsShareMode.rawValue, 
-                &securityAttributes, 
-                openOptions.creationFlags,
-                openOptions.openFlags,
-                nil
-            )
-        }
-        guard let handle, handle != INVALID_HANDLE_VALUE else {
-            try LowLevelError.assertError()
-        }
-
-        extendLifetime(sd)
-
-        return .init(owningRawHandle: handle)
+        return try openOnWindows(at: path, openOptions: openOptions, securityDescriptor: nil)
 
         #else 
 
-        let flags = openOptions.accessModeFlags | openOptions.creationFlags | openOptions.openFlags
-
-        let handle = if openOptions.willCreate {
-            // on Posix, when creating file is requested, there must be a creation permission specified,
-            // if not, use default permission 0o644 (rw-r--r--)
-            path.withPlatformString { strPtr in 
-                PlatformCLib.open(strPtr, flags, (creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]).rawValue)
-            }
-        } else {
-            path.withPlatformString { strPtr in 
-                PlatformCLib.open(strPtr, flags)
-            }
+        let handle = path.withPlatformString { strPtr in
+            PlatformCLib.open(strPtr, openOptions.openFlags, (creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]).rawValue)
         }
         guard handle >= 0 else {
             try LowLevelError.assertError()
@@ -127,75 +81,106 @@ extension UnsafeSystemHandle {
 
 
     #if canImport(WinSDK)
-    /// Opens a file handle at the specified path using the given open options
-    /// 
-    /// - Parameter path: The path to the file to open.
-    /// - Parameter openOptions: The options to use when opening the file.
-    /// - Parameter creationPermissions: The permissions to use when creating the file.
-    ///            Ignored if file creation is not requested.
-    /// 
-    /// - Returns: An ``UnsafeSystemHandle`` representing the opened file handle.
-    /// 
-    /// This is an overload of the `open(at:openOptions:creationPermissions:)` method that accepts a 
-    /// ``WindowsRawSecurityDescriptor/View`` for specifying creation permissions, which allows for more 
-    /// fine-grained control over the security attributes of the created file on Windows platforms.
+    /// Opens a handle to the item at a path, giving a file that the open creates a security descriptor.
+    ///
+    /// - Parameters:
+    ///   - path: The path of the item.
+    ///   - openOptions: The options of the open.
+    ///   - creationPermissions: The security descriptor of a file that the open creates. An open that doesn't
+    ///     create a file ignores it.
+    ///
+    /// - Returns: The opened handle.
+    ///
+    /// It opens the item as the overload that takes `FilePermissions` does.
     public static func open(
         at path: FilePath, 
         openOptions: OpenOptions = .init(), 
         creationPermissions: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) -> UnsafeSystemHandle {
-
-        if openOptions.openFlags & DWORD(FILE_FLAG_OPEN_REPARSE_POINT) != 0
-           && openOptions.truncate
-           && openOptions.creation != .assertMissing
-           && openOptions.platformCreationFlagsOverride == nil {
-            // On Windows, opening a symlink with truncate may erase the symlink to a regular file
-            // To avoid this, we need to delay the truncate operation after opening the handle, which need to be done by
-            // the caller themselves.
-            throw .init(kind: .unsupported)
-        }
-
-        var securityAttributes = openOptions.securityAttributes
-        securityAttributes.lpSecurityDescriptor = .init(creationPermissions.psd.unsafelyCastedMutableRawPtr)
-
-        let handle = path.withPlatformString { cStr in
-            CreateFileW(
-                cStr, 
-                openOptions.accessModeFlags, 
-                openOptions.windowsShareMode.rawValue, 
-                &securityAttributes, 
-                openOptions.creationFlags,
-                openOptions.openFlags,
-                nil
-            )
-        }
-        guard let handle, handle != INVALID_HANDLE_VALUE else {
-            try LowLevelError.assertError()
-        }
-
-        return .init(owningRawHandle: handle)
-
+        return try openOnWindows(at: path, openOptions: openOptions, securityDescriptor: creationPermissions)
     }
 
 
-    /// Opens a file handle at the specified path using the given open options
-    /// 
-    /// - Parameter path: The path to the file to open.
-    /// - Parameter openOptions: The options to use when opening the file.
-    /// - Parameter creationPermissions: The permissions to use when creating the file.
-    ///            Ignored if file creation is not requested.
-    /// 
-    /// - Returns: An ``UnsafeSystemHandle`` representing the opened file handle.
-    /// 
-    /// This is an overload of the `open(at:openOptions:creationPermissions:)` method that accepts a 
-    /// ``WindowsRawSecurityDescriptor`` for specifying creation permissions, which allows for more 
-    /// fine-grained control over the security attributes of the created file on Windows platforms.
+    /// Opens a handle to the item at a path, giving a file that the open creates a security descriptor.
+    ///
+    /// - Parameters:
+    ///   - path: The path of the item.
+    ///   - openOptions: The options of the open.
+    ///   - creationPermissions: The security descriptor of a file that the open creates. An open that doesn't
+    ///     create a file ignores it.
+    ///
+    /// - Returns: The opened handle.
+    ///
+    /// It opens the item as the overload that takes `FilePermissions` does.
     public static func open(
         at path: FilePath, 
         openOptions: OpenOptions = .init(), 
         creationPermissions: borrowing WindowsRawSecurityDescriptor
     ) throws(LowLevelError) -> UnsafeSystemHandle {
-        return try open(at: path, openOptions: openOptions, creationPermissions: creationPermissions.view)
+        return try openOnWindows(at: path, openOptions: openOptions, securityDescriptor: creationPermissions.view)
+    }
+
+
+    private static func openOnWindows(
+        at path: FilePath,
+        openOptions: OpenOptions,
+        securityDescriptor: WindowsRawSecurityDescriptor.View?
+    ) throws(LowLevelError) -> UnsafeSystemHandle {
+
+        // `CreateFileW` accepts `CREATE_ALWAYS` with `FILE_FLAG_OPEN_REPARSE_POINT`, and turns a file symbolic link
+        // into an empty file.
+        if openOptions.creation == .createIfMissing(truncate: true) && openOptions.flags.contains(.symlinkItself) {
+            throw .init(kind: .unsupported)
+        }
+
+        // `TRUNCATE_EXISTING` needs the `GENERIC_WRITE` bit itself in the access. Instead the item is opened as it is
+        // and then emptied through the handle, which is what `CreateFileW` does for `TRUNCATE_EXISTING`. A handle that
+        // can append but not write data is opened with `FILE_WRITE_DATA` as well, and reduced to its own access after
+        // the truncation. Writes through it then still go to the end of the file.
+        let truncatesExisting = openOptions.creation == .never(truncate: true)
+        var desiredAccess = openOptions.desiredAccess
+        var reducedAccess = nil as WindowsAccessMask?
+        if truncatesExisting && desiredAccess & DWORD(MAXIMUM_ALLOWED) == 0 {
+            let mappedAccess = openOptions.estimatedMappedWindowsAccess
+            if mappedAccess.contains(.appendData) && !mappedAccess.contains(.writeData) {
+                desiredAccess |= WindowsAccessMask.writeData.rawValue
+                reducedAccess = mappedAccess
+            }
+        }
+
+        var securityAttributes = openOptions.securityAttributes
+        securityAttributes.lpSecurityDescriptor = UnsafeMutableRawPointer(securityDescriptor?.psd.unsafelyCastedMutableRawPtr)
+        if reducedAccess != nil {
+            // Only the reduced handle may be inherited, never the one that can write anywhere in the file.
+            securityAttributes.bInheritHandle = false
+        }
+
+        let rawHandle = path.withPlatformString { cStr in
+            CreateFileW(
+                cStr, 
+                desiredAccess, 
+                openOptions.windowsShareMode.rawValue, 
+                &securityAttributes, 
+                truncatesExisting ? DWORD(OPEN_EXISTING) : openOptions.creationDisposition,
+                openOptions.flagsAndAttributes,
+                nil
+            )
+        }
+        guard let rawHandle, rawHandle != INVALID_HANDLE_VALUE else {
+            try LowLevelError.assertError()
+        }
+        let handle = UnsafeSystemHandle(owningRawHandle: rawHandle)
+
+        if truncatesExisting {
+            try handle.setAllocationSizeToZero()
+        }
+
+        return if let reducedAccess {
+            try handle.duplicate(withAccess: reducedAccess, inheritable: !openOptions.closeOnExec)
+        } else {
+            handle
+        }
+
     }
     #endif 
 
@@ -245,7 +230,7 @@ extension UnsafeSystemHandle {
 
 #if canImport(WinSDK)
 /// The create options of `NtCreateFile` (the open options of `NtOpenFile`), as taken by
-/// ``UnsafeSystemHandle/reOpen(at:withAccess:openOptions:attributes:creation:truncate:shareMode:creationPermissions:)``.
+/// ``UnsafeSystemHandle/reOpen(at:withAccess:openOptions:attributes:creation:shareMode:creationPermissions:)``.
 package struct WindowsNtOpenFlags: OptionSet, Sendable {
 
     package let rawValue: ULONG
@@ -296,9 +281,8 @@ extension UnsafeSystemHandle {
         access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows.isNormal,
-        creation: FileOperationOptions.CreateFile = .never,
-        truncate: Bool = false,
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         nonisolated(unsafe) let handle = try path.withPlatformStringTypedThrow { relativeName throws(LowLevelError) in
@@ -306,7 +290,7 @@ extension UnsafeSystemHandle {
             InitUnicodeString(&ntPath, relativeName)
             return try ntCreateFileWrapped(
                 handle: handle, path: &ntPath, access: access, openOptions: openOptions, attributes: attributes,
-                creation: creation, truncate: truncate, shareMode: shareMode, creationPermissions: creationPermissions
+                creation: creation, shareMode: shareMode, creationPermissions: creationPermissions
             )
         }
         return handle
@@ -319,18 +303,19 @@ extension UnsafeSystemHandle {
         access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows.isNormal,
-        creation: FileOperationOptions.CreateFile = .never,
-        truncate: Bool = false,
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         
-        let createDisposition = switch (creation, truncate) {
-            case (.never, false):           ULONG(FILE_OPEN)
-            case (.never, true):            ULONG(FILE_OVERWRITE)
-            case (.createIfMissing, false): ULONG(FILE_OPEN_IF)
-            case (.createIfMissing, true):  ULONG(FILE_OVERWRITE_IF)
-            case (.assertMissing, _):       ULONG(FILE_CREATE)
+        // Like `CreateFileW` for `TRUNCATE_EXISTING`, `never(truncate: true)` opens the item as it is and then empties
+        // it through the handle. `FILE_OVERWRITE` would also delete the named streams and extended attributes of the
+        // item, turn a link opened itself into an empty file, and refuse a hidden or system item.
+        let createDisposition = switch creation {
+            case .never:                            ULONG(FILE_OPEN)
+            case .createIfMissing(truncate: false): ULONG(FILE_OPEN_IF)
+            case .createIfMissing(truncate: true):  ULONG(FILE_OVERWRITE_IF)
+            case .assertMissing:                    ULONG(FILE_CREATE)
         }
 
         let newHandle = NtCreateFileWrapped(
@@ -344,6 +329,9 @@ extension UnsafeSystemHandle {
 
         // This new handle is completely independent of the original one, so we can safely send it
         nonisolated(unsafe) let reOpenHandle = UnsafeSystemHandle(owningRawHandle: newHandle)
+        if creation == .never(truncate: true) {
+            try reOpenHandle.setAllocationSizeToZero()
+        }
         return reOpenHandle
 
     }
@@ -356,14 +344,21 @@ extension UnsafeSystemHandle {
     /// alternate data stream of that item. Relative to a symbolic link, `openOptions` must contain
     /// `.openReparsePoint`, or the path resolves through the link. See `NtCreateFileWrapped` in CFileSystem for the details.
     ///
-    /// With `truncate`, an existing stream is emptied as it is opened (`FILE_OVERWRITE` / `FILE_OVERWRITE_IF`), in
-    /// the same operation: an open that fails neither creates nor empties anything. It has no effect with
-    /// `.assertMissing`. The DACL must grant `FILE_WRITE_DATA`, even when `access` does not ask for it. Emptying a
-    /// named stream leaves the item alone: its attributes, extended attributes, reparse point and other streams stay,
-    /// only `FILE_ATTRIBUTE_ARCHIVE` is set, as any write sets it. Emptying the unnamed data stream also deletes every
-    /// named stream and extended attribute of the item, and with `.openReparsePoint` removes the reparse point of a
-    /// link, which becomes an empty regular file. The unnamed data stream of a hidden or system item cannot be emptied
-    /// this way with the default `attributes`, `FILE_ATTRIBUTE_NORMAL`: the open is denied.
+    /// With `never(truncate: true)`, an existing stream is opened as it is (`FILE_OPEN`) and then emptied through the
+    /// new handle, as `CreateFileW` does for `TRUNCATE_EXISTING`. Only the data of the stream is emptied: the other
+    /// streams, extended attributes, attributes and reparse point of the item stay, only `FILE_ATTRIBUTE_ARCHIVE` is
+    /// set, as any write sets it, and a hidden or system item is emptied as well. If emptying fails, the reopen fails
+    /// and leaves the stream as it is; an `access` without `FILE_WRITE_DATA` fails this way with access denied. With
+    /// `.deleteOnClose`, a failure to empty the stream deletes the item instead, as the handle is closed.
+    ///
+    /// With `createIfMissing(truncate: true)`, an existing stream is emptied as it is opened (`FILE_OVERWRITE_IF`), in
+    /// the same operation: an open that fails neither creates nor empties anything. The DACL must grant
+    /// `FILE_WRITE_DATA`, even when `access` does not ask for it. Emptying a named stream leaves the item alone: its
+    /// attributes, extended attributes, reparse point and other streams stay, only `FILE_ATTRIBUTE_ARCHIVE` is set, as
+    /// any write sets it. Emptying the unnamed data stream also deletes every named stream and extended attribute of
+    /// the item, and with `.openReparsePoint` removes the reparse point of a link, which becomes an empty regular file.
+    /// The unnamed data stream of a hidden or system item cannot be emptied this way with the default `attributes`,
+    /// `FILE_ATTRIBUTE_NORMAL`: the open is denied.
     ///
     /// `creationPermissions` is the security descriptor given to an item the open creates; an open of an existing
     /// item ignores it.
@@ -372,9 +367,8 @@ extension UnsafeSystemHandle {
         withAccess access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows.isNormal,
-        creation: FileOperationOptions.CreateFile = .never,
-        truncate: Bool = false,
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         return try self.unownedHandle().reOpen(
@@ -383,7 +377,6 @@ extension UnsafeSystemHandle {
             openOptions: openOptions,
             attributes: attributes,
             creation: creation,
-            truncate: truncate,
             shareMode: shareMode,
             creationPermissions: creationPermissions
         )
@@ -427,9 +420,8 @@ extension UnsafeUnownedSystemHandle {
         withAccess access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows.isNormal,
-        creation: FileOperationOptions.CreateFile = .never,
-        truncate: Bool = false,
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsNativeShareMode = [.read, .write, .delete],
+        creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
+        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         return try UnsafeSystemHandle.ntCreateFileWrapped(
@@ -439,7 +431,6 @@ extension UnsafeUnownedSystemHandle {
             openOptions: openOptions,
             attributes: attributes,
             creation: creation,
-            truncate: truncate,
             shareMode: shareMode,
             creationPermissions: creationPermissions
         )
@@ -476,18 +467,8 @@ extension UnsafeUnownedSystemHandle {
 
         precondition(relativePath.isRelative, "The path must be relative")
 
-        let flags = options.accessModeFlags | options.creationFlags | options.openFlags
-
-        let handle = if options.willCreate {
-            // on Posix, when creating file is requested, there must be a creation permission specified,
-            // if not, use default permission 0o644 (rw-r--r--)
-            relativePath.withPlatformString { strPtr in 
-                openat(unsafeRawHandle, strPtr, flags, (creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]).rawValue)
-            }
-        } else {
-            relativePath.withPlatformString { strPtr in 
-                openat(unsafeRawHandle, strPtr, flags)
-            }
+        let handle = relativePath.withPlatformString { strPtr in 
+            openat(unsafeRawHandle, strPtr, options.openFlags, (creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]).rawValue)
         }
         guard handle >= 0 else {
             try LowLevelError.assertError()

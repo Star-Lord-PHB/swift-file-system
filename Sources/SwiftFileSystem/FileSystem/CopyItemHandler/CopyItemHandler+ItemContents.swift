@@ -350,8 +350,7 @@ extension CopyItemHandler {
                     at: stream.name,
                     withAccess: [.writeData, .synchronize],
                     openOptions: [context.streamOpenFlags, .synchronousIONonAlert],
-                    creation: .createIfMissing,
-                    truncate: true,
+                    creation: .createIfMissing(truncate: true),
                     shareMode: .delete
                 )
                 context.alternateDataStreamContext = .init(srcHandle: srcStreamHandle, dstHandle: dstStreamHandle)

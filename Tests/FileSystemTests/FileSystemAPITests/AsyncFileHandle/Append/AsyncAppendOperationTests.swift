@@ -3,10 +3,10 @@ import SwiftAsyncFileSystem
 
 
 
-// NOTE: `AsyncAppendHandle.append` is an implementation of its own (a plain write on the
-// O_APPEND descriptor on POSIX, the end-of-file OVERLAPPED sentinel on Windows) rather than
-// executor dispatch of the synchronous append, so the native append semantics are mirrored
-// here instead of being inherited.
+// NOTE: `AsyncAppendHandle.append` is an implementation of its own (a plain write, on the
+// O_APPEND descriptor on POSIX and on a handle with FILE_APPEND_DATA but no FILE_WRITE_DATA on
+// Windows) rather than executor dispatch of the synchronous append, so the native append
+// semantics are mirrored here instead of being inherited.
 extension AsyncFileHandleAPITests.AppendTests {
 
     @Test

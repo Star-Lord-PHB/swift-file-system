@@ -20,7 +20,7 @@ extension FileSystem {
         if followSymlink {
             return (try? UnsafeSystemHandle.open(
                 at: path, 
-                openOptions: .init(access: .none, followSymlink: true, platformOpenFlagsDiff: .inserted(.windows.backupSemantics))
+                openOptions: .init(access: .minimal, flags: .windows.backupSemantics)
             )) != nil
         } else {
             return (try? InternalFS.getAttributes(forItemAt: path, followSymlink: followSymlink)) != nil
@@ -44,7 +44,7 @@ extension FileSystem {
         let handle = try catchLowLevelError(operation: .createFile(path)) { () throws(LowLevelError) in 
             try UnsafeSystemHandle.open(
                 at: path, 
-                openOptions: .init(access: .writeOnly, creation: replaceExisting ? .createIfMissing : .assertMissing, truncate: replaceExisting),
+                openOptions: .init(access: .writeOnly, creation: replaceExisting ? .createIfMissing(truncate: true) : .assertMissing),
                 creationPermissions: permissions
             )
         } kindConversion: { error in 
@@ -116,7 +116,7 @@ extension FileSystem {
         let handle = try catchLowLevelError(operation: .createFile(path)) { () throws(LowLevelError) in 
             try UnsafeSystemHandle.open(
                 at: path, 
-                openOptions: .init(access: .writeOnly, creation: replaceExisting ? .createIfMissing : .assertMissing, truncate: replaceExisting),
+                openOptions: .init(access: .writeOnly, creation: replaceExisting ? .createIfMissing(truncate: true) : .assertMissing),
                 creationPermissions: permissions
             )
         } kindConversion: { error in 

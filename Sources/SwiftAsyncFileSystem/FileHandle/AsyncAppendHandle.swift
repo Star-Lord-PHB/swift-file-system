@@ -24,7 +24,7 @@ public struct AsyncAppendHandle
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The permissions to use when creating the file, 
-    ///                          or `nil` for default permissions, ignored if creation is not required.
+    ///                          or `nil` for default permissions. An open that doesn't create the file ignores them.
     ///   - executor: The executor for executing the IO operations
     /// 
     /// The default permissions being used when `creationPermissions` is not specified are `0o644` for Posix
@@ -58,7 +58,7 @@ public struct AsyncAppendHandle
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     ///   - executor: The executor for executing the IO operations
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
@@ -84,7 +84,7 @@ public struct AsyncAppendHandle
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     ///   - executor: The executor for executing the IO operations
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
@@ -126,12 +126,9 @@ public struct AsyncAppendHandle
     @discardableResult
     public func append(_ buffer: RawSpan) async throws(PlatformError) -> Int64 {
         return try await withUnsafeSystemHandleInExecutor { (sysHandle) throws(LowLevelError) in
+            // The handle is opened as `AppendHandle` opens it, so every write goes to the end of the file.
             try buffer.withUnsafeBytes { buffer throws(LowLevelError) in
-                #if canImport(WinSDK)
-                try sysHandle.pwrite(contentsOf: buffer, to: -1)
-                #else
                 try sysHandle.write(contentsOf: buffer)
-                #endif
             }
         }
         .getThrowingPlatformError(operation: .writeHandle(originalPath: path))

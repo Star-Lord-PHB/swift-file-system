@@ -27,7 +27,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing)
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing())
         )
 
         let payload = Data("Hello".utf8)
@@ -47,7 +47,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .readWrite, creation: .createIfMissing)
+            openOptions: .init(access: .readWrite, creation: .createIfMissing())
         )
 
         #expect(try handle.tell() == 0)
@@ -108,7 +108,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, truncate: true)
+            openOptions: .init(access: .writeOnly, creation: .never(truncate: true))
         )
 
         #expect(try handle.tell() == 0)
@@ -130,7 +130,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing, truncate: true)
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing(truncate: true))
         )
 
         let payload = Data("Hi".utf8)
@@ -139,6 +139,30 @@ extension UnsafeSystemHandleAPITests.OpenTests {
         try handle.close()
 
         #expect(try Data(contentsOf: URL(filePath: path.string)) == Data("Hi".utf8))
+
+    }
+
+
+    // NOTE: On POSIX the creation permissions always reach open(2) as its mode argument, which the
+    // system ignores without O_CREAT. On Windows the security descriptor they map to is ignored by
+    // an open that doesn't create the file. 0o700 differs from what makeFile leaves on both: it
+    // adds the owner execute bit on POSIX, and maps to explicit ACEs on Windows, where the file
+    // made by makeFile has only inherited ones.
+    @Test
+    func `An existing file keeps its permissions when opened with never and creation permissions`() throws {
+
+        let path = try workspace.makeFile(at: "file", contents: "keep")
+        let permissions = try Support.ItemMetadata.captureSecurity(at: path).permissions
+
+        let handle = try UnsafeSystemHandle.open(
+            at: path,
+            openOptions: .init(access: .writeOnly, creation: .never()),
+            creationPermissions: FilePermissions(rawValue: 0o700)
+        )
+
+        try handle.close()
+
+        #expect(try Support.ItemMetadata.captureSecurity(at: path).permissions == permissions)
 
     }
 

@@ -12,15 +12,14 @@ extension UnsafeHandleContext {
 
     static func openForStreaming(
         at path: FilePath,
-        access: UnsafeSystemHandle.OpenOptions.AccessMode,
+        access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
         options: FileOperationOptions.OpenForStreaming
     ) throws(PlatformError) -> UnsafeHandleContext {
         
         let openOptions = UnsafeSystemHandle.OpenOptions(
             access: access,
-            followSymlink: !options.noFollow,
-            closeOnExec: options.closeOnExec,
-            platformOpenFlagsDiff: .inserted([.posix.nonBlocking, .posix.noCtty])
+            flags: [.posix.nonBlocking, .posix.noCtty, options.noFollow ? .symlinkItself : []],
+            closeOnExec: options.closeOnExec
         )
 
         let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in

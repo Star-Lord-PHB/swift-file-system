@@ -64,7 +64,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OverlappedTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .readOnly, platformOpenFlagsDiff: .inserted(.windows.overlappedIO))
+            openOptions: .init(access: .readOnly, flags: .windows.overlappedIO)
         )
 
         var buffer = Data(count: 5)
@@ -87,7 +87,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OverlappedTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .readOnly, platformOpenFlagsDiff: .inserted(.windows.overlappedIO))
+            openOptions: .init(access: .readOnly, flags: .windows.overlappedIO)
         )
 
         var head = Data(count: 5)
@@ -123,7 +123,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OverlappedTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .readOnly, platformOpenFlagsDiff: .inserted(.windows.overlappedIO))
+            openOptions: .init(access: .readOnly, flags: .windows.overlappedIO)
         )
 
         var buffer = Data(repeating: 0xFF, count: 7)
@@ -149,7 +149,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OverlappedTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, platformOpenFlagsDiff: .inserted(.windows.overlappedIO))
+            openOptions: .init(access: .writeOnly, flags: .windows.overlappedIO)
         )
 
         let payload = Data("World".utf8)
@@ -181,12 +181,11 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OverlappedTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, platformOpenFlagsDiff: .inserted(.windows.overlappedIO))
+            openOptions: .init(access: .writeOnly, flags: .windows.overlappedIO)
         )
 
         // An offset of -1 is 0xFFFFFFFF in both OVERLAPPED halves, which the kernel resolves to
-        // the end of the file at write time. AppendHandle relies on this for its append-at-end
-        // semantics on Windows.
+        // the end of the file at write time.
         var overlapped = WindowsOverlapped(offset: -1)
         let first = Data(" pipe".utf8)
         let second = Data("line".utf8)
@@ -213,7 +212,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OverlappedTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .readOnly, platformOpenFlagsDiff: .inserted(.windows.overlappedIO))
+            openOptions: .init(access: .readOnly, flags: .windows.overlappedIO)
         )
 
         let error = #expect(throws: LowLevelError.self) {

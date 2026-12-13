@@ -164,11 +164,8 @@ extension UnsafeSystemHandle {
                 return try UnsafeSystemHandle.open(
                     at: dstPath,
                     openOptions: .init(
-                        access: .none,
-                        creation: .never,
-                        followSymlink: false,
-                        platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                        windowsExtraAccess: .readAttributes,
+                        access: .windows(.readAttributes),
+                        flags: [.symlinkItself, .windows.backupSemantics],
                         windowsShareMode: [.read, .write, .delete]
                     )
                 )

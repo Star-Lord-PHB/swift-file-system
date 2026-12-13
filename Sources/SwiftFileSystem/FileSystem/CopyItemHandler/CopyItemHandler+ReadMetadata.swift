@@ -302,7 +302,7 @@ extension CopyItemHandler {
             do {
                 let flags: LinuxInodeFlags
                 if let dirHandle = resolvedItemName.dirHandle {
-                    let handle = try dirHandle.openDescendant(at: resolvedItemName.path, options: .init(access: .readOnly, followSymlink: false))
+                    let handle = try dirHandle.openDescendant(at: resolvedItemName.path, options: .init(access: .readOnly, flags: .symlinkItself))
                     flags = try handle.inodeFlags()
                     try handle.close()
                 } else {

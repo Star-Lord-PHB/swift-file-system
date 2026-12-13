@@ -29,7 +29,7 @@ extension WriteFileHandle {
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The permissions to use when creating the file, 
-    ///                          or `nil` for default permissions, ignored if creation is not required.
+    ///                          or `nil` for default permissions. An open that doesn't create the file ignores them.
     /// 
     /// The default permissions being used when `creationPermissions` is not specified are `0o644` for Posix
     /// and inheriting from parent directory for Windows.
@@ -53,10 +53,9 @@ extension WriteFileHandle {
 
         let openOptions = UnsafeSystemHandle.OpenOptions(
             access: .writeOnly,
-            creation: options.createFile,
-            truncate: options.truncate,
-            closeOnExec: options.closeOnExec,
-            platformOpenFlagsDiff: .inserted(options.noFollow ? .posix.noFollow : [])
+            creation: .init(options.createFile, truncate: options.truncate),
+            flags: options.noFollow ? .posix.noFollow : [],
+            closeOnExec: options.closeOnExec
         )
 
         let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
@@ -80,7 +79,7 @@ extension WriteFileHandle {
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
     public init(
@@ -96,7 +95,7 @@ extension WriteFileHandle {
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
-    ///                          file, ignored if creation is not required.
+    ///                          file. An open that doesn't create the file ignores it.
     /// 
     /// - Seealso: ``FileOperationOptions/OpenForWriting``
     public init(
@@ -113,19 +112,16 @@ extension WriteFileHandle {
         creationPermissions: WindowsCreationPermissions
     ) throws(PlatformError) {
 
-        let creationOption = options.createFile
-        
-        var openOptions = UnsafeSystemHandle.OpenOptions(
+        // With `noFollow` the item is opened itself, and is truncated only after its type is checked, so that only a
+        // regular file is truncated.
+        let defersTruncation = options.noFollow && options.truncate && options.createFile != .assertMissing
+
+        let openOptions = UnsafeSystemHandle.OpenOptions(
             access: .writeOnly, 
-            creation: creationOption,
-            truncate: options.truncate, 
-            followSymlink: !options.noFollow, 
+            creation: .init(options.createFile, truncate: options.truncate && !defersTruncation),
+            flags: options.noFollow ? .symlinkItself : [], 
             closeOnExec: options.closeOnExec
         )
-
-        if options.noFollow && options.truncate && creationOption != .assertMissing {
-            openOptions.truncate = false
-        }
 
         let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
             switch creationPermissions {
@@ -154,9 +150,9 @@ extension WriteFileHandle {
             }
         }
 
-        if options.noFollow && options.truncate && creationOption != .assertMissing && type == .regular {
+        if defersTruncation && type == .regular {
             try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
-                try handle.truncate()
+                try handle.setAllocationSizeToZero()
             }
         }
 

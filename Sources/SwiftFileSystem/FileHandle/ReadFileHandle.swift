@@ -31,8 +31,8 @@ extension ReadFileHandle {
 
         let openOptions = UnsafeSystemHandle.OpenOptions(
             access: .readOnly,
-            closeOnExec: options.closeOnExec,
-            platformOpenFlagsDiff: .inserted(options.noFollow ? [.posix.noFollow, .windows.openReparsePoint] : [])
+            flags: options.noFollow ? [.posix.noFollow, .windows.openReparsePoint] : [],
+            closeOnExec: options.closeOnExec
         )
 
         let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in

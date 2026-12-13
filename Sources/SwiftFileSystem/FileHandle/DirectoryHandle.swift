@@ -29,9 +29,8 @@ extension DirectoryHandle {
 
         let systemOpenOptions = UnsafeSystemHandle.OpenOptions(
             access: .readOnly, 
-            followSymlink: !options.noFollow, 
-            closeOnExec: options.closeOnExec, 
-            platformOpenFlagsDiff: .inserted([.posix.directory, .windows.backupSemantics])
+            flags: [.posix.directory, .windows.backupSemantics, options.noFollow ? .symlinkItself : []], 
+            closeOnExec: options.closeOnExec
         )
 
         let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in

@@ -74,11 +74,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.VolumeRootCheckTests {
     private func openForAttributes(_ path: FilePath) throws -> UnsafeSystemHandle {
         try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(
-                access: .none,
-                platformOpenFlagsDiff: .inserted(.windows.backupSemantics),
-                windowsExtraAccess: [.readAttributes]
-            )
+            openOptions: .init(access: .windows(.readAttributes), flags: .windows.backupSemantics)
         )
     }
 

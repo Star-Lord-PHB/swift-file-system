@@ -71,7 +71,7 @@ extension UnsafeSystemHandleAPITests.PosixTests {
         // the test, so this does not risk reusing a descriptor closed behind its owner.
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .none)
+            openOptions: .init(access: .minimal)
         )
 
         let error = #expect(throws: LowLevelError.self) {

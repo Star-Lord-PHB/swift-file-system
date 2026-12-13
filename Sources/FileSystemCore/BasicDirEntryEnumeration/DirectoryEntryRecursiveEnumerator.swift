@@ -157,7 +157,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             // listing handle, which fails a non-directory root with `ERROR_DIRECTORY`
             return try UnsafeSystemHandle.open(
                 at: rootPath,
-                openOptions: .init(access: .none, platformOpenFlagsDiff: .inserted([.windows.backupSemantics]))
+                openOptions: .init(access: .minimal, flags: .windows.backupSemantics)
             )
             .reOpenForDir()
         }
@@ -176,7 +176,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             // since then fails to open instead of being followed out of the tree.
             return try self.stackTopDirHandle!.openDescendant(
                 at: .init(root: nil, components: dirName),
-                options: .init(access: .readOnly, platformOpenFlagsDiff: .inserted([.posix.directory, .posix.noFollow]))
+                options: .init(access: .readOnly, flags: [.posix.directory, .posix.noFollow])
             )
         } else {
             // The root is opened by its path, so a link at the root is followed

@@ -35,7 +35,7 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(
             at: path,
-            openOptions: .init(access: .writeOnly, creation: .createIfMissing)
+            openOptions: .init(access: .writeOnly, creation: .createIfMissing())
         )
 
         let payload = Data("XXHelloYY".utf8)

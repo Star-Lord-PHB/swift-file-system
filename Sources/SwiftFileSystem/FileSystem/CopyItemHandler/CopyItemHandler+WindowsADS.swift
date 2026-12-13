@@ -12,7 +12,7 @@ extension CopyItemHandler {
     struct WindowsAlternateDataStream {
         /// The name in the form `FileStreamInfo` reports it, `:name:$DATA`: a path relative to a handle of the item
         /// that opens the stream through
-        /// `UnsafeSystemHandle.reOpen(at:withAccess:openOptions:attributes:creation:truncate:shareMode:creationPermissions:)`.
+        /// `UnsafeSystemHandle.reOpen(at:withAccess:openOptions:attributes:creation:shareMode:creationPermissions:)`.
         let name: FilePath
         /// The size of the stream in bytes when it was listed.
         let size: Int64
