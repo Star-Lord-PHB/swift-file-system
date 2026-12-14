@@ -23,7 +23,7 @@ extension UnsafeUnownedSystemHandle {
 
 
 
-extension UnsafeHandleContextView {
+extension UnsafeHandleContext.View {
 
     @concurrent
     func withUnsafeSystemHandle<R: ~Copyable, E: Error>(

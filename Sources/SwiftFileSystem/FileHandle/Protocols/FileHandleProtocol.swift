@@ -17,7 +17,7 @@ public protocol FileHandleProtocol: ~Copyable, ~Escapable {
 public protocol SystemHandleSupportedFileHandleProtocol: ~Copyable, ~Escapable {
 
     /// Gets an unowned view to the underlying ``UnsafeSystemHandle`` and associated opening context.
-    var unsafeHandleContext: UnsafeHandleContextView {
+    var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(borrow self) get 
     }
 

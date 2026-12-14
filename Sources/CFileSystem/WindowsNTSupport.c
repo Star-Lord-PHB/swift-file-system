@@ -43,4 +43,19 @@ BOOL DosPathNameToNtPathNameCompat(
 
 }
 
+
+BOOL GetHandleGrantedAccess(HANDLE handle, ACCESS_MASK *GrantedAccess) {
+
+    PUBLIC_OBJECT_BASIC_INFORMATION information;
+    NTSTATUS status = NtQueryObject(handle, ObjectBasicInformation, &information, sizeof(information), NULL);
+    if (status < 0) {
+        SetLastError(RtlNtStatusToDosError(status));
+        return FALSE;
+    }
+
+    *GrantedAccess = information.GrantedAccess;
+    return TRUE;
+
+}
+
 #endif

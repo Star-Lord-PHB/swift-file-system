@@ -28,7 +28,7 @@ public protocol ExecutorSupportedAsyncFileHandleProtocol: ~Copyable, ~Escapable 
 public protocol SystemHandleSupportedAsyncFileHandleProtocol: ~Copyable, ~Escapable {
 
     /// Gets an unowned view to the underlying ``UnsafeSystemHandle`` and associated opening context.
-    var unsafeHandleContext: UnsafeHandleContextView {
+    var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(borrow self) get
     }
 
@@ -71,7 +71,7 @@ extension AutoSynthesisAsyncFileHandleProtocol where Self: ~Copyable & ~Escapabl
     ///                        underlying ``UnsafeSystemHandle`` with associated opening context.
     @concurrent
     public func withUnsafeHandleContextInExecutor<R: ~Copyable, E: Error>(
-        _ operation: (UnsafeHandleContextView) throws(E) -> R
+        _ operation: (UnsafeHandleContext.View) throws(E) -> R
     ) async -> AsyncFileSystemExecutor.Result<R, E> {
         await executor.runCancellable { () throws(E) in
             try operation(unsafeHandleContext)

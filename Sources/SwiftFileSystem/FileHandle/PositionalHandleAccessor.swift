@@ -17,7 +17,7 @@ struct PositionalHandleAccessor
 , ResizableFileHandleProtocol, PersistentFileHandleProtocol
 , SystemHandleSupportedFileHandleProtocol {
 
-    let context: UnsafeHandleContextView
+    let context: UnsafeHandleContext.View
     let path: FilePath
 
     private(set) var currentOffset: Int64 = 0
@@ -30,7 +30,7 @@ struct PositionalHandleAccessor
     }
 
 
-    var unsafeHandleContext: UnsafeHandleContextView {
+    var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(copy self) get { context }
     }
 
@@ -41,12 +41,12 @@ struct PositionalHandleAccessor
         let newOffset = try catchLowLevelError(operation: .seekHandle(originalPath: path)) { () throws(LowLevelError) in
             switch whence {
             case .current:
-                try UnsafeHandleContextView.trySeek(from: self.currentOffset, by: offset)
+                try UnsafeHandleContext.View.trySeek(from: self.currentOffset, by: offset)
             case .beginning:
-                try UnsafeHandleContextView.trySeek(from: 0, by: offset)
+                try UnsafeHandleContext.View.trySeek(from: 0, by: offset)
             case .end:
                 try context.withUnsafeSystemHandle { handle throws(LowLevelError) in
-                    try UnsafeHandleContextView.trySeek(from: .init(handle.info().size), by: offset)
+                    try UnsafeHandleContext.View.trySeek(from: .init(handle.info().size), by: offset)
                 }
             }
         }

@@ -40,9 +40,10 @@
 /// `NtCreateFile` create options: `FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT`
 /// for the directory listing reopen (a synchronous file object, so the enumeration behind
 /// `GetFileInformationByHandleEx` never sees `STATUS_PENDING`), and for a metadata reopen `FILE_OPEN_REPARSE_POINT`
-/// when the recorded open options of the handle contain `FILE_FLAG_OPEN_REPARSE_POINT`, 0 otherwise. With none
-/// recorded, it is `FILE_OPEN_REPARSE_POINT` when the reparse tag read through `handle` is a name surrogate and 0
-/// otherwise, an open the caller retries with `FILE_OPEN_REPARSE_POINT` when it fails with `ERROR_CANT_ACCESS_FILE`.
+/// when the open info of the handle tells that it was opened with `FILE_FLAG_OPEN_REPARSE_POINT`, 0 when it tells
+/// that it was not. When that isn't known, it is `FILE_OPEN_REPARSE_POINT` when the reparse tag read through `handle`
+/// is a name surrogate and 0 otherwise, an open the caller retries with `FILE_OPEN_REPARSE_POINT` when it fails with
+/// `ERROR_CANT_ACCESS_FILE`.
 /// `FILE_SYNCHRONOUS_IO_*` requires `SYNCHRONIZE` in `DesiredAccess`; without it the handle is opened for
 /// asynchronous I/O. The new handle is non-inheritable.
 ///

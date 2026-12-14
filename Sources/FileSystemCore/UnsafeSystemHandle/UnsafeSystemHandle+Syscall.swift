@@ -203,6 +203,20 @@ extension UnsafeSystemHandle {
         return .init(owningRawHandle: newHandle)
     }
 
+
+    /// The access granted to the handle, which calls through it are checked against.
+    ///
+    /// Checks that go by the file object instead, such as share modes and the file system controls NTFS checks
+    /// itself, see the access of the open the file object was created by, which a handle duplicated with less access
+    /// still refers to.
+    package func grantedAccess() throws(LowLevelError) -> WindowsAccessMask {
+        var access = 0 as ACCESS_MASK
+        try execThrowingCFunction {
+            GetHandleGrantedAccess(self.unsafeRawHandle, &access)
+        }
+        return .init(rawValue: access)
+    }
+
 }
 #endif
 

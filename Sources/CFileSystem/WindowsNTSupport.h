@@ -47,4 +47,12 @@ BOOL DosPathNameToNtPathNameCompat(
     PVOID Reserved
 );
 
+
+/// Gets the access granted to `handle` (`GrantedAccess` of `ObjectBasicInformation` through `NtQueryObject`), which
+/// calls through the handle are checked against. Checks that go by the file object instead, such as share modes and
+/// the file system controls NTFS checks itself, see the access of the open the file object was created by, which a
+/// handle duplicated with less access still refers to. No particular access right is needed. On failure the function
+/// returns `FALSE` and sets the last error to the Win32 code of the `NTSTATUS`.
+BOOL GetHandleGrantedAccess(HANDLE handle, ACCESS_MASK *GrantedAccess);
+
 #endif

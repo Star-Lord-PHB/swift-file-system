@@ -117,7 +117,7 @@ public struct AsyncAppendHandle
     }
 
 
-    public var unsafeHandleContext: UnsafeHandleContextView {
+    public var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(borrow self) get { context.view }
     }
 

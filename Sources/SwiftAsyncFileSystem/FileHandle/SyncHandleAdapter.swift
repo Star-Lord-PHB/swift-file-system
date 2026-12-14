@@ -22,7 +22,7 @@ struct SyncHandleAdapter
 , PersistentFileHandleProtocol, ResizableFileHandleProtocol
 , SystemHandleSupportedFileHandleProtocol {
 
-    let handle: UnsafeHandleContextView
+    let handle: UnsafeHandleContext.View
     let path: FilePath
 
 
@@ -33,13 +33,13 @@ struct SyncHandleAdapter
 
 
     @_lifetime(copy unsafeHandleContext)
-    init(unsafeHandleContext: UnsafeHandleContextView, path: FilePath) {
+    init(unsafeHandleContext: UnsafeHandleContext.View, path: FilePath) {
         self.handle = unsafeHandleContext
         self.path = path
     }
 
 
-    var unsafeHandleContext: UnsafeHandleContextView {
+    var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(copy self) get { handle }
     }
 

@@ -56,7 +56,7 @@ public struct AsyncReadFileHandle
     }
 
 
-    public var unsafeHandleContext: UnsafeHandleContextView {
+    public var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(borrow self) get { context.view }
     }
 
@@ -101,7 +101,7 @@ extension AsyncReadFileHandle {
         }
 
 
-        public var unsafeHandleContext: UnsafeHandleContextView {
+        public var unsafeHandleContext: UnsafeHandleContext.View {
             @_lifetime(copy self) get { accessor.unsafeHandleContext }
         }
 

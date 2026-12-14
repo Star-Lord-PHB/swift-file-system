@@ -77,7 +77,7 @@ extension ReadFileHandle {
     }
 
 
-    public var unsafeHandleContext: UnsafeHandleContextView {
+    public var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(borrow self) get { context.view }
     }
 
@@ -116,7 +116,7 @@ extension ReadFileHandle {
         }
 
 
-        public var unsafeHandleContext: UnsafeHandleContextView {
+        public var unsafeHandleContext: UnsafeHandleContext.View {
             @_lifetime(copy self) get { accessor.unsafeHandleContext }
         }
 

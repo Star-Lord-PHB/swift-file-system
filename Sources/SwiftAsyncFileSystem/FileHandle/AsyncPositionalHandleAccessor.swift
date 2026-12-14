@@ -17,7 +17,7 @@ struct AsyncPositionalHandleAccessor
 , AsyncResizableFileHandleProtocol, AsyncPersistentFileHandleProtocol
 , AutoSynthesisAsyncFileHandleProtocol {
 
-    let context: UnsafeHandleContextView
+    let context: UnsafeHandleContext.View
     let executor: AsyncFileSystemExecutor
     let path: FilePath
 
@@ -32,7 +32,7 @@ struct AsyncPositionalHandleAccessor
     }
 
 
-    var unsafeHandleContext: UnsafeHandleContextView {
+    var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(copy self) get { context }
     }
 
@@ -45,16 +45,16 @@ struct AsyncPositionalHandleAccessor
         switch whence {
         case .current:
             newOffset = try catchLowLevelError(operation: .seekHandle(originalPath: path)) { () throws(LowLevelError) in
-                try UnsafeHandleContextView.trySeek(from: self.currentOffset, by: offset)
+                try UnsafeHandleContext.View.trySeek(from: self.currentOffset, by: offset)
             }
         case .beginning:
             newOffset = try catchLowLevelError(operation: .seekHandle(originalPath: path)) { () throws(LowLevelError) in
-                try UnsafeHandleContextView.trySeek(from: 0, by: offset)
+                try UnsafeHandleContext.View.trySeek(from: 0, by: offset)
             }
         case .end:
             let fileSize = try await self.info().size
             newOffset = try catchLowLevelError(operation: .seekHandle(originalPath: path)) { () throws(LowLevelError) in
-                try UnsafeHandleContextView.trySeek(from: Int64(fileSize), by: offset)
+                try UnsafeHandleContext.View.trySeek(from: Int64(fileSize), by: offset)
             }
         }
         self.currentOffset = newOffset

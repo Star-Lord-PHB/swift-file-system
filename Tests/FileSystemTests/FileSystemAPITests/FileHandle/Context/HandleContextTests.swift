@@ -6,9 +6,9 @@ import PlatformCLib
 
 extension FileHandleAPITests {
 
-    /// `UnsafeHandleContextView`, the borrowed view every handle lends through
-    /// `unsafeHandleContext`: the system handle it exposes and, on Windows, the per-call reopen
-    /// behind the metadata setters.
+    /// `UnsafeHandleContext` and `UnsafeHandleContext.View`, the borrowed view every handle lends
+    /// through `unsafeHandleContext`: the system handle the view exposes and, on Windows, the open
+    /// info the context and the view record and the per-call reopen behind the metadata setters.
     @Suite("Handle context")
     struct HandleContextTests {
 

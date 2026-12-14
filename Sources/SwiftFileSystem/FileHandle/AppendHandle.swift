@@ -204,7 +204,7 @@ extension AppendHandle {
     }
 
 
-    public var unsafeHandleContext: UnsafeHandleContextView {
+    public var unsafeHandleContext: UnsafeHandleContext.View {
         @_lifetime(borrow self) get { context.view }
     }
 

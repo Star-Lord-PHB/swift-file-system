@@ -68,7 +68,7 @@ extension UnsafeHandleContext {
 
 
 
-extension UnsafeHandleContextView {
+extension UnsafeHandleContext.View {
 
     package static func trySeek(from offset: Int64, by amount: Int64) throws(LowLevelError) -> Int64 {
         let (result, overflow) = offset.addingReportingOverflow(amount)
