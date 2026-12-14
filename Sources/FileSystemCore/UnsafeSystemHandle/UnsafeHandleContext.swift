@@ -129,7 +129,43 @@ public struct UnsafeHandleContextView: ~Escapable {
             return try unownedSystemHandle.withOwnedHandle(body)
         }
 
-        let newHandle = try unownedSystemHandle.reOpen(withAccess: metadataAccess.accessMask)
+        // The reopen resolves the item the way the open did. Following reparse points fails relative to a handle on a
+        // link or an item whose reparse tag no filter handles, and on a local volume relative to a handle on a
+        // junction; over SMB, where the reopen is rebuilt from the name the handle was opened with, following a
+        // junction or not decides which item it reaches. The recorded open options tell whether the open followed
+        // reparse points. Without them, the reparse tag of the item tells: a handle refers to a name surrogate, such as
+        // a link or a junction, only when it was opened on the reparse point itself. Any other item, or one whose tag
+        // cannot be read, is reopened following reparse points, and without following them once that fails with
+        // `ERROR_CANT_ACCESS_FILE`: no filter handles the tag of the item, so the handle can only refer to the reparse
+        // point itself.
+        let newHandle: UnsafeSystemHandle
+        if let openOptions {
+            newHandle = try unownedSystemHandle.reOpen(
+                withAccess: metadataAccess.accessMask,
+                openOptions: openOptions.flags.contains(.windows.openReparsePoint) ? .openReparsePoint : []
+            )
+        } else {
+            var tagInfo = _FILE_ATTRIBUTE_TAG_INFO()
+            let tagRead = GetFileInformationByHandleEx(
+                unownedSystemHandle.unsafeRawHandle,
+                FileAttributeTagInfo,
+                &tagInfo,
+                DWORD(MemoryLayout<_FILE_ATTRIBUTE_TAG_INFO>.size)
+            )
+            let refersToNameSurrogate = tagRead && tagInfo.FileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
+                && FileKind.isNameSurrogateReparseTag(tagInfo.ReparseTag)
+            do {
+                newHandle = try unownedSystemHandle.reOpen(
+                    withAccess: metadataAccess.accessMask,
+                    openOptions: refersToNameSurrogate ? .openReparsePoint : []
+                )
+            } catch where !refersToNameSurrogate && error.systemCode?.rawValue == DWORD(ERROR_CANT_ACCESS_FILE) {
+                newHandle = try unownedSystemHandle.reOpen(
+                    withAccess: metadataAccess.accessMask,
+                    openOptions: .openReparsePoint
+                )
+            }
+        }
         return try body(newHandle)
 
         #else

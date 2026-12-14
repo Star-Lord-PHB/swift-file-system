@@ -341,8 +341,13 @@ extension UnsafeSystemHandle {
     ///
     /// An empty path reopens the object itself, a stream for a stream handle. Relative to a directory, the path names
     /// an entry of it; relative to a file or a directory, a name of the form `:name:$DATA` (or `:name`) names an
-    /// alternate data stream of that item. Relative to a symbolic link, `openOptions` must contain
-    /// `.openReparsePoint`, or the path resolves through the link. See `NtCreateFileWrapped` in CFileSystem for the details.
+    /// alternate data stream of that item. Relative to a symbolic link, `openOptions` must contain `.openReparsePoint`,
+    /// or the path resolves through the link. An empty path instead fails without it relative to a link itself, to a
+    /// junction itself on a local volume, or to an item whose reparse tag no filter handles. Over SMB, a reopen is
+    /// rebuilt from the name the handle was opened with, so an empty path resolves that name again rather than naming
+    /// the object behind the handle: it follows a junction named there without `.openReparsePoint` and opens the
+    /// junction itself with it, whichever item the handle refers to. See `NtCreateFileWrapped` in CFileSystem for the
+    /// details.
     ///
     /// With `never(truncate: true)`, an existing stream is opened as it is (`FILE_OPEN`) and then emptied through the
     /// new handle, as `CreateFileW` does for `TRUNCATE_EXISTING`. Only the data of the stream is emptied: the other
