@@ -336,7 +336,7 @@ extension CopyItemHandler {
         // the temp file of an encrypted regular file, which is created encrypted.
         if !alternateDataStreams.isEmpty {
             do throws(LowLevelError) {
-                if try srcHandle!.attributes().contains(.windows.isEncrypted) {
+                if try srcHandle!.attributes().contains(.windows(.isEncrypted)) {
                     throw .init(kind: .unsupported)
                 }
             } catch {
@@ -345,7 +345,7 @@ extension CopyItemHandler {
             }
         }
 
-        let creationResult = if basicInfo.attributes.contains(.windows.isDirectory) {
+        let creationResult = if basicInfo.attributes.contains(.windows(.isDirectory)) {
             makeTmpDirChoosingDacl(
                 baseOn: resolveItemName(itemName, relativeTo: .dst(context.dirStackTopDstDirHandle)),
                 srcMetadata: srcMetadata,

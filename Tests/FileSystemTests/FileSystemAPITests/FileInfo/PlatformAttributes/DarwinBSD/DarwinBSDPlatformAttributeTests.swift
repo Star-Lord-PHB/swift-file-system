@@ -19,34 +19,21 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
     @Test(
         arguments: [
-            (.bsd.noDump, .init(UF_NODUMP)),
-            (.bsd.isUserImmutable, .init(UF_IMMUTABLE)),
-            (.bsd.isUserAppendOnly, .init(UF_APPEND)),
-            (.bsd.isArchived, .init(SF_ARCHIVED)),
-            (.bsd.isSystemImmutable, .init(SF_IMMUTABLE)),
-            (.bsd.isSystemAppendOnly, .init(SF_APPEND))
-        ] as [(PlatformFileAttributes, PlatformInteropTypes.FileAttribute)]
+            (.noDump, .init(UF_NODUMP)),
+            (.isUserImmutable, .init(UF_IMMUTABLE)),
+            (.isUserAppendOnly, .init(UF_APPEND)),
+            (.isArchived, .init(SF_ARCHIVED)),
+            (.isSystemImmutable, .init(SF_IMMUTABLE)),
+            (.isSystemAppendOnly, .init(SF_APPEND))
+        ] as [(PlatformFileAttributes.BSD, PlatformInteropTypes.FileAttribute)]
     )
     func `BSD attributes map to native flags`(
-        _ attribute: PlatformFileAttributes,
+        _ attribute: PlatformFileAttributes.BSD,
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.rawValue == rawValue)
-
-    }
-
-
-    @Test
-    func `Current platform namespace matches the native namespace`() {
-
-        #if canImport(Darwin)
-        #expect(PlatformFileAttributes.currentPlatform.noDump == .darwin.noDump)
-        #elseif os(FreeBSD)
-        #expect(PlatformFileAttributes.currentPlatform.noDump == .freebsd.noDump)
-        #elseif os(OpenBSD)
-        #expect(PlatformFileAttributes.currentPlatform.noDump == .openbsd.noDump)
-        #endif
+        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(PlatformFileAttributes.bsd(attribute).rawValue == rawValue)
 
     }
 
@@ -55,30 +42,56 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
     func `All contains every native attribute`() {
 
         #if canImport(Darwin)
-        let expected: PlatformFileAttributes = [
-            .darwin.noDump, .darwin.isUserImmutable, .darwin.isUserAppendOnly,
-            .darwin.isArchived, .darwin.isSystemImmutable, .darwin.isSystemAppendOnly,
-            .darwin.isHidden, .darwin.isOpaque, .darwin.systemNoUnlink,
-            .darwin.isCompressed, .darwin.isTracked, .darwin.isDataVault,
-            .darwin.isRestricted, .darwin.isFirmLink, .darwin.isDataLess
-        ]
+        let expected: PlatformFileAttributes = .darwin([
+            .noDump, .isUserImmutable, .isUserAppendOnly,
+            .isArchived, .isSystemImmutable, .isSystemAppendOnly,
+            .isHidden, .isOpaque, .systemNoUnlink,
+            .isCompressed, .isTracked, .isDataVault,
+            .isRestricted, .isFirmLink, .isDataLess
+        ])
         #elseif os(FreeBSD)
-        let expected: PlatformFileAttributes = [
-            .freebsd.noDump, .freebsd.isUserImmutable, .freebsd.isUserAppendOnly,
-            .freebsd.isArchived, .freebsd.isSystemImmutable, .freebsd.isSystemAppendOnly,
-            .freebsd.isHidden, .freebsd.isOpaque, .freebsd.systemNoUnlink,
-            .freebsd.userNoUnlink, .freebsd.isOffline, .freebsd.isReadOnly,
-            .freebsd.isReparse, .freebsd.isSparse, .freebsd.isSystem,
-            .freebsd.isSnapshot
-        ]
+        let expected: PlatformFileAttributes = .freebsd([
+            .noDump, .isUserImmutable, .isUserAppendOnly,
+            .isArchived, .isSystemImmutable, .isSystemAppendOnly,
+            .isHidden, .isOpaque, .systemNoUnlink,
+            .userNoUnlink, .isOffline, .isReadOnly,
+            .isReparse, .isSparse, .isSystem,
+            .isSnapshot
+        ])
         #elseif os(OpenBSD)
-        let expected: PlatformFileAttributes = [
-            .openbsd.noDump, .openbsd.isUserImmutable, .openbsd.isUserAppendOnly,
-            .openbsd.isArchived, .openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly
-        ]
+        let expected: PlatformFileAttributes = .openbsd([
+            .noDump, .isUserImmutable, .isUserAppendOnly,
+            .isArchived, .isSystemImmutable, .isSystemAppendOnly
+        ])
         #endif
 
         #expect(PlatformFileAttributes.all == expected)
+
+    }
+
+
+    @Test(
+        arguments: [
+            .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly
+        ] as [PlatformFileAttributes.BSD]
+    )
+    func `The bsd view checks the shared flags`(_ flag: PlatformFileAttributes.BSD) {
+
+        let attributes = PlatformFileAttributes.bsd(flag)
+        let others = PlatformFileAttributes(unsafeRawValue: .max).subtracting(attributes)
+
+        #expect(attributes.bsd?.contains(flag) == true)
+        #expect(others.bsd?.contains(flag) == false)
+
+    }
+
+
+    @Test
+    func `The bsd view has the flags that BSD does not name`() {
+
+        let attributes = PlatformFileAttributes(unsafeRawValue: .max)
+
+        #expect(attributes.bsd?.unsafeRawValue == .max)
 
     }
 
@@ -92,8 +105,8 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         attributes.isImmutable = true
 
-        #expect(attributes.contains(.bsd.isUserImmutable))
-        #expect(!attributes.contains(.bsd.isSystemImmutable))
+        #expect(attributes.contains(.bsd(.isUserImmutable)))
+        #expect(!attributes.contains(.bsd(.isSystemImmutable)))
         #expect(attributes.isImmutable == true)
 
         let userImmutableAttributes = attributes
@@ -101,15 +114,15 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         #expect(attributes == userImmutableAttributes)
 
-        attributes.remove(.bsd.isUserImmutable)
-        attributes.insert(.bsd.isSystemImmutable)
+        attributes.remove(.bsd(.isUserImmutable))
+        attributes.insert(.bsd(.isSystemImmutable))
 
         #expect(attributes.isImmutable == true)
 
         attributes.isImmutable = false
 
-        #expect(!attributes.contains(.bsd.isUserImmutable))
-        #expect(!attributes.contains(.bsd.isSystemImmutable))
+        #expect(!attributes.contains(.bsd(.isUserImmutable)))
+        #expect(!attributes.contains(.bsd(.isSystemImmutable)))
         #expect(attributes.isImmutable == false)
 
     }
@@ -124,8 +137,8 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         attributes.isAppendOnly = true
 
-        #expect(attributes.contains(.bsd.isUserAppendOnly))
-        #expect(!attributes.contains(.bsd.isSystemAppendOnly))
+        #expect(attributes.contains(.bsd(.isUserAppendOnly)))
+        #expect(!attributes.contains(.bsd(.isSystemAppendOnly)))
         #expect(attributes.isAppendOnly == true)
 
         let userAppendOnlyAttributes = attributes
@@ -133,15 +146,15 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         #expect(attributes == userAppendOnlyAttributes)
 
-        attributes.remove(.bsd.isUserAppendOnly)
-        attributes.insert(.bsd.isSystemAppendOnly)
+        attributes.remove(.bsd(.isUserAppendOnly))
+        attributes.insert(.bsd(.isSystemAppendOnly))
 
         #expect(attributes.isAppendOnly == true)
 
         attributes.isAppendOnly = false
 
-        #expect(!attributes.contains(.bsd.isUserAppendOnly))
-        #expect(!attributes.contains(.bsd.isSystemAppendOnly))
+        #expect(!attributes.contains(.bsd(.isUserAppendOnly)))
+        #expect(!attributes.contains(.bsd(.isSystemAppendOnly)))
         #expect(attributes.isAppendOnly == false)
 
     }
@@ -151,29 +164,30 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
     @Test(
         arguments: [
-            (.darwin.noDump, .init(UF_NODUMP)),
-            (.darwin.isUserImmutable, .init(UF_IMMUTABLE)),
-            (.darwin.isUserAppendOnly, .init(UF_APPEND)),
-            (.darwin.isArchived, .init(SF_ARCHIVED)),
-            (.darwin.isSystemImmutable, .init(SF_IMMUTABLE)),
-            (.darwin.isSystemAppendOnly, .init(SF_APPEND)),
-            (.darwin.isHidden, .init(UF_HIDDEN)),
-            (.darwin.isOpaque, .init(UF_OPAQUE)),
-            (.darwin.systemNoUnlink, .init(SF_NOUNLINK)),
-            (.darwin.isCompressed, .init(UF_COMPRESSED)),
-            (.darwin.isTracked, .init(UF_TRACKED)),
-            (.darwin.isDataVault, .init(UF_DATAVAULT)),
-            (.darwin.isRestricted, .init(SF_RESTRICTED)),
-            (.darwin.isFirmLink, .init(SF_FIRMLINK)),
-            (.darwin.isDataLess, .init(SF_DATALESS))
-        ] as [(PlatformFileAttributes, PlatformInteropTypes.FileAttribute)]
+            (.noDump, .init(UF_NODUMP)),
+            (.isUserImmutable, .init(UF_IMMUTABLE)),
+            (.isUserAppendOnly, .init(UF_APPEND)),
+            (.isArchived, .init(SF_ARCHIVED)),
+            (.isSystemImmutable, .init(SF_IMMUTABLE)),
+            (.isSystemAppendOnly, .init(SF_APPEND)),
+            (.isHidden, .init(UF_HIDDEN)),
+            (.isOpaque, .init(UF_OPAQUE)),
+            (.systemNoUnlink, .init(SF_NOUNLINK)),
+            (.isCompressed, .init(UF_COMPRESSED)),
+            (.isTracked, .init(UF_TRACKED)),
+            (.isDataVault, .init(UF_DATAVAULT)),
+            (.isRestricted, .init(SF_RESTRICTED)),
+            (.isFirmLink, .init(SF_FIRMLINK)),
+            (.isDataLess, .init(SF_DATALESS))
+        ] as [(PlatformFileAttributes.Darwin, PlatformInteropTypes.FileAttribute)]
     )
     func `Darwin attributes map to native flags`(
-        _ attribute: PlatformFileAttributes,
+        _ attribute: PlatformFileAttributes.Darwin,
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.rawValue == rawValue)
+        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(PlatformFileAttributes.darwin(attribute).rawValue == rawValue)
 
     }
 
@@ -181,7 +195,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
     @Test
     func `isReadOnly accessor returns nil and ignores mutations on Darwin`() {
 
-        var attributes: PlatformFileAttributes = [.darwin.noDump]
+        var attributes: PlatformFileAttributes = .darwin(.noDump)
         let original = attributes
 
         #expect(attributes.isReadOnly == nil)
@@ -199,13 +213,37 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
 
     @Test
+    func `isHidden accessor updates Darwin flag`() {
+
+        var attributes: PlatformFileAttributes = .darwin(.noDump)
+
+        #expect(attributes.isHidden == false)
+
+        attributes.isHidden = true
+
+        #expect(attributes == .darwin([.noDump, .isHidden]))
+        #expect(attributes.isHidden == true)
+
+        attributes.isHidden = nil
+
+        #expect(attributes == .darwin([.noDump, .isHidden]))
+
+        attributes.isHidden = false
+
+        #expect(attributes == .darwin(.noDump))
+        #expect(attributes.isHidden == false)
+
+    }
+
+
+    @Test
     func `isCompressed accessor reflects Darwin flag`() {
 
         var attributes: PlatformFileAttributes = []
 
         #expect(attributes.isCompressed == false)
 
-        attributes.insert(.darwin.isCompressed)
+        attributes.insert(.darwin(.isCompressed))
 
         #expect(attributes.isCompressed == true)
 
@@ -225,30 +263,31 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
     @Test(
         arguments: [
-            (.freebsd.noDump, .init(UF_NODUMP)),
-            (.freebsd.isUserImmutable, .init(UF_IMMUTABLE)),
-            (.freebsd.isUserAppendOnly, .init(UF_APPEND)),
-            (.freebsd.isArchived, .init(SF_ARCHIVED)),
-            (.freebsd.isSystemImmutable, .init(SF_IMMUTABLE)),
-            (.freebsd.isSystemAppendOnly, .init(SF_APPEND)),
-            (.freebsd.isHidden, .init(UF_HIDDEN)),
-            (.freebsd.isOpaque, .init(UF_OPAQUE)),
-            (.freebsd.systemNoUnlink, .init(SF_NOUNLINK)),
-            (.freebsd.userNoUnlink, .init(UF_NOUNLINK)),
-            (.freebsd.isOffline, .init(UF_OFFLINE)),
-            (.freebsd.isReadOnly, .init(UF_READONLY)),
-            (.freebsd.isReparse, .init(UF_REPARSE)),
-            (.freebsd.isSparse, .init(UF_SPARSE)),
-            (.freebsd.isSystem, .init(UF_SYSTEM)),
-            (.freebsd.isSnapshot, .init(SF_SNAPSHOT))
-        ] as [(PlatformFileAttributes, PlatformInteropTypes.FileAttribute)]
+            (.noDump, .init(UF_NODUMP)),
+            (.isUserImmutable, .init(UF_IMMUTABLE)),
+            (.isUserAppendOnly, .init(UF_APPEND)),
+            (.isArchived, .init(SF_ARCHIVED)),
+            (.isSystemImmutable, .init(SF_IMMUTABLE)),
+            (.isSystemAppendOnly, .init(SF_APPEND)),
+            (.isHidden, .init(UF_HIDDEN)),
+            (.isOpaque, .init(UF_OPAQUE)),
+            (.systemNoUnlink, .init(SF_NOUNLINK)),
+            (.userNoUnlink, .init(UF_NOUNLINK)),
+            (.isOffline, .init(UF_OFFLINE)),
+            (.isReadOnly, .init(UF_READONLY)),
+            (.isReparse, .init(UF_REPARSE)),
+            (.isSparse, .init(UF_SPARSE)),
+            (.isSystem, .init(UF_SYSTEM)),
+            (.isSnapshot, .init(SF_SNAPSHOT))
+        ] as [(PlatformFileAttributes.FreeBSD, PlatformInteropTypes.FileAttribute)]
     )
     func `FreeBSD attributes map to native flags`(
-        _ attribute: PlatformFileAttributes,
+        _ attribute: PlatformFileAttributes.FreeBSD,
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.rawValue == rawValue)
+        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(PlatformFileAttributes.freebsd(attribute).rawValue == rawValue)
 
     }
 
@@ -262,7 +301,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         attributes.isReadOnly = true
 
-        #expect(attributes.contains(.freebsd.isReadOnly))
+        #expect(attributes.contains(.freebsd(.isReadOnly)))
         #expect(attributes.isReadOnly == true)
 
         let readOnlyAttributes = attributes
@@ -271,8 +310,32 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         attributes.isReadOnly = false
 
-        #expect(!attributes.contains(.freebsd.isReadOnly))
+        #expect(!attributes.contains(.freebsd(.isReadOnly)))
         #expect(attributes.isReadOnly == false)
+
+    }
+
+
+    @Test
+    func `isHidden accessor updates FreeBSD flag`() {
+
+        var attributes: PlatformFileAttributes = .freebsd(.noDump)
+
+        #expect(attributes.isHidden == false)
+
+        attributes.isHidden = true
+
+        #expect(attributes == .freebsd([.noDump, .isHidden]))
+        #expect(attributes.isHidden == true)
+
+        attributes.isHidden = nil
+
+        #expect(attributes == .freebsd([.noDump, .isHidden]))
+
+        attributes.isHidden = false
+
+        #expect(attributes == .freebsd(.noDump))
+        #expect(attributes.isHidden == false)
 
     }
 
@@ -291,39 +354,44 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
     @Test(
         arguments: [
-            (.openbsd.noDump, .init(UF_NODUMP)),
-            (.openbsd.isUserImmutable, .init(UF_IMMUTABLE)),
-            (.openbsd.isUserAppendOnly, .init(UF_APPEND)),
-            (.openbsd.isArchived, .init(SF_ARCHIVED)),
-            (.openbsd.isSystemImmutable, .init(SF_IMMUTABLE)),
-            (.openbsd.isSystemAppendOnly, .init(SF_APPEND))
-        ] as [(PlatformFileAttributes, PlatformInteropTypes.FileAttribute)]
+            (.noDump, .init(UF_NODUMP)),
+            (.isUserImmutable, .init(UF_IMMUTABLE)),
+            (.isUserAppendOnly, .init(UF_APPEND)),
+            (.isArchived, .init(SF_ARCHIVED)),
+            (.isSystemImmutable, .init(SF_IMMUTABLE)),
+            (.isSystemAppendOnly, .init(SF_APPEND))
+        ] as [(PlatformFileAttributes.OpenBSD, PlatformInteropTypes.FileAttribute)]
     )
     func `OpenBSD attributes map to native flags`(
-        _ attribute: PlatformFileAttributes,
+        _ attribute: PlatformFileAttributes.OpenBSD,
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.rawValue == rawValue)
+        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(PlatformFileAttributes.openbsd(attribute).rawValue == rawValue)
 
     }
 
 
     @Test
-    func `isReadOnly accessor returns nil and ignores mutations on OpenBSD`() {
+    func `isReadOnly and isHidden accessors return nil and ignore mutations on OpenBSD`() {
 
-        var attributes: PlatformFileAttributes = [.openbsd.noDump]
+        var attributes: PlatformFileAttributes = .openbsd(.noDump)
         let original = attributes
 
         #expect(attributes.isReadOnly == nil)
+        #expect(attributes.isHidden == nil)
 
         attributes.isReadOnly = true
+        attributes.isHidden = true
         #expect(attributes == original)
 
         attributes.isReadOnly = false
+        attributes.isHidden = false
         #expect(attributes == original)
 
         attributes.isReadOnly = nil
+        attributes.isHidden = nil
         #expect(attributes == original)
 
     }

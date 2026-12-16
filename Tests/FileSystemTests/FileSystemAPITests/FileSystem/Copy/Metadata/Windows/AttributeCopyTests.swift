@@ -40,7 +40,7 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
 
         let src = try workspace.makeFile(at: "src.txt", contents: "contents")
         try Support.addNativeWindowsAttributes(
-            [.windows.isHidden, .windows.isNotContentIndexed],
+            .windows([.isHidden, .isNotContentIndexed]),
             at: src
         )
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
@@ -63,7 +63,7 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
             ]
         )
         try Support.addNativeWindowsAttributes(
-            [.windows.isHidden, .windows.isNotContentIndexed],
+            .windows([.isHidden, .isNotContentIndexed]),
             at: src
         )
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
@@ -93,7 +93,7 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
         try FileManager.default.createDirectory(atPath: probe.string, withIntermediateDirectories: false)
         try Support.requireAccessDenied(.writeAttributes, at: probe, followSymlink: false)
         let src = try workspace.makeDirectory(at: "src")
-        try Support.addNativeWindowsAttributes([.windows.isHidden], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isHidden), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = parent.appending("dst")
 
@@ -116,7 +116,7 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
             Support.clearNativeWindowsAttributes(at: src)
             Support.clearNativeWindowsAttributes(at: dst)
         }
-        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isReadOnly), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst)
@@ -139,7 +139,7 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
             Support.clearNativeWindowsAttributes(at: src)
             Support.clearNativeWindowsAttributes(at: dst)
         }
-        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isReadOnly), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         
         try fileSystem.copyItem(at: src, to: dst)
@@ -158,7 +158,7 @@ extension FileSystemAPITests.CopyTests.AttributeCopyTests {
             Support.clearNativeWindowsAttributes(at: src)
             Support.clearNativeWindowsAttributes(at: dst)
         }
-        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isReadOnly), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .overwrite))

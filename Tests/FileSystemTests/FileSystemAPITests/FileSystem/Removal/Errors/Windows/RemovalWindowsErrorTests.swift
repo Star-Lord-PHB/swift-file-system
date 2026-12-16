@@ -64,7 +64,7 @@ extension FileSystemAPITests.RemovalTests.RemovalWindowsErrorTests {
     func `READONLY file removal reports the DeleteFileW error`() throws {
 
         let path = try workspace.makeFile(at: "file", contents: "contents")
-        try Support.setNativeWindowsAttributes(.windows.isReadOnly, at: path)
+        try Support.setNativeWindowsAttributes(.windows(.isReadOnly), at: path)
         defer { Support.clearNativeWindowsAttributes(at: path) }
         let snapshot = try Support.ItemSnapshot.capture(at: path)
 
@@ -100,7 +100,7 @@ extension FileSystemAPITests.RemovalTests.RemovalWindowsErrorTests {
             ]
         )
         let readOnlyPath = root.appending("sub/read-only")
-        try Support.setNativeWindowsAttributes(.windows.isReadOnly, at: readOnlyPath)
+        try Support.setNativeWindowsAttributes(.windows(.isReadOnly), at: readOnlyPath)
         defer { Support.clearNativeWindowsAttributes(at: readOnlyPath) }
         let rootSnapshot = try Support.TreeSnapshot.capture(at: root)
 

@@ -338,7 +338,7 @@ extension CopyItemHandler {
         // actually read, through the handle that reads its content.
         let isEncrypted: Bool
         do throws(LowLevelError) {
-            isEncrypted = try srcDataHandle!.attributes().contains(.windows.isEncrypted)
+            isEncrypted = try srcDataHandle!.attributes().contains(.windows(.isEncrypted))
         } catch {
             try errorCollector.handleError(error, operation: .copyContents)
             return
@@ -380,7 +380,7 @@ extension CopyItemHandler {
         // this file to avoid writing its content in plain text.
         if isEncrypted {
             do throws(LowLevelError) {
-                guard try dstHandle.attributes().contains(.windows.isEncrypted) else {
+                guard try dstHandle.attributes().contains(.windows(.isEncrypted)) else {
                     throw .init(kind: .unsupported)
                 }
             } catch {

@@ -280,7 +280,7 @@ extension UnsafeSystemHandle {
         path: FilePath,
         access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
-        attributes: PlatformFileAttributes = .windows.isNormal,
+        attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
         shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
@@ -302,7 +302,7 @@ extension UnsafeSystemHandle {
         path: PUNICODE_STRING_COMPAT,
         access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
-        attributes: PlatformFileAttributes = .windows.isNormal,
+        attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
         shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
@@ -371,7 +371,7 @@ extension UnsafeSystemHandle {
         at relativePath: FilePath = FilePath(),
         withAccess access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
-        attributes: PlatformFileAttributes = .windows.isNormal,
+        attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
         shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
@@ -424,7 +424,7 @@ extension UnsafeUnownedSystemHandle {
         at relativePath: FilePath = FilePath(),
         withAccess access: WindowsAccessMask,
         openOptions: WindowsNtOpenFlags = [],
-        attributes: PlatformFileAttributes = .windows.isNormal,
+        attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
         shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil

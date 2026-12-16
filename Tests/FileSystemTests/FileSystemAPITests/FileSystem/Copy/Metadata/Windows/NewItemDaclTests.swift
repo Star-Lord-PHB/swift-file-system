@@ -325,7 +325,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
             let reference = root.pushing(item)
             let error: DWORD
             if case .symlinkTarget(let target) = source.payload {
-                let isDirectory = source.metadata.attributes.values.contains(.windows.isDirectory)
+                let isDirectory = source.metadata.attributes.values.contains(.windows(.isDirectory))
                 let flags = DWORD(SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)
                     | (isDirectory ? DWORD(SYMBOLIC_LINK_FLAG_DIRECTORY) : 0)
                 let created = reference.withPlatformString { referencePointer in

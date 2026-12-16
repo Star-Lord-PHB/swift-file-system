@@ -876,7 +876,7 @@ extension CopyItemHandler {
                 if !alternateDataStreams.isEmpty {
                     do throws(LowLevelError) {
                         let attributes = try handle.withOwnedHandle { ownedHandle throws(LowLevelError) in try ownedHandle.attributes() }!
-                        if attributes.contains(.windows.isEncrypted) {
+                        if attributes.contains(.windows(.isEncrypted)) {
                             throw .init(kind: .unsupported)
                         }
                     } catch {

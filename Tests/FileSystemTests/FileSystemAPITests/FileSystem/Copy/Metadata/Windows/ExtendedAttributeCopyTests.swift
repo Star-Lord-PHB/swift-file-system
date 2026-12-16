@@ -432,8 +432,8 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
         try Support.expectTree(at: dst, matches: expectation)
         let attributes = try Support.ItemMetadata.captureAttributes(at: dst)
         #expect(
-            attributes.values.subtracting(.windows.isArchive)
-                == srcSnapshot.root.metadata.attributes.values.subtracting(.windows.isArchive)
+            attributes.values.subtracting(.windows(.isArchive))
+                == srcSnapshot.root.metadata.attributes.values.subtracting(.windows(.isArchive))
         )
         #expect(try Support.captureWindowsExtendedAttributes(at: dst) == [:])
 
@@ -521,7 +521,7 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
         // Writing extended attributes marks a directory for archiving: the source here, and the
         // copy when the copy writes them to it. The copy leaves ARCHIVE as it finds it, so both
         // have it. HIDDEN is added to it, so that the copy has attributes to write.
-        try Support.addNativeWindowsAttributes([.windows.isHidden], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isHidden), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = parent.appending("dst")
 
@@ -544,7 +544,7 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
         // as it finds it, and only a directory it writes extended attributes to gets marked, which
         // this one, unlike a new directory, is not. HIDDEN replaces the source's ARCHIVE and gives
         // the copy attributes to write.
-        try Support.setNativeWindowsAttributes(.windows.isHidden, at: src)
+        try Support.setNativeWindowsAttributes(.windows(.isHidden), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = try workspace.makeDirectory(at: "dst")
         // The current user gets full access but FILE_WRITE_EA, WRITE_DAC and WRITE_OWNER, and the

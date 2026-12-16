@@ -67,7 +67,7 @@ extension FileSystemAPITests.CopyTests.BSDAttributeCopyTests {
             clearBSDFlagsRecursively(at: src)
             clearBSDFlagsRecursively(at: dst)
         }
-        try setNativeFlags([.bsd.isUserImmutable], at: src)
+        try setNativeFlags(.bsd(.isUserImmutable), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst)
@@ -76,7 +76,7 @@ extension FileSystemAPITests.CopyTests.BSDAttributeCopyTests {
         // otherwise block the remaining metadata writes and the rename itself.
         try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
         #expect(
-            try Support.ItemMetadata.captureAttributes(at: dst).values.contains(.bsd.isUserImmutable)
+            try Support.ItemMetadata.captureAttributes(at: dst).values.contains(.bsd(.isUserImmutable))
         )
 
     }
@@ -91,7 +91,7 @@ extension FileSystemAPITests.CopyTests.BSDAttributeCopyTests {
             clearBSDFlagsRecursively(at: src)
             clearBSDFlagsRecursively(at: dst)
         }
-        try setNativeFlags([.bsd.isUserImmutable], at: src)
+        try setNativeFlags(.bsd(.isUserImmutable), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst)
@@ -118,8 +118,8 @@ extension FileSystemAPITests.CopyTests.BSDAttributeCopyTests {
             clearBSDFlagsRecursively(at: src)
             clearBSDFlagsRecursively(at: dst)
         }
-        try setNativeFlags([.bsd.isUserImmutable], at: src.appending("file.txt"))
-        try setNativeFlags([.bsd.isUserImmutable], at: src)
+        try setNativeFlags(.bsd(.isUserImmutable), at: src.appending("file.txt"))
+        try setNativeFlags(.bsd(.isUserImmutable), at: src)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst)

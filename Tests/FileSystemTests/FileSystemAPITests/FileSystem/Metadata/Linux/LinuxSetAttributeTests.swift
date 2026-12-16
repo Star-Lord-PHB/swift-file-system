@@ -33,16 +33,16 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
     func `Sets file noDump attribute`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: path)
 
         try fileSystem.setAttributes(
             forItemAt: path,
-            attributes: [.linux.noDump]
+            attributes: .linux(.noDump)
         )
 
         #expect(
             try Support.ItemMetadata.captureAttributes(at: path).values
-                .contains(.linux.noDump)
+                .contains(.linux(.noDump))
         )
 
     }
@@ -52,16 +52,16 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
     func `Sets dir noDump attribute`() throws {
 
         let path = try workspace.makeDirectory(at: "directory")
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: path)
 
         try fileSystem.setAttributes(
             forItemAt: path,
-            attributes: [.linux.noDump]
+            attributes: .linux(.noDump)
         )
 
         #expect(
             try Support.ItemMetadata.captureAttributes(at: path).values
-                .contains(.linux.noDump)
+                .contains(.linux(.noDump))
         )
 
     }
@@ -71,13 +71,13 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
     func `Clearing noDump preserves other attributes`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: path)
         let flagsBeforeSet = try Support.captureNativeInodeFlags(at: path)
         try Support.setNativeInodeFlags(flagsBeforeSet.union(.noDump), at: path)
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(
             at: path
         ).values
-        try #require(requestedAttributes.remove(.linux.noDump) != nil)
+        try #require(requestedAttributes.remove(.linux(.noDump)) != nil)
 
         try fileSystem.setAttributes(
             forItemAt: path,
@@ -103,7 +103,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
 
         try fileSystem.setAttributes(
             forItemAt: path,
-            attributes: [.linux.noDump]
+            attributes: .linux(.noDump)
         )
 
         #expect(try Support.captureNativeInodeFlags(at: path) == preparedFlags.union(.noDump))
@@ -116,16 +116,16 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
 
         let target = try workspace.makeFile(at: "target")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: target)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: target)
 
         try fileSystem.setAttributes(
             forItemAt: link,
-            attributes: [.linux.noDump]
+            attributes: .linux(.noDump)
         )
 
         #expect(
             try Support.ItemMetadata.captureAttributes(at: target).values
-                .contains(.linux.noDump)
+                .contains(.linux(.noDump))
         )
 
     }
@@ -143,7 +143,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.setAttributes(
                 forItemAt: link,
-                attributes: [.linux.noDump],
+                attributes: .linux(.noDump),
                 followSymlink: false
             )
         }
@@ -165,7 +165,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.setAttributes(
                 forItemAt: link,
-                attributes: [.linux.noDump]
+                attributes: .linux(.noDump)
             )
         }
 
@@ -182,7 +182,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.setAttributes(
                 forItemAt: link,
-                attributes: [.linux.noDump],
+                attributes: .linux(.noDump),
                 followSymlink: false
             )
         }
@@ -200,7 +200,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.setAttributes(
                 forItemAt: path,
-                attributes: [.linux.noDump]
+                attributes: .linux(.noDump)
             )
         }
 
@@ -227,7 +227,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
         var error: PlatformError?
         let opened = try Support.opensFifo(at: fifo) {
             error = #expect(throws: PlatformError.self) {
-                try fileSystem.setAttributes(forItemAt: path, attributes: [.linux.noDump], followSymlink: followSymlink)
+                try fileSystem.setAttributes(forItemAt: path, attributes: .linux(.noDump), followSymlink: followSymlink)
             }
         }
 
@@ -243,7 +243,7 @@ extension FileSystemAPITests.MetadataTests.LinuxSetAttributeTests {
         let path = try workspace.makeUnixSocket(at: "socket")
 
         let error = #expect(throws: PlatformError.self) {
-            try fileSystem.setAttributes(forItemAt: path, attributes: [.linux.noDump])
+            try fileSystem.setAttributes(forItemAt: path, attributes: .linux(.noDump))
         }
 
         #expect(error?.kind == .unsupported)

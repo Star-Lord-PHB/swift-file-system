@@ -199,7 +199,7 @@ extension UnsafeSystemHandle {
                     // Only a directory symlink or junction is deleted and retried. A real directory
                     // (non-surrogate reparse ones such as cloud placeholders included) keeps the error.
                     guard
-                        (try? dstHandle.attributes())?.contains(.windows.isDirectory) == true,
+                        (try? dstHandle.attributes())?.contains(.windows(.isDirectory)) == true,
                         let dstKind = try? dstHandle.type(), dstKind != .directory
                     else { throw error }
                     try unlinkAndClose(dstHandle)

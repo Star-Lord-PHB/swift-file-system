@@ -160,7 +160,7 @@ extension InternalFS {
                         creation: .init(platformFileTime: infoByName.CreationTime)
                     ), 
                     fileIdentifier: .init(fileId: infoByName.FileId128.uint128, deviceId: .init(bitPattern: infoByName.VolumeSerialNumber.QuadPart)), 
-                    attributes: .init(rawValue: infoByName.FileAttributes), 
+                    attributes: .init(unsafeRawValue: infoByName.FileAttributes), 
                     supportedAttributes: .all
                 )
 
@@ -462,9 +462,9 @@ extension InternalFS {
         guard attributes != DWORD(INVALID_FILE_ATTRIBUTES) else {
             try LowLevelError.assertError()
         }
-        return .init(rawValue: attributes)
+        return .init(unsafeRawValue: attributes)
         #else
-        .init(rawValue: try followSymlink ? ustat(path).st_attributes : ulstat(path).st_attributes)
+        .init(unsafeRawValue: try followSymlink ? ustat(path).st_attributes : ulstat(path).st_attributes)
         #endif
     }
 

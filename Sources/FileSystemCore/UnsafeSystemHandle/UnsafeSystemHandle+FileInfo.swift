@@ -61,7 +61,7 @@ extension UnsafeSystemHandle {
                 creation: .init(largeInteger: fileBasicInfo.CreationTime)
             ),
             fileIdentifier: fileIdentifier,
-            attributes: .init(rawValue: fileBasicInfo.FileAttributes), 
+            attributes: .init(unsafeRawValue: fileBasicInfo.FileAttributes), 
             supportedAttributes: .all
         )
 
@@ -281,9 +281,9 @@ extension UnsafeSystemHandle {
                 unsafeRawHandle, FileBasicInfo, &fileBasicInfo, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)
             )
         }
-        return .init(rawValue: fileBasicInfo.FileAttributes)
+        return .init(unsafeRawValue: fileBasicInfo.FileAttributes)
         #else 
-        .init(rawValue: try fstat().st_attributes)
+        .init(unsafeRawValue: try fstat().st_attributes)
         #endif
     }
 

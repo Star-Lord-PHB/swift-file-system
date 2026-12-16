@@ -625,7 +625,7 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
         try Support.requirePermissionChecksEnforced()
         let (src, _, dst, dstDirectory) = try makeMerge(at: position)
         try setPermissions(.init(rawValue: 0o600), at: dstDirectory)
-        let immutable = PlatformFileAttributes.bsd.isUserImmutable.rawValue
+        let immutable = PlatformFileAttributes.bsd(.isUserImmutable).rawValue
         try #require(dstDirectory.withPlatformString { chflags($0, immutable) } == 0)
         defer {
             _ = dstDirectory.withPlatformString { chflags($0, 0) }

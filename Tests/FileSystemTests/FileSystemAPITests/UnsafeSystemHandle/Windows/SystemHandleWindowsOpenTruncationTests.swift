@@ -239,7 +239,7 @@ extension UnsafeSystemHandleAPITests.WindowsTests.OpenTruncationTests {
 
     // An overwrite refuses a hidden or system file unless the open gives the same attribute;
     // emptying the data through the handle has no such check.
-    @Test(arguments: [.windows.isHidden, .windows.isSystem] as [PlatformFileAttributes])
+    @Test(arguments: [.windows(.isHidden), .windows(.isSystem)] as [PlatformFileAttributes])
     func `never(truncate: true) empties a hidden or system file without the same attribute`(
         attribute: PlatformFileAttributes
     ) throws {

@@ -30,7 +30,7 @@ extension FileSystemAPITests.MetadataTests {
 extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
 
     private var sampleAttributes: PlatformFileAttributes {
-        [.windows.isHidden, .windows.isNotContentIndexed]
+        .windows([.isHidden, .isNotContentIndexed])
     }
 
 
@@ -38,7 +38,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
         byAdding additions: PlatformFileAttributes,
         to attributes: PlatformFileAttributes
     ) -> PlatformFileAttributes {
-        attributes.subtracting(.windows.isNormal).union(additions)
+        attributes.subtracting(.windows(.isNormal)).union(additions)
     }
 
 
@@ -91,7 +91,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
 
         let path = try workspace.makeFile(at: "file")
         let preparedAttributes = attributes(
-            byAdding: [.windows.isHidden],
+            byAdding: .windows(.isHidden),
             to: try Support.ItemMetadata.captureAttributes(at: path).values
         )
         try Support.setNativeWindowsAttributes(preparedAttributes, at: path)
@@ -99,7 +99,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(
             at: path
         ).values
-        try #require(requestedAttributes.remove(.windows.isHidden) != nil)
+        try #require(requestedAttributes.remove(.windows(.isHidden)) != nil)
 
         try fileSystem.setAttributes(forItemAt: path, attributes: requestedAttributes)
 
@@ -107,7 +107,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
             at: path
         ).values
         let expectedAttributes = requestedAttributes.isEmpty
-            ? PlatformFileAttributes.windows.isNormal
+            ? PlatformFileAttributes.windows(.isNormal)
             : requestedAttributes
         #expect(attributesAfterSet == expectedAttributes)
 
@@ -130,7 +130,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
         let attributesAfterSet = try Support.ItemMetadata.captureAttributes(
             at: path
         ).values
-        #expect(attributesAfterSet == .windows.isNormal)
+        #expect(attributesAfterSet == .windows(.isNormal))
 
     }
 
@@ -221,7 +221,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAttributeTests {
         let targetAttributesAfterSet = try Support.ItemMetadata.captureAttributes(
             at: target
         ).values
-        #expect(linkAttributesAfterSet == .windows.isReparsePoint)
+        #expect(linkAttributesAfterSet == .windows(.isReparsePoint))
         #expect(targetAttributesAfterSet == targetAttributesBeforeSet)
 
     }

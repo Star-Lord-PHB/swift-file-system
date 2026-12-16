@@ -371,7 +371,7 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
         }
         #if canImport(Darwin)
         if metadataCopyOptions == .all {
-            #expect(try Support.ItemMetadata.captureAttributes(at: dst).values == .darwin.isHidden)
+            #expect(try Support.ItemMetadata.captureAttributes(at: dst).values == .darwin(.isHidden))
             let capacity = 64
             var value = [UInt8](repeating: 0, count: capacity)
             let length = dst.withPlatformString {

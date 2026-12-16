@@ -140,12 +140,12 @@ extension LinuxInodeFlags {
     /// to block mapping, or fails with `EOPNOTSUPP` after the other flags were already changed.
     package func replacingFlags(mappedFrom attributes: PlatformFileAttributes) -> Self {
         let mapping = [
-            (.linux.isCompressed, .compress),
-            (.linux.isImmutable, .immutable),
-            (.linux.isAppendOnly, .appendOnly),
-            (.linux.noDump, .noDump),
-            (.linux.isEncrypted, .encrypted),
-            (.linux.isVerityProtected, .verityProtected),
+            (.linux(.isCompressed), .compress),
+            (.linux(.isImmutable), .immutable),
+            (.linux(.isAppendOnly), .appendOnly),
+            (.linux(.noDump), .noDump),
+            (.linux(.isEncrypted), .encrypted),
+            (.linux(.isVerityProtected), .verityProtected),
         ] as [(PlatformFileAttributes, Self)]
         var flags = self
         for (attribute, flag) in mapping {

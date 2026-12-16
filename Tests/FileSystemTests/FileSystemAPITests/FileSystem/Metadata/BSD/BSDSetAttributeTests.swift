@@ -56,7 +56,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     @Test
     func `Sets exact file attributes`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let path = try workspace.makeFile(at: "file")
 
         try fileSystem.setAttributes(forItemAt: path, attributes: requestedAttributes)
@@ -72,7 +72,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     @Test
     func `Sets exact dir attributes`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let path = try workspace.makeDirectory(at: "directory")
 
         try fileSystem.setAttributes(forItemAt: path, attributes: requestedAttributes)
@@ -89,7 +89,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     func `Empty attributes clear existing flags`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try setNativeAttributes([.bsd.noDump], at: path)
+        try setNativeAttributes(.bsd(.noDump), at: path)
 
         try fileSystem.setAttributes(forItemAt: path, attributes: [])
 
@@ -101,7 +101,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     @Test
     func `Default attribute set follows symlink`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let target = try workspace.makeFile(at: "target")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
         let linkAttributesBeforeSet = try Support.ItemMetadata.captureAttributes(
@@ -125,7 +125,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     @Test
     func `No-follow attribute set changes symlink only`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let target = try workspace.makeFile(at: "target")
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
         let targetAttributesBeforeSet = try Support.ItemMetadata.captureAttributes(
@@ -153,7 +153,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     @Test
     func `No-follow attribute set handles dangling symlink`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let link = try workspace.makeSymlink(at: "link", pointingTo: "missing-target")
 
         try fileSystem.setAttributes(
@@ -173,7 +173,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
     @Test
     func `Default attribute set fails for dangling symlink`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let link = try workspace.makeSymlink(at: "link", pointingTo: "missing-target")
         let linkAttributesBeforeSet = try Support.ItemMetadata.captureAttributes(
             at: link
@@ -198,7 +198,7 @@ extension FileSystemAPITests.MetadataTests.BSDSetAttributeTests {
         let path = workspace.path("missing")
 
         let error = #expect(throws: PlatformError.self) {
-            try fileSystem.setAttributes(forItemAt: path, attributes: [.bsd.noDump])
+            try fileSystem.setAttributes(forItemAt: path, attributes: .bsd(.noDump))
         }
 
         #expect(error?.kind == .notFound)

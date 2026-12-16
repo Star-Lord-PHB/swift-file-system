@@ -412,7 +412,7 @@ extension CopyItemHandler {
                                 at: tmpPath, 
                                 withAccess: access, 
                                 openOptions: [.openReparsePoint, .synchronousIONonAlert], 
-                                attributes: encrypted ? .windows.isEncrypted : .windows.isNormal, 
+                                attributes: encrypted ? .windows(.isEncrypted) : .windows(.isNormal), 
                                 creation: .assertMissing,
                                 creationPermissions: placeholderSD
                             )
@@ -464,7 +464,7 @@ extension CopyItemHandler {
                                 path: tmpPath,
                                 access: access,
                                 openOptions: [.openReparsePoint, .directoryFile, .synchronousIONonAlert],
-                                attributes: .windows.isDirectory,
+                                attributes: .windows(.isDirectory),
                                 creation: .assertMissing,
                                 creationPermissions: placeholderSD
                             )
@@ -476,7 +476,7 @@ extension CopyItemHandler {
                                 path: &ntPath,
                                 access: access,
                                 openOptions: [.openReparsePoint, .directoryFile, .synchronousIONonAlert],
-                                attributes: .windows.isDirectory,
+                                attributes: .windows(.isDirectory),
                                 creation: .assertMissing,
                                 creationPermissions: placeholderSD
                             )
@@ -515,7 +515,7 @@ extension CopyItemHandler {
                             path: resolvedItemName.path,
                             access: access,
                             openOptions: [.openReparsePoint, .directoryFile],
-                            attributes: .windows.isDirectory,
+                            attributes: .windows(.isDirectory),
                             creation: .assertMissing,
                             creationPermissions: placeholderSD
                         )
@@ -527,7 +527,7 @@ extension CopyItemHandler {
                             path: &ntPath,
                             access: access,
                             openOptions: [.openReparsePoint, .directoryFile],
-                            attributes: .windows.isDirectory,
+                            attributes: .windows(.isDirectory),
                             creation: .assertMissing,
                             creationPermissions: placeholderSD
                         )
@@ -572,7 +572,7 @@ extension CopyItemHandler {
         if handle.volumeSupportPosixUnlinkRename() {
             try? handle.posixSemanticUnlink(ignoringReadOnlyAttribute: true)
         } else {
-            try? handle.setAttributes(.windows.isNormal)
+            try? handle.setAttributes(.windows(.isNormal))
             try? handle.unlink()
         }
     }

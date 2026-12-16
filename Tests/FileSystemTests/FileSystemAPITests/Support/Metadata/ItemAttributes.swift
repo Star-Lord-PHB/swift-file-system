@@ -29,7 +29,7 @@ extension FileSystemTestSupport.ItemMetadata {
         #elseif canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
         let metadata = try Stat(path, followTargetSymlink: followSymlink)
         return .init(
-            values: .init(rawValue: metadata.flags.rawValue),
+            values: .init(unsafeRawValue: metadata.flags.rawValue),
             supported: .all
         )
         #else
@@ -40,8 +40,8 @@ extension FileSystemTestSupport.ItemMetadata {
         }
         try #require(result == 0, sourceLocation: sourceLocation)
         return .init(
-            values: .init(rawValue: metadata.st_attributes),
-            supported: .init(rawValue: metadata.st_attributes_mask)
+            values: .init(unsafeRawValue: metadata.st_attributes),
+            supported: .init(unsafeRawValue: metadata.st_attributes_mask)
         )
         #endif
     }
@@ -91,7 +91,7 @@ extension FileSystemTestSupport.ItemMetadata {
         )
 
         return .init(
-            values: .init(rawValue: metadata.FileAttributes),
+            values: .init(unsafeRawValue: metadata.FileAttributes),
             supported: .all
         )
     }

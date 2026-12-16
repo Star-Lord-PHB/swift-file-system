@@ -498,7 +498,7 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsStreamTests {
         let src = try makeSource(.directory, streams: ["data": Data("contents".utf8)])
         // Writing the stream marked the source for archiving, which nothing does for the copy, as
         // it gets none. HIDDEN in its place gives the commit attributes to write.
-        try Support.setNativeWindowsAttributes(.windows.isHidden, at: src)
+        try Support.setNativeWindowsAttributes(.windows(.isHidden), at: src)
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst")
         var handler = CopyItemHandler(

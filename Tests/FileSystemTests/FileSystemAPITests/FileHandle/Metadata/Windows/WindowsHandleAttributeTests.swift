@@ -29,7 +29,7 @@ extension FileHandleAPITests.MetadataTests {
 extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
 
     private var sampleAttributes: PlatformFileAttributes {
-        [.windows.isHidden, .windows.isNotContentIndexed]
+        .windows([.isHidden, .isNotContentIndexed])
     }
 
 
@@ -59,7 +59,7 @@ extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
         byAdding additions: PlatformFileAttributes,
         to attributes: PlatformFileAttributes
     ) -> PlatformFileAttributes {
-        attributes.subtracting(.windows.isNormal).union(additions)
+        attributes.subtracting(.windows(.isNormal)).union(additions)
     }
 
 
@@ -107,13 +107,13 @@ extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
 
         let path = try workspace.makeFile(at: "file")
         let preparedAttributes = attributes(
-            byAdding: [.windows.isHidden, .windows.isNotContentIndexed],
+            byAdding: .windows([.isHidden, .isNotContentIndexed]),
             to: try Support.ItemMetadata.captureAttributes(at: path).values
         )
         try Support.setNativeWindowsAttributes(preparedAttributes, at: path)
 
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(at: path).values
-        try #require(requestedAttributes.remove(.windows.isHidden) != nil)
+        try #require(requestedAttributes.remove(.windows(.isHidden)) != nil)
         let handle = try ReadFileHandle(forFileAt: path)
 
         try handle.setAttributes(requestedAttributes)
@@ -140,7 +140,7 @@ extension FileHandleAPITests.MetadataTests.WindowsAttributeTests {
         try handle.close()
 
         let attributesAfterSet = try Support.ItemMetadata.captureAttributes(at: path).values
-        #expect(attributesAfterSet == .windows.isNormal)
+        #expect(attributesAfterSet == .windows(.isNormal))
 
     }
 

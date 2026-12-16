@@ -45,14 +45,14 @@ extension FileHandleAPITests.MetadataTests.BSDAttributeTests {
     func `Attribute query matches chflags`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try setNativeAttributes([.bsd.noDump], at: path)
+        try setNativeAttributes(.bsd(.noDump), at: path)
         let handle = try ReadFileHandle(forFileAt: path)
 
         let actual = try handle.attributes()
         let expected = try Support.ItemMetadata.captureAttributes(at: path).values
 
         #expect(actual == expected)
-        #expect(actual.contains(.bsd.noDump))
+        #expect(actual.contains(.bsd(.noDump)))
 
         try handle.close()
 
@@ -62,7 +62,7 @@ extension FileHandleAPITests.MetadataTests.BSDAttributeTests {
     @Test
     func `Sets exact attributes`() throws {
 
-        let requestedAttributes: PlatformFileAttributes = [.bsd.noDump]
+        let requestedAttributes: PlatformFileAttributes = .bsd(.noDump)
         let path = try workspace.makeFile(at: "file")
         let handle = try ReadFileHandle(forFileAt: path)
 
@@ -79,7 +79,7 @@ extension FileHandleAPITests.MetadataTests.BSDAttributeTests {
     func `Empty attributes clear existing flags`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try setNativeAttributes([.bsd.noDump], at: path)
+        try setNativeAttributes(.bsd(.noDump), at: path)
         let handle = try ReadFileHandle(forFileAt: path)
 
         try handle.setAttributes([])

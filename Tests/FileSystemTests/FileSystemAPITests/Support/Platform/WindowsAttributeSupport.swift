@@ -40,7 +40,7 @@ extension FileSystemTestSupport {
             sourceLocation: sourceLocation
         ).values
         try setNativeWindowsAttributes(
-            current.subtracting(.windows.isNormal).union(additions),
+            current.subtracting(.windows(.isNormal)).union(additions),
             at: path,
             sourceLocation: sourceLocation
         )
@@ -51,7 +51,7 @@ extension FileSystemTestSupport {
     /// workspace cleanup; call from a `defer`.
     static func clearNativeWindowsAttributes(at path: FilePath) {
         _ = path.withPlatformString { pathPointer in
-            SetFileAttributesW(pathPointer, PlatformFileAttributes.windows.isNormal.rawValue)
+            SetFileAttributesW(pathPointer, PlatformFileAttributes.windows(.isNormal).rawValue)
         }
     }
 

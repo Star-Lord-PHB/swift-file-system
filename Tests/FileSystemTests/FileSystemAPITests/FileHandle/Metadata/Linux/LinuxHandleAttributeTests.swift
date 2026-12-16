@@ -31,7 +31,7 @@ extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
     func `Attribute query matches statx`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: path)
         let preparedFlags = try Support.captureNativeInodeFlags(at: path).union(.noDump)
         try Support.setNativeInodeFlags(preparedFlags, at: path)
         let handle = try ReadFileHandle(forFileAt: path)
@@ -40,7 +40,7 @@ extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
         let expected = try Support.ItemMetadata.captureAttributes(at: path).values
 
         #expect(actual == expected)
-        #expect(actual.contains(.linux.noDump))
+        #expect(actual.contains(.linux(.noDump)))
 
         try handle.close()
 
@@ -51,14 +51,14 @@ extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
     func `Sets noDump attribute`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: path)
         let handle = try ReadFileHandle(forFileAt: path)
 
-        try handle.setAttributes([.linux.noDump])
+        try handle.setAttributes(.linux(.noDump))
 
         try handle.close()
 
-        #expect(try Support.ItemMetadata.captureAttributes(at: path).values.contains(.linux.noDump))
+        #expect(try Support.ItemMetadata.captureAttributes(at: path).values.contains(.linux(.noDump)))
 
     }
 
@@ -67,11 +67,11 @@ extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
     func `Clearing noDump preserves other attributes`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        try Support.requireAttributeQueryAvailable(for: .linux.noDump, at: path)
+        try Support.requireAttributeQueryAvailable(for: .linux(.noDump), at: path)
         let flagsBeforeSet = try Support.captureNativeInodeFlags(at: path)
         try Support.setNativeInodeFlags(flagsBeforeSet.union(.noDump), at: path)
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(at: path).values
-        try #require(requestedAttributes.remove(.linux.noDump) != nil)
+        try #require(requestedAttributes.remove(.linux(.noDump)) != nil)
         let handle = try ReadFileHandle(forFileAt: path)
 
         try handle.setAttributes(requestedAttributes)
@@ -93,7 +93,7 @@ extension FileHandleAPITests.MetadataTests.LinuxAttributeTests {
         try Support.setNativeInodeFlags(preparedFlags, at: path)
         let handle = try ReadFileHandle(forFileAt: path)
 
-        try handle.setAttributes([.linux.noDump])
+        try handle.setAttributes(.linux(.noDump))
 
         try handle.close()
 

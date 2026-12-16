@@ -513,7 +513,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         let src = try workspace.makeDirectory(at: "src")
         try workspace.makeFile(at: src.appending("file.txt"), contents: "contents")
         _ = try moveToAnotherGroup(src)
-        try Support.addNativeWindowsAttributes([.windows.isHidden], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isHidden), at: src)
         let dst = parent.appending("dst")
 
         let error = #expect(throws: PlatformError.self) {
@@ -529,7 +529,7 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         #expect(error?.systemCode == .accessDenied)
         #expect(try security(of: dst).group == security(of: probe).group)
         let attributes = try Support.ItemMetadata.captureAttributes(at: dst).values
-        #expect(!attributes.contains(.windows.isHidden))
+        #expect(!attributes.contains(.windows(.isHidden)))
         #expect(try String(contentsOfFile: dst.appending("file.txt").string, encoding: .utf8) == "contents")
 
     }

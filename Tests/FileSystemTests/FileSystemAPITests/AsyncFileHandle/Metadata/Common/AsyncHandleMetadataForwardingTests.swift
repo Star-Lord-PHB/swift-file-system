@@ -155,14 +155,14 @@ extension AsyncFileHandleAPITests.MetadataTests.ForwardingTests {
         let path = try workspace.makeFile(at: "file")
         #if canImport(WinSDK)
         var requestedAttributes = try Support.ItemMetadata.captureAttributes(at: path).values
-        requestedAttributes.insert(.windows.isHidden)
-        let expectedAttribute = PlatformFileAttributes.windows.isHidden
+        requestedAttributes.insert(.windows(.isHidden))
+        let expectedAttribute = PlatformFileAttributes.windows(.isHidden)
         #elseif os(Linux) || os(Android)
-        let requestedAttributes = [.linux.noDump] as PlatformFileAttributes
-        let expectedAttribute = PlatformFileAttributes.linux.noDump
+        let requestedAttributes = .linux(.noDump) as PlatformFileAttributes
+        let expectedAttribute = PlatformFileAttributes.linux(.noDump)
         #else
-        let requestedAttributes = [.bsd.noDump] as PlatformFileAttributes
-        let expectedAttribute = PlatformFileAttributes.bsd.noDump
+        let requestedAttributes = .bsd(.noDump) as PlatformFileAttributes
+        let expectedAttribute = PlatformFileAttributes.bsd(.noDump)
         #endif
         try Support.requireAttributeQueryAvailable(for: expectedAttribute, at: path)
         let handle = try await AsyncReadFileHandle(forFileAt: path)

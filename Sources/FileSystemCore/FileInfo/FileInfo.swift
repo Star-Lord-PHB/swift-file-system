@@ -68,12 +68,12 @@ extension FileInfo {
             creation: stat.st_btim.map { .init(platformFileTime: $0) }
         )
 
-        self.attributes = .init(rawValue: stat.st_attributes)
+        self.attributes = .init(unsafeRawValue: stat.st_attributes)
 
         #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
         self.supportedAttributes = .all
         #else 
-        self.supportedAttributes = .init(rawValue: stat.st_attributes_mask)
+        self.supportedAttributes = .init(unsafeRawValue: stat.st_attributes_mask)
         #endif
     }
     #endif

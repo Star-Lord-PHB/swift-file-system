@@ -38,7 +38,7 @@ extension FileSystemAPITests.MoveTests.MoveWindowsTests {
 
         let src = try workspace.makeFile(at: "src.txt", contents: "new contents")
         let dst = try workspace.makeFile(at: "dst.txt", contents: "existing contents")
-        try Support.setNativeWindowsAttributes(.windows.isReadOnly, at: dst)
+        try Support.setNativeWindowsAttributes(.windows(.isReadOnly), at: dst)
         defer { Support.clearNativeWindowsAttributes(at: dst) }
         let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dstSnapshot = try Support.ItemSnapshot.capture(at: dst)

@@ -115,7 +115,7 @@ extension FileSystemAPITests.CopyTests.CopySessionAbortTests {
         )
         let srcFile = src.appending("file.txt")
         defer { Support.clearNativeWindowsAttributes(at: srcFile) }
-        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: srcFile)
+        try Support.addNativeWindowsAttributes(.windows(.isReadOnly), at: srcFile)
         let dst = try workspace.makeFixture(
             at: "dst",
             [

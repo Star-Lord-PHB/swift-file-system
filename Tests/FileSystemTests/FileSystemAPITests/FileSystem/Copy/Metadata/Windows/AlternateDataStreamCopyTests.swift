@@ -412,7 +412,7 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
             Support.clearNativeWindowsAttributes(at: src)
             Support.clearNativeWindowsAttributes(at: dst)
         }
-        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: src)
+        try Support.addNativeWindowsAttributes(.windows(.isReadOnly), at: src)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst)
@@ -603,10 +603,10 @@ extension FileSystemAPITests.CopyTests.AlternateDataStreamCopyTests {
         try workspace.stampModificationTime(at: src)
         // Writing the streams marked the source for archiving; nothing marks the copy, which gets
         // none of them.
-        try Support.setNativeWindowsAttributes(.windows.isNormal, at: src)
+        try Support.setNativeWindowsAttributes(.windows(.isNormal), at: src)
         let dst = try workspace.makeDirectory(at: "dst")
         defer { Support.clearNativeWindowsAttributes(at: dst) }
-        try Support.addNativeWindowsAttributes([.windows.isReadOnly], at: dst)
+        try Support.addNativeWindowsAttributes(.windows(.isReadOnly), at: dst)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
 
         let result = fileSystem.copyItem(

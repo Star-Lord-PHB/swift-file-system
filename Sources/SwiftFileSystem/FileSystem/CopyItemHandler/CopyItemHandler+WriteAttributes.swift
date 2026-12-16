@@ -10,27 +10,22 @@ extension CopyItemHandler {
     fileprivate var writableAttributes: PlatformFileAttributes {
         #if canImport(WinSDK)
         // ARCHIVE is left out on purpose: the system manages it on the copy.
-        return [.windows.isReadOnly, .windows.isHidden, .windows.isSystem, .windows.isTemporary, .windows.isNotContentIndexed]
+        return .windows([.isReadOnly, .isHidden, .isSystem, .isTemporary, .isNotContentIndexed])
         #elseif canImport(Darwin)
         // SF_ARCHIVED is left out on purpose: the copy has not been archived.
         // SF_NOUNLINK is left out as copyfile does: the kernel may set it on the copy.
-        return [
-            .darwin.noDump, .darwin.isUserImmutable, .darwin.isUserAppendOnly, .darwin.isOpaque, .darwin.isHidden, 
-            .darwin.isSystemImmutable, .darwin.isSystemAppendOnly
-        ]
+        return .darwin([
+            .noDump, .isUserImmutable, .isUserAppendOnly, .isOpaque, .isHidden, .isSystemImmutable, .isSystemAppendOnly
+        ])
         #elseif os(FreeBSD)
         // SF_ARCHIVED is left out on purpose: the copy has not been archived.
-        return [
-            .freebsd.noDump, .freebsd.isUserImmutable, .freebsd.isUserAppendOnly, .freebsd.userNoUnlink, 
-            .freebsd.isHidden, .freebsd.isReadOnly, .freebsd.isSystem, .freebsd.isSystemImmutable,
-            .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink
-        ]
+        return .freebsd([
+            .noDump, .isUserImmutable, .isUserAppendOnly, .userNoUnlink, .isHidden, .isReadOnly, .isSystem,
+            .isSystemImmutable, .isSystemAppendOnly, .systemNoUnlink
+        ])
         #elseif os(OpenBSD)
         // SF_ARCHIVED is left out on purpose: the copy has not been archived.
-        return [
-            .openbsd.noDump, .openbsd.isUserImmutable, .openbsd.isUserAppendOnly,
-            .openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly
-        ]
+        return .openbsd([.noDump, .isUserImmutable, .isUserAppendOnly, .isSystemImmutable, .isSystemAppendOnly])
         #else
         return []
         #endif
@@ -39,11 +34,11 @@ extension CopyItemHandler {
         #if canImport(WinSDK)
         return []
         #elseif canImport(Darwin)
-        return [.darwin.isSystemImmutable, .darwin.isSystemAppendOnly]
+        return .darwin([.isSystemImmutable, .isSystemAppendOnly])
         #elseif os(FreeBSD)
-        return [.freebsd.isSystemImmutable, .freebsd.isSystemAppendOnly, .freebsd.systemNoUnlink]
+        return .freebsd([.isSystemImmutable, .isSystemAppendOnly, .systemNoUnlink])
         #elseif os(OpenBSD)
-        return [.openbsd.isSystemImmutable, .openbsd.isSystemAppendOnly]
+        return .openbsd([.isSystemImmutable, .isSystemAppendOnly])
         #else
         return []
         #endif
@@ -142,7 +137,7 @@ extension CopyItemHandler {
             #if os(FreeBSD) || os(OpenBSD)
             if let attributes = srcMetadata.attributes {
                 let originalAttributes = if let dirHandle = resolvedItemName.dirHandle {
-                    .init(rawValue: try InternalFS.fstatat(dir: dirHandle, relativePath: resolvedItemName.path, followSymlink: false).st_attributes)
+                    .init(unsafeRawValue: try InternalFS.fstatat(dir: dirHandle, relativePath: resolvedItemName.path, followSymlink: false).st_attributes)
                 } else {
                     try InternalFS.getAttributes(forItemAt: resolvedItemName.path, followSymlink: false)
                 } as PlatformFileAttributes
