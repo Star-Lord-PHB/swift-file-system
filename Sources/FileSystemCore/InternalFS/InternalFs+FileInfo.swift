@@ -240,15 +240,24 @@ extension InternalFS {
             )
         }
 
-        let handle = try UnsafeSystemHandle.open(
-            at: path, 
-            openOptions: .init(
-                access: .windows(.readAttributes),
-                flags: [.symlinkItself, .windows.backupSemantics]
+        do throws(LowLevelError) {
+            let handle = try UnsafeSystemHandle.open(
+                at: path, 
+                openOptions: .init(
+                    access: .windows(.readAttributes),
+                    flags: [.symlinkItself, .windows.backupSemantics]
+                )
             )
-        )
-
-        return try handle.type()
+            return try handle.type()
+        } catch let error where error.kind == .permissionDenied {
+            // The attributes of an item that denies access can often still be read, as with the query by name. They do
+            // not include the tag of a reparse point.
+            guard
+                let attributes = try? getAttributes(forItemAt: path, followSymlink: false),
+                !attributes.contains(.windows(.isReparsePoint))
+            else { throw error }
+            return FileKind(windowsFileAttributes: attributes.rawValue, reparseTag: 0)
+        }
 
         #else 
 
