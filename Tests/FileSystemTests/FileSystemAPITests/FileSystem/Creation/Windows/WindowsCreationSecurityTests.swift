@@ -208,6 +208,23 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
 
 
     @Test
+    func `Custom security applies to a leaf dir created below a junction`() throws {
+
+        let target = try workspace.makeDirectory(at: "target")
+        let junction = try workspace.makeJunction(at: "junction", pointingTo: target)
+
+        try fileSystem.createDirectory(
+            at: junction.appending("a/b"),
+            withIntermediateDirectories: true,
+            permissions: makeSampleTargetSecurityDescriptor()
+        )
+
+        try expectSampleTargetSecurity(at: target.appending("a/b"))
+
+    }
+
+
+    @Test
     func `Replace preserves existing file security`() throws {
 
         let path = workspace.path("file")

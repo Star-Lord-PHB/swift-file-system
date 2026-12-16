@@ -38,6 +38,11 @@ public protocol FileSystemProtocol: Sendable {
     ///   - permissions: The permissions for the new directory, or `nil` to use the default permissions,
     ///                  ignored if there is an existing directory.
     /// 
+    /// If `withIntermediateDirectories` is `true`, a directory that already exists at `path` is left as it is, and no
+    /// error is thrown. This also applies to a directory, at `path` or an intermediate one, that another call creates
+    /// at the same time. A link that leads to a directory counts as that directory, both at `path` and in place of an
+    /// intermediate directory. The link can be a symbolic link, or on Windows a junction or a mount point.
+    /// 
     /// The default permissions being used when `permissions` is not specified are `0o755` for Posix
     /// and inheriting from parent directory for Windows.
     /// 
@@ -65,6 +70,11 @@ public protocol FileSystemProtocol: Sendable {
     ///   - withIntermediateDirectories: Whether to create intermediate directories if they do not exist.
     ///   - permissions: The security descriptor specifying the permissions for the new directory, ignored 
     ///                  if there is an existing directory.
+    /// 
+    /// If `withIntermediateDirectories` is `true`, a directory that already exists at `path` is left as it is, and no
+    /// error is thrown. This also applies to a directory, at `path` or an intermediate one, that another call creates
+    /// at the same time. A link that leads to a directory counts as that directory, both at `path` and in place of an
+    /// intermediate directory. The link can be a symbolic link, or on Windows a junction or a mount point.
     /// 
     /// - Attention: the permission will only be applied to the leaf directory, not the intermediate 
     ///              directories
@@ -392,6 +402,11 @@ extension FileSystemProtocol {
     ///   - withIntermediateDirectories: Whether to create intermediate directories if they do not exist.
     ///   - permissions: The security descriptor specifying the permissions for the new directory, ignored 
     ///                  if there is an existing directory.
+    /// 
+    /// If `withIntermediateDirectories` is `true`, a directory that already exists at `path` is left as it is, and no
+    /// error is thrown. This also applies to a directory, at `path` or an intermediate one, that another call creates
+    /// at the same time. A link that leads to a directory counts as that directory, both at `path` and in place of an
+    /// intermediate directory. The link can be a symbolic link, or on Windows a junction or a mount point.
     /// 
     /// - Attention: the permission will only be applied to the leaf directory, not the intermediate 
     ///              directories

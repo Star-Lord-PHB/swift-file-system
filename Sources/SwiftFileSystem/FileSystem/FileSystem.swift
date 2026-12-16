@@ -70,45 +70,6 @@ extension FileSystem {
     }
 
 
-    public func createDirectory(at path: FilePath, withIntermediateDirectories: Bool = false, permissions: FilePermissions? = nil) throws(PlatformError) {
-
-        if !withIntermediateDirectories {
-            try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in
-                try InternalFS.mkdir(at: path, permissions: permissions)
-            }
-            return
-        }
-
-        var path = path
-        var components = [] as [FilePath.Component]
-
-        try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in
-            loop: while let component = path.lastComponent {
-                switch try isNonSymlinkDirectory(at: path) {
-                    case true: break loop
-                    case false: throw .init(kind: .alreadyExists)
-                    case .none:
-                        path.removeLastComponent()
-                        components.append(component)
-                }
-            }
-        }
-
-        guard !components.isEmpty else { return }
-
-        try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in
-            for component in components.suffix(from: 1).reversed() {
-                path.append(component)
-                try InternalFS.mkdir(at: path, permissions: nil)
-            }
-            // permission will only be applied to the leaf directory
-            path.append(components.first!)
-            try InternalFS.mkdir(at: path, permissions: permissions)
-        }
-
-    }
-
-
     #if canImport(WinSDK)
 
     public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: WindowsRawSecurityDescriptor.View, contents: ByteBuffer? = nil) throws(PlatformError) {
@@ -135,44 +96,6 @@ extension FileSystem {
             try handle.close()
         } catch {
             throw .init(lowLevelError: error, operation: .createFile(path))
-        }
-
-    }
-
-    public func createDirectory(at path: FilePath, withIntermediateDirectories: Bool = false, permissions: WindowsRawSecurityDescriptor.View) throws(PlatformError) {
-
-        if !withIntermediateDirectories {
-            try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in
-                try InternalFS.mkdir(at: path, permissions: permissions)
-            }
-            return
-        }
-
-        var path = path
-        var components = [] as [FilePath.Component]
-
-        try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in
-            loop: while let component = path.lastComponent {
-                switch try isNonSymlinkDirectory(at: path) {
-                    case true: break loop
-                    case false: throw .init(kind: .alreadyExists)
-                    case .none:
-                        path.removeLastComponent()
-                        components.append(component)
-                }
-            }
-        }
-
-        guard !components.isEmpty else { return }
-
-        try catchLowLevelError(operation: .createDirectory(path)) { () throws(LowLevelError) in
-            for component in components.suffix(from: 1).reversed() {
-                path.append(component)
-                try InternalFS.mkdir(at: path, permissions: nil)
-            }
-            // permission will only be applied to the leaf directory
-            path.append(components.first!)
-            try InternalFS.mkdir(at: path, permissions: permissions)
         }
 
     }
@@ -228,29 +151,6 @@ extension FileSystem {
                 try InternalFS.readlink(fromSymlinkAt: path)
             }
         }
-    }
-
-}
-
-
-
-extension FileSystem {
-
-    func isNonSymlinkDirectory(at path: FilePath) throws(LowLevelError) -> Bool? {
-        #if canImport(WinSDK)
-        do throws(LowLevelError) {
-            let attributes = try InternalFS.getAttributes(forItemAt: path, followSymlink: false)
-            return attributes.contains(.windows(.isDirectory)) && !attributes.contains(.windows(.isReparsePoint))
-        } catch let error where error.kind == .notFound {
-            return nil
-        }
-        #else
-        do throws(LowLevelError) {
-            return try FileKind(mode: InternalFS.ulstat(path).st_mode) == .directory
-        } catch let error where error.kind == .notFound {
-            return nil
-        }
-        #endif
     }
 
 }

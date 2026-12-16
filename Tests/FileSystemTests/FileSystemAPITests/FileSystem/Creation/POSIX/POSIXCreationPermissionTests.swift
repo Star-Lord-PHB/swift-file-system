@@ -171,6 +171,24 @@ extension FileSystemAPITests.CreationTests.POSIXPermissionTests {
 
 
     @Test
+    func `Custom permissions apply to the leaf dir before a trailing dot component`() throws {
+
+        let requested = FilePermissions(rawValue: 0o700)
+
+        // `workspace.path` would remove the dot component itself.
+        try fileSystem.createDirectory(
+            at: workspace.root.appending("a/b/."),
+            withIntermediateDirectories: true,
+            permissions: requested
+        )
+
+        let mask = try effectiveCreationMask()
+        #expect(try capturePermissions(at: workspace.path("a/b")) == requested.intersection(mask))
+
+    }
+
+
+    @Test
     func `Creation with intermediates preserves existing dir permissions`() throws {
 
         let initial = FilePermissions(rawValue: 0o711)
