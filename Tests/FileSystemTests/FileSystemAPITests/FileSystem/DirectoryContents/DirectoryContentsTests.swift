@@ -29,7 +29,7 @@ extension FileSystemAPITests.DirectoryContentsTests {
 
     private func entry(
         _ path: FilePath,
-        type: FileKind,
+        type: FileKind.GeneralType,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> DirectoryEntry {
         try #require(
@@ -45,7 +45,7 @@ extension FileSystemAPITests.DirectoryContentsTests {
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         #expect(contents.count == expected.count, sourceLocation: sourceLocation)
-        #expect(Set(contents) == expected, sourceLocation: sourceLocation)
+        #expect(Set(contents.map(\.withoutTypeDetails)) == expected, sourceLocation: sourceLocation)
     }
 
 

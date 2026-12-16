@@ -39,7 +39,7 @@ extension RecursiveSequenceAPITests.TraversalTests {
 
     func entry(
         _ path: FilePath,
-        type: FileKind,
+        type: FileKind.GeneralType,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> DirectoryEntry {
         try #require(
@@ -57,7 +57,7 @@ extension RecursiveSequenceAPITests.TraversalTests {
         for element in elements {
             switch element {
             case .entry(let entry):
-                contents.entries.insert(entry)
+                contents.entries.insert(entry.withoutTypeDetails)
 
             case .leavingDir(let path, nil):
                 contents.leavingDirectories.insert(path)

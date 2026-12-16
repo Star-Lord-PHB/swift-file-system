@@ -143,12 +143,12 @@ extension InternalFS {
 
         if try queryInformationByName(forItemAt: path, infoClass: FileStatBasicByNameInfo, into: &infoByName) {
 
-            if !followSymlink || !FileKind.isNameSurrogateReparseTag(infoByName.ReparseTag) {
+            let type = FileKind(
+                windowsFileAttributes: infoByName.FileAttributes,
+                reparseTag: infoByName.ReparseTag
+            )
 
-                let type = FileKind(
-                    windowsFileAttributes: infoByName.FileAttributes,
-                    reparseTag: infoByName.ReparseTag
-                )
+            if !followSymlink || !type.isNameSurrogate {
 
                 return .init(
                     size: .init(infoByName.EndOfFile.QuadPart), 

@@ -239,6 +239,50 @@ extension UnsafeSystemHandleAPITests.WindowsTests.RenameTests {
     }
 
 
+    @Test(arguments: Destination.allCases)
+    func `A file replaces a directory whose reparse tag is another name surrogate`(destination: Destination) throws {
+
+        let src = try makeSource(.file)
+        let dst = try makeExistingTarget(.emptyDirectory)
+        // The workspace's own removal through Foundation may not delete it.
+        defer { _ = dst.withPlatformString { RemoveDirectoryW($0) } }
+        try Support.setUnhandledReparseTag(.init(rawValue: 0x2000_1234), on: dst)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+
+        let srcHandle = try openSource(at: src)
+        try rename(srcHandle, to: dst, replace: true, through: destination)
+        try srcHandle.close()
+
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: replacedItemPolicy)
+        try Support.expectItemNotExistNoFollow(at: src)
+
+    }
+
+
+    @Test(arguments: Destination.allCases)
+    func `A file onto a directory whose reparse tag is not a name surrogate reports the ambiguous kind`(
+        destination: Destination
+    ) throws {
+
+        let src = try makeSource(.file)
+        let dst = try makeExistingTarget(.emptyDirectory)
+        defer { _ = dst.withPlatformString { RemoveDirectoryW($0) } }
+        try Support.setUnhandledReparseTag(on: dst)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
+
+        let srcHandle = try openSource(at: src)
+        let error = #expect(throws: LowLevelError.self) {
+            try rename(srcHandle, to: dst, replace: true, through: destination)
+        }
+        try srcHandle.close()
+
+        #expect(error?.kind == .windows.permissionDeniedOrIsADirectory)
+        try Support.expectItem(at: src, matches: srcSnapshot, using: .unchanged)
+        #expect(try FileSystem().info(ofItemAt: dst, followSymlink: false).type == .directory)
+
+    }
+
+
     @Test(arguments: [.emptyDirectory, .nonEmptyDirectory] as [TargetKind], Destination.allCases)
     func `A file onto a directory reports the ambiguous kind`(
         kind: TargetKind,

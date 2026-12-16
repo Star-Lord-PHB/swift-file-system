@@ -109,7 +109,7 @@ extension RecursiveSequenceAPITests.ErrorHandlingTests.POSIXTraversalErrorTests 
         let log = TraversalLog(elements: elements)
 
         #expect(log.entries.map(\.path) == ["read-only", "read-only/inner"])
-        #expect(log.entries.map(\.type) == [.directory, .regular])
+        #expect(log.entries.map(\.type.generalType) == [.directory, .regular])
         #expect(log.entryErrors.isEmpty)
         #expect(log.cleanLeavingDirectories == ["read-only"])
         #expect(log.leavingDirectoryErrors.isEmpty)

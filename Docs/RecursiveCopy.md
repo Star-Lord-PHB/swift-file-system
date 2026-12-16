@@ -90,7 +90,7 @@ The copy never follows a link at the destination. An existing link counts as a l
 
 A few other kinds of existing items follow their own rules:
 
-- On Apple platforms, Linux and Android, a file or link also replaces a FIFO, a socket or a device file.
+- A file or link also replaces a FIFO, a socket or a device file.
 - On Windows, a file or link does not replace a junction, a mount point or another reparse point that stands for another item. It is not copied, and is reported as ``PlatformErrorKind/unsupported``.
 
 A replaced item is not removed first. The rename that puts the new file or link in place also replaces the old item. Until then, the old item stays as it was, also when the copy of the new one fails.

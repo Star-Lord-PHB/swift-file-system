@@ -1,5 +1,6 @@
 #if canImport(WinSDK)
 
+import FileSystemCore
 import SystemPackage
 import Testing
 import PlatformCLib
@@ -8,13 +9,18 @@ import PlatformCLib
 
 extension FileSystemTestSupport {
 
-    /// Gives the item at `path` a reparse point whose tag, 0x1234, no filter is registered for. A tag that is not
-    /// Microsoft's carries a GUID, and a directory must be empty.
+    /// Gives the item at `path` a reparse point with `tag`, which no filter may be registered for. A tag that is not
+    /// Microsoft's, such as the default one, carries a GUID and some data, and Microsoft's carry nothing here. A directory
+    /// must be empty.
     ///
     /// Opening the item without `FILE_OPEN_REPARSE_POINT` then fails with `ERROR_CANT_ACCESS_FILE`. The workspace's
     /// own removal through Foundation may not delete it, so callers delete it with `DeleteFileW` or
     /// `RemoveDirectoryW`.
-    static func setUnhandledReparseTag(on path: FilePath, sourceLocation: SourceLocation = #_sourceLocation) throws {
+    static func setUnhandledReparseTag(
+        _ tag: WindowsReparseTag = .init(rawValue: 0x1234),
+        on path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
         let handle = path.withPlatformString {
             CreateFileW(
                 $0,
@@ -33,16 +39,19 @@ extension FileSystemTestSupport {
             sourceLocation: sourceLocation
         )
         defer { CloseHandle(item) }
+        let isMicrosoftTag = tag.rawValue & 0x8000_0000 != 0
         // The tag, the length of the data after the GUID, a reserved field, the GUID, then the data.
         var reparseData = [UInt8]()
         func append<T: FixedWidthInteger>(_ value: T) {
             withUnsafeBytes(of: value.littleEndian) { reparseData.append(contentsOf: $0) }
         }
-        append(UInt32(0x1234))
-        append(UInt16(4))
+        append(tag.rawValue)
+        append(UInt16(isMicrosoftTag ? 0 : 4))
         append(UInt16(0))
-        reparseData.append(contentsOf: (0 ..< 16).map { UInt8($0 + 1) })
-        append(UInt32(0x5EED))
+        if !isMicrosoftTag {
+            reparseData.append(contentsOf: (0 ..< 16).map { UInt8($0 + 1) })
+            append(UInt32(0x5EED))
+        }
         var bytesReturned = DWORD(0)
         let succeeded = reparseData.withUnsafeMutableBytes {
             DeviceIoControl(item, DWORD(FSCTL_SET_REPARSE_POINT), $0.baseAddress, DWORD($0.count), nil, 0, &bytesReturned, nil)

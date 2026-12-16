@@ -15,7 +15,7 @@ extension AsyncRecursiveSequenceAPITests {
     /// entry kind and the error kind.
     enum ElementShape: Equatable, Sendable, CustomStringConvertible {
 
-        case entry(FilePath, FileKind)
+        case entry(FilePath, FileKind.GeneralType)
         case leavingDir(FilePath, PlatformErrorKind?)
         case entryError(FilePath, PlatformErrorKind)
         case subTreeError(FilePath, PlatformErrorKind)
@@ -23,7 +23,7 @@ extension AsyncRecursiveSequenceAPITests {
 
         init(_ element: DirectoryEntryRecursiveSequenceElement) {
             self = switch element {
-                case .entry(let entry):                  .entry(entry.path, entry.type)
+                case .entry(let entry):                  .entry(entry.path, entry.type.generalType)
                 case .leavingDir(let path, let error):   .leavingDir(path, error?.kind)
                 case .entryError(let path, let error):   .entryError(path, error.kind)
                 case .subTreeError(let path, let error): .subTreeError(path, error.kind)

@@ -115,7 +115,7 @@ package struct RecursiveRemoveItemHandler: ~Copyable {
                 case .entry(let entry) where entry.type == .directory:
                     currentDepth += 1
                 case .entry(let entry):
-                    try remove(entryAt: entry.path, kind: entry.type, enumerationError: nil)
+                    try remove(entryAt: entry.path, kind: entry.type.generalType, enumerationError: nil)
                 case .entryError(let path, let error):
                     try remove(entryAt: path, kind: nil, enumerationError: error)
                 case .leavingDir(let path, let enumerationErr), .subTreeError(let path, let enumerationErr as LowLevelError?):
@@ -146,7 +146,7 @@ package struct RecursiveRemoveItemHandler: ~Copyable {
     /// enter, and `nil` for an entry whose kind could not be read.
     fileprivate mutating func remove(
         entryAt relativePath: FilePath, 
-        kind: FileKind?, 
+        kind: FileKind.GeneralType?, 
         enumerationError: LowLevelError?
     ) throws(PlatformError) {
         guard let name = relativePath.lastComponent else {
@@ -193,7 +193,7 @@ package struct RecursiveRemoveItemHandler: ~Copyable {
     /// until a query for the volume's paths finds this one missing.
     private static func removeEntry(
         named name: FilePath.Component,
-        kind: FileKind?,
+        kind: FileKind.GeneralType?,
         in dirHandle: UnsafeUnownedSystemHandle,
         volumeSupportsPosixDelete: inout Bool?
     ) throws(LowLevelError) {
@@ -213,8 +213,9 @@ package struct RecursiveRemoveItemHandler: ~Copyable {
         let tagRead = GetFileInformationByHandleEx(
             handle.unsafeRawHandle, FileAttributeTagInfo, &tagInfo, DWORD(MemoryLayout<_FILE_ATTRIBUTE_TAG_INFO>.size)
         )
-        if tagRead, tagInfo.FileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0,
-            !FileKind.isNameSurrogateReparseTag(tagInfo.ReparseTag) {
+        if tagRead,
+            let tag = FileKind(windowsFileAttributes: tagInfo.FileAttributes, reparseTag: tagInfo.ReparseTag).windowsReparseTag,
+            !tag.isNameSurrogate {
             do {
                 handle = try handle.reOpen(withAccess: .delete, openOptions: openOptions.subtracting(.openReparsePoint))
             } catch where error.systemCode?.rawValue == DWORD(ERROR_CANT_ACCESS_FILE) {
@@ -243,7 +244,7 @@ package struct RecursiveRemoveItemHandler: ~Copyable {
     /// keeping the first error when it is not a directory after all, as `remove(3)` removes a path on Linux.
     private static func removeEntry(
         named name: FilePath.Component,
-        kind: FileKind?,
+        kind: FileKind.GeneralType?,
         in dirHandle: UnsafeUnownedSystemHandle
     ) throws(LowLevelError) {
 

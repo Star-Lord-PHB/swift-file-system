@@ -155,12 +155,38 @@ extension FileHandleAPITests.DirectoryTests.WindowsListingTests {
         let handle = try UnsafeSystemHandle.openDir(at: path)
 
         let types = try ["target", "file", "directory link", "file link", "junction"].map { name in
-            try InternalFS.getInfo(forDescendantAt: FilePath(name), inDir: handle.unownedHandle(), followSymlink: false).type
+            try InternalFS.getInfo(forDescendantAt: FilePath(name), inDir: handle.unownedHandle(), followSymlink: false).type.generalType
         }
 
         #expect(types == [.directory, .regular, .symlink, .symlink, .unknown])
 
         try handle.close()
+
+    }
+
+
+    @Test
+    func `Listed types have the details of the reparse points`() throws {
+
+        let path = try workspace.makeFixture(at: "directory", ["target": [:], "file": .file(contents: "contents")])
+        try workspace.makeSymlink(at: "directory/directory link", pointingTo: "target")
+        try workspace.makeSymlink(at: "directory/file link", pointingTo: "file")
+        try workspace.makeJunction(at: "directory/junction", pointingTo: path.appending("target"))
+
+        let entries = try DirectoryHandle(forDirAt: path).entries()
+        let types = Dictionary(uniqueKeysWithValues: entries.map { ($0.name.string, $0.type) })
+
+        #expect(Set(types.keys) == ["target", "file", "directory link", "file link", "junction"])
+        for (name, type) in types {
+            #expect(try type == FileSystem().info(ofItemAt: path.appending(name), followSymlink: false).type, "\(name)")
+        }
+        #expect(types["target"] == FileKind(.directory))
+        #expect(types["file"] == FileKind(.regular))
+        #expect(types["directory link"]?.windowsReparseTag == .symlink)
+        #expect(types["directory link"]?.isWindowsDirectorySymlink == true)
+        #expect(types["file link"]?.windowsReparseTag == .symlink)
+        #expect(types["file link"]?.isWindowsDirectorySymlink == false)
+        #expect(types["junction"]?.isJunction == true)
 
     }
 

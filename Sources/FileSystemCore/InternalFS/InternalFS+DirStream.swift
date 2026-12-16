@@ -74,7 +74,7 @@ extension InternalFS {
 
             /// The kind reported by `d_type`, which is `.unknown` on a file system that does not report it.
             package var kind: FileKind {
-                switch ptr.pointer(to: \.d_type).pointee {
+                let generalType = switch ptr.pointer(to: \.d_type).pointee {
                     case .init(DT_REG):     .regular
                     case .init(DT_DIR):     .directory
                     case .init(DT_LNK):     .symlink
@@ -83,7 +83,8 @@ extension InternalFS {
                     case .init(DT_CHR):     .character
                     case .init(DT_FIFO):    .fifo
                     default:                .unknown
-                } as FileKind
+                } as FileKind.GeneralType
+                return .init(generalType)
             }
 
         }
@@ -150,25 +151,14 @@ extension InternalFS {
                     }
             }
 
-            /// The kind of the entry, or `nil` for a reparse point listed without its tag, which may be a link or a
-            /// junction: its kind has to be read from the item itself.
-            package var kind: FileKind? {
-                let attributes = ptr.pointer(to: \.FileAttributes).pointee
-                guard isReparsePoint else { return .init(windowsFileAttributes: attributes, reparseTag: 0) }
-                // For a reparse point `EaSize` holds the tag instead (MS-FSCC, FileFullDirectoryInformation),
-                // which is what `FindFirstFileW` reports as `dwReserved0`
-                let reparseTag = ptr.pointer(to: \.EaSize).pointee
-                // The listing comes from the index of the directory, where NTFS can hold 0 for the tag of an item that
-                // has one. Some of the links Windows creates for itself are listed like this, such as
-                // `C:\Documents and Settings`. So a tag of 0 is taken as unreliable, and the caller has to read the kind
-                // from the item itself.
-                guard reparseTag != 0 else { return nil }
-                return .init(windowsFileAttributes: attributes, reparseTag: reparseTag)
-            }
-
-            package var isReparsePoint: Bool {
-                let attributes = ptr.pointer(to: \.FileAttributes).pointee
-                return attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
+            /// The kind of the entry as it is listed. A reparse point can be listed with a tag of 0 instead of its own.
+            package var kind: FileKind {
+                .init(
+                    windowsFileAttributes: ptr.pointer(to: \.FileAttributes).pointee,
+                    // For a reparse point `EaSize` holds the tag instead (MS-FSCC, FileFullDirectoryInformation),
+                    // which is what `FindFirstFileW` reports as `dwReserved0`. It is ignored for any other item.
+                    reparseTag: ptr.pointer(to: \.EaSize).pointee
+                )
             }
 
         }
@@ -195,9 +185,9 @@ extension InternalFS {
         /// Reads the next entry, or returns `nil` at the end of the directory.
         ///
         /// The entry's name is returned as a relative path. It is a single component, except for a name that `FilePath`
-        /// parses otherwise, such as `a:b` written to the volume by another system. `isReparsePoint` is set for every
-        /// reparse point, also for one whose tag `kind` does not reflect: a cloud files placeholder directory, for
-        /// instance, has the kind of a directory.
+        /// parses otherwise, such as `a:b` written to the volume by another system. Its kind has the reparse tag of every
+        /// reparse point, also of one whose general type does not reflect it: a cloud files placeholder directory, for
+        /// instance, has the general type of a directory.
         ///
         /// A directory may have no entry at all, not even `.` and `..`: an empty FAT volume root has none.
         package mutating func next() throws(LowLevelError) -> RawEntry? {

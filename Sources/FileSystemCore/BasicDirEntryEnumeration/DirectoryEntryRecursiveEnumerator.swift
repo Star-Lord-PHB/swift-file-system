@@ -247,8 +247,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
         while true {
 
             let entryName: FilePath
-            var entryType: FileKind?
-            var entryIsReparsePoint: Bool
+            var entryType: FileKind
 
             if dirEntering == nil {
 
@@ -275,12 +274,10 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
                 var nextEntryName: FilePath? = nil
                 var nextEntryType: FileKind? = nil
-                var nextEntryIsReparsePoint = false
                 do {
                     if let nextEntry = try dirStream.next() {
                         nextEntryName = nextEntry.path
                         nextEntryType = nextEntry.kind
-                        nextEntryIsReparsePoint = nextEntry.isReparsePoint
                     }
                 } catch {
                     // if any error occurs, we need to stop traversing this dir and return back to the parent dir
@@ -299,10 +296,9 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     return .leavingDir(leavingDirPath, error)
                 }
 
-                if let nextEntryName {
+                if let nextEntryName, let nextEntryType {
                     entryName = nextEntryName
                     entryType = nextEntryType
-                    entryIsReparsePoint = nextEntryIsReparsePoint
                     dirStreamStack.append(dirStream)        // Push it back
                 } else {
                     // Return back to the parent directory
@@ -357,18 +353,26 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                 continue
             }
 
-            if entryType == nil && name.kind == .regular {
-                // A reparse point listed without its tag may be a link or a junction, which must be neither reported as
-                // a directory nor followed: its kind is read from the item itself.
-                do {
-                    entryType = try InternalFS.getInfo(
-                        forDescendantAt: entryName, 
-                        inDir: stackTopDirHandle!, 
-                        followSymlink: false
-                    ).type
-                } catch {
-                    // a single unresolvable entry must not fail the whole enumeration
-                    return .entryError(path, error)
+            var entryIsReparsePoint = entryType.windowsReparseTag != nil
+
+            if entryType.windowsReparseTag?.rawValue == 0 {
+                // The listing comes from the index of the directory, where NTFS can hold 0 for the tag of an item that has
+                // one. So a tag of 0 is taken as unreliable, and the kind is read from the item itself: it may be a link
+                // or a junction, which must not be followed, or a directory to enter.
+                if name.kind == .regular {
+                    do {
+                        entryType = try InternalFS.getInfo(
+                            forDescendantAt: entryName, 
+                            inDir: stackTopDirHandle!, 
+                            followSymlink: false
+                        ).type
+                    } catch {
+                        // a single unresolvable entry must not fail the whole enumeration
+                        return .entryError(path, error)
+                    }
+                } else {
+                    // A relative open does not resolve `.` and `..`, which are directories
+                    entryType = .init(.directory)
                 }
                 // If it is a directory after all, it is entered itself, like a plain directory, so that it is never followed
                 entryIsReparsePoint = false
@@ -379,8 +383,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                 registerDirToEnter(name: name, isReparsePoint: entryIsReparsePoint)
             }
 
-            // A relative open does not resolve `.` and `..`, so one listed without its tag is taken as a directory
-            return DirectoryEntry(path: path, type: entryType ?? .directory).map { .entry($0) }
+            return DirectoryEntry(path: path, type: entryType).map { .entry($0) }
 
         }
 

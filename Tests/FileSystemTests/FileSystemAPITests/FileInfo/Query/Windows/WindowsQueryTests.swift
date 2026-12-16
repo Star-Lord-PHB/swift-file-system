@@ -95,9 +95,10 @@ extension FileInfoAPITests.QueryTests.WindowsQueryTests {
         let target = try workspace.makeDirectory(at: "target")
         let junction = try workspace.makeJunction(at: "junction", pointingTo: target)
 
-        // A name-surrogate reparse point that is not a symlink is deliberately not modeled.
+        // A name-surrogate reparse point that is not a symlink has no general type of its own.
         let directInfo = try FileInfo(forItemAt: junction, followSymlink: false)
         #expect(directInfo.type == .unknown)
+        #expect(directInfo.type.isJunction)
 
         // Following resolves the junction like a symlink and reports the target.
         let followedInfo = try FileInfo(forItemAt: junction, followSymlink: true)

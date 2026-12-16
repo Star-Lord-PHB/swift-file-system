@@ -28,7 +28,7 @@ extension FileHandleAPITests.DirectoryTests {
 
     func entry(
         _ path: FilePath,
-        type: FileKind,
+        type: FileKind.GeneralType,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> DirectoryEntry {
         try #require(
@@ -44,7 +44,7 @@ extension FileHandleAPITests.DirectoryTests {
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         #expect(entries.count == expected.count, sourceLocation: sourceLocation)
-        #expect(Set(entries) == expected, sourceLocation: sourceLocation)
+        #expect(Set(entries.map(\.withoutTypeDetails)) == expected, sourceLocation: sourceLocation)
     }
 
 }

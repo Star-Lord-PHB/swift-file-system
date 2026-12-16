@@ -1,4 +1,5 @@
 import Foundation
+import PlatformCLib
 import SystemPackage
 import Testing
 import SwiftFileSystem
@@ -157,6 +158,27 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
         }
 
     }
+
+
+    #if canImport(WinSDK)
+    @Test(arguments: [.afUnix, .lxFifo, .lxChr, .lxBlk] as [WindowsReparseTag])
+    func `A root with the reparse tag of a Unix domain socket or a WSL special file is unsupported`(tag: WindowsReparseTag) throws {
+
+        let src = try workspace.makeFile(at: "src")
+        let dst = workspace.path("dst")
+        // The workspace's own removal through Foundation may not delete it.
+        defer { _ = src.withPlatformString { DeleteFileW($0) } }
+        try Support.setUnhandledReparseTag(tag, on: src)
+
+        let error = #expect(throws: PlatformError.self) {
+            try fileSystem.copyItem(at: src, to: dst, errorStrategy: .abortOnError)
+        }
+
+        #expect(error?.kind == .unsupported)
+        try Support.expectItemNotExistNoFollow(at: dst)
+
+    }
+    #endif
 
 
     @Test

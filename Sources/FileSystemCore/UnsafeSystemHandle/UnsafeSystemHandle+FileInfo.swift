@@ -102,7 +102,7 @@ extension UnsafeSystemHandle {
 
 
     #if canImport(WinSDK)
-    fileprivate func type(prefetchedAttributes: DWORD) throws(LowLevelError) -> FileKind {
+    func type(prefetchedAttributes: DWORD) throws(LowLevelError) -> FileKind {
 
         SetLastError(DWORD(NO_ERROR))
         let fileTypeFlags = GetFileType(unsafeRawHandle)
@@ -125,9 +125,9 @@ extension UnsafeSystemHandle {
         return switch fileTypeFlags {
             case .init(FILE_TYPE_DISK):
                 FileKind(windowsFileAttributes: prefetchedAttributes, reparseTag: try reparseTag)
-            case .init(FILE_TYPE_CHAR):                         .character
-            case .init(FILE_TYPE_PIPE):                         .fifo
-            default:                                            .unknown
+            case .init(FILE_TYPE_CHAR):                         .init(.character)
+            case .init(FILE_TYPE_PIPE):                         .init(.fifo)
+            default:                                            .init(.unknown)
         }
 
     }

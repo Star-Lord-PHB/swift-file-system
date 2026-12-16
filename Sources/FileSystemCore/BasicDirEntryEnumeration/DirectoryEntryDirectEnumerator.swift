@@ -60,7 +60,7 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
         #if canImport(WinSDK)
         while true {
             let entryPath: FilePath
-            var entryType: FileKind?
+            var entryType: FileKind
             do {
                 // The entry borrows the stream, so it is read out before the stream's handle is used
                 guard let entry = try dirStream?.next() else { return nil }
@@ -69,11 +69,17 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
             }
             let isDotEntry = entryPath.lastComponent?.kind != .regular
             if isDotEntry && !options.contains(.includeDotEntries) { continue }
-            if entryType == nil && !isDotEntry, let dirHandle = dirStream?.handle.unownedHandle() {
-                entryType = (try? InternalFS.getInfo(forDescendantAt: entryPath, inDir: dirHandle, followSymlink: false).type) ?? .unknown
+            if entryType.windowsReparseTag?.rawValue == 0 {
+                // The listing comes from the index of the directory, where NTFS can hold 0 for the tag of an item that has
+                // one. So a tag of 0 is taken as unreliable, and the kind is read from the item itself.
+                if isDotEntry {
+                    // A relative open does not resolve `.` and `..`, which are directories
+                    entryType = .init(.directory)
+                } else if let dirHandle = dirStream?.handle.unownedHandle() {
+                    entryType = (try? InternalFS.getInfo(forDescendantAt: entryPath, inDir: dirHandle, followSymlink: false).type) ?? entryType
+                }
             }
-            // A relative open does not resolve `.` and `..`, so one listed without its tag is taken as a directory
-            return .init(path: entryPath, type: entryType ?? .directory)
+            return .init(path: entryPath, type: entryType)
         }
         #else
         while true {
@@ -86,7 +92,7 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
                 entryType = entry.kind
             }
             if entryType == .unknown, let dirHandle = dirStream?.handle {
-                entryType = (try? InternalFS.getInfo(forDescendantAt: entryName, inDir: dirHandle, followSymlink: false).type) ?? .unknown
+                entryType = (try? InternalFS.getInfo(forDescendantAt: entryName, inDir: dirHandle, followSymlink: false).type) ?? .init(.unknown)
             }
             if !options.contains(.includeDotEntries) && entryName.lastComponent?.kind != .regular { continue }
             return .init(path: entryName, type: entryType)

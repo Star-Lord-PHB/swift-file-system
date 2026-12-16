@@ -219,8 +219,8 @@ extension UnsafeHandleContext {
                     &tagInfo,
                     DWORD(MemoryLayout<_FILE_ATTRIBUTE_TAG_INFO>.size)
                 )
-                let refersToNameSurrogate = tagRead && tagInfo.FileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
-                    && FileKind.isNameSurrogateReparseTag(tagInfo.ReparseTag)
+                let refersToNameSurrogate = tagRead
+                    && FileKind(windowsFileAttributes: tagInfo.FileAttributes, reparseTag: tagInfo.ReparseTag).isNameSurrogate
                 do {
                     newHandle = try unownedSystemHandle.reOpen(
                         withAccess: metadataAccess.accessMask,

@@ -4,6 +4,7 @@ import Foundation
 import SystemPackage
 import Testing
 import SwiftFileSystem
+import PlatformCLib
 
 
 
@@ -62,6 +63,33 @@ extension RecursiveSequenceAPITests.WindowsTraversalTests {
             return
         }
         #expect(leftPath == "sub")
+
+    }
+
+
+    // The filter that owns the tag lists the contents of such a directory, so it is entered without
+    // `FILE_OPEN_REPARSE_POINT`. No filter handles the tag here, so this fails with `ERROR_CANT_ACCESS_FILE`.
+    @Test
+    func `Directory whose reparse tag is not a name surrogate is entered through the filter of the tag`() throws {
+
+        let path = try workspace.makeFixture(at: "directory", ["sub": [:]])
+        let subPath = path.appending("sub")
+        // The workspace's own removal through Foundation may not delete it.
+        defer { _ = subPath.withPlatformString { RemoveDirectoryW($0) } }
+        try Support.setUnhandledReparseTag(on: subPath)
+
+        let elements = try DirectoryEntryRecursiveSequence(dirAt: path).map(\.self)
+
+        try #require(elements.count == 2)
+        guard case .entry(let entry) = elements[0], case .subTreeError(let errorPath, let error) = elements[1] else {
+            Issue.record("Expected an entry and a sub-tree error, got \(elements)")
+            return
+        }
+        #expect(entry.path == "sub")
+        #expect(entry.type == .directory)
+        #expect(entry.type.windowsReparseTag?.rawValue == 0x1234)
+        #expect(errorPath == "sub")
+        #expect(error.systemCode?.rawValue == DWORD(ERROR_CANT_ACCESS_FILE))
 
     }
 
