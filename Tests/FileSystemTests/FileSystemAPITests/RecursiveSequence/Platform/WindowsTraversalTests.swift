@@ -65,6 +65,35 @@ extension RecursiveSequenceAPITests.WindowsTraversalTests {
 
     }
 
+
+    @Test
+    func `Link listed without its reparse tag has the type of the link and is not entered`() throws {
+
+        for link in try Support.requireLinksListedWithoutTag() {
+
+            let name = try #require(link.lastComponent)
+            let expectedType = try FileSystem().info(ofItemAt: link, followSymlink: false).type
+            try #require(expectedType != .directory)
+
+            var iterator = DirectoryEntryRecursiveSequence(dirAt: link.removingLastComponent()).makeIterator()
+            var element = try iterator.next()
+            while let current = element, current.path != FilePath(root: nil, components: name) {
+                iterator.skipDescendants()
+                element = try iterator.next()
+            }
+
+            guard case .entry(let entry)? = element, entry.type == expectedType else {
+                // Advancing here could list the contents of the link, see `requireLinksListedWithoutTag`
+                Issue.record("Expected \(link) to be listed as \(expectedType), got \(String(describing: element))")
+                continue
+            }
+            let following = try iterator.next()
+            #expect(following?.path.components.first != name, "\(link)")
+
+        }
+
+    }
+
 }
 
 #endif

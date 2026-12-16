@@ -58,13 +58,23 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
 
     private mutating func _next() throws(LowLevelError) -> DirectoryEntry? {
         #if canImport(WinSDK)
-        let includeDotEntries = options.contains(.includeDotEntries)
-        while let entry = try dirStream?.next() {
-            let path = entry.path
-            if !includeDotEntries && path.lastComponent?.kind != .regular { continue }
-            return .init(path: path, type: entry.kind)
+        while true {
+            let entryPath: FilePath
+            var entryType: FileKind?
+            do {
+                // The entry borrows the stream, so it is read out before the stream's handle is used
+                guard let entry = try dirStream?.next() else { return nil }
+                entryPath = entry.path
+                entryType = entry.kind
+            }
+            let isDotEntry = entryPath.lastComponent?.kind != .regular
+            if isDotEntry && !options.contains(.includeDotEntries) { continue }
+            if entryType == nil && !isDotEntry, let dirHandle = dirStream?.handle.unownedHandle() {
+                entryType = (try? InternalFS.getInfo(forDescendantAt: entryPath, inDir: dirHandle, followSymlink: false).type) ?? .unknown
+            }
+            // A relative open does not resolve `.` and `..`, so one listed without its tag is taken as a directory
+            return .init(path: entryPath, type: entryType ?? .directory)
         }
-        return nil
         #else
         while true {
             let entryName: FilePath

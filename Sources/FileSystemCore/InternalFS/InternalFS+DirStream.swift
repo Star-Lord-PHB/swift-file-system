@@ -150,15 +150,20 @@ extension InternalFS {
                     }
             }
 
-            package var kind: FileKind {
+            /// The kind of the entry, or `nil` for a reparse point listed without its tag, which may be a link or a
+            /// junction: its kind has to be read from the item itself.
+            package var kind: FileKind? {
                 let attributes = ptr.pointer(to: \.FileAttributes).pointee
-                let isReparsePoint = attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
+                guard isReparsePoint else { return .init(windowsFileAttributes: attributes, reparseTag: 0) }
                 // For a reparse point `EaSize` holds the tag instead (MS-FSCC, FileFullDirectoryInformation),
                 // which is what `FindFirstFileW` reports as `dwReserved0`
-                return .init(
-                    windowsFileAttributes: attributes,
-                    reparseTag: isReparsePoint ? ptr.pointer(to: \.EaSize).pointee : 0
-                )
+                let reparseTag = ptr.pointer(to: \.EaSize).pointee
+                // The listing comes from the index of the directory, where NTFS can hold 0 for the tag of an item that
+                // has one. Some of the links Windows creates for itself are listed like this, such as
+                // `C:\Documents and Settings`. So a tag of 0 is taken as unreliable, and the caller has to read the kind
+                // from the item itself.
+                guard reparseTag != 0 else { return nil }
+                return .init(windowsFileAttributes: attributes, reparseTag: reparseTag)
             }
 
             package var isReparsePoint: Bool {

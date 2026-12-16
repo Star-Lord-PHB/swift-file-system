@@ -51,6 +51,43 @@ extension FileSystemTestSupport {
         try #require(succeeded, "FSCTL_SET_REPARSE_POINT failed with error \(error)", sourceLocation: sourceLocation)
     }
 
+
+    /// Those of some links and junctions Windows creates for itself that their directory lists as reparse points without a
+    /// tag. NTFS can leave the tag of an item out of the index of its directory, but a link or junction a test creates is
+    /// listed with its tag, so the test reads these instead. It must not list the contents of one of them without
+    /// following it, which can make NTFS put its tag into the index.
+    ///
+    /// Cancels the test if there are none.
+    static func requireLinksListedWithoutTag(sourceLocation: SourceLocation = #_sourceLocation) throws -> [FilePath] {
+        let candidates = [
+            #"C:\Documents and Settings"#, #"C:\Users\All Users"#, #"C:\Users\Default User"#,
+            #"C:\ProgramData\Application Data"#, #"C:\ProgramData\Desktop"#, #"C:\ProgramData\Documents"#,
+            #"C:\ProgramData\Start Menu"#, #"C:\ProgramData\Templates"#
+        ] as [FilePath]
+        let links = try candidates.filter { path in
+            var data = WIN32_FIND_DATAW()
+            let find = path.withPlatformString { FindFirstFileW($0, &data) }
+            let error = GetLastError()
+            guard let find, find != INVALID_HANDLE_VALUE else {
+                try #require(
+                    error == DWORD(ERROR_FILE_NOT_FOUND) || error == DWORD(ERROR_PATH_NOT_FOUND),
+                    "FindFirstFileW failed with error \(error) for \(path)",
+                    sourceLocation: sourceLocation
+                )
+                return false
+            }
+            FindClose(find)
+            return data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 && data.dwReserved0 == 0
+        }
+        guard !links.isEmpty else {
+            try Test.cancel(
+                "None of the links Windows creates that this test knows is listed without its reparse tag",
+                sourceLocation: sourceLocation
+            )
+        }
+        return links
+    }
+
 }
 
 #endif

@@ -196,15 +196,29 @@ extension InternalFS {
     }
 
 
-    #if !canImport(WinSDK)
     package static func getInfo(
         forDescendantAt relativePath: FilePath, 
         inDir dirHandle: UnsafeUnownedSystemHandle, 
         followSymlink: Bool
     ) throws(LowLevelError) -> FileInfo {
+
+        #if canImport(WinSDK)
+
+        let handle = try dirHandle.reOpen(
+            at: relativePath, 
+            withAccess: .readAttributes, 
+            openOptions: [.openForBackupIntent, followSymlink ? [] : .openReparsePoint]
+        )
+
+        return try handle.info()
+
+        #else
+
         return try .init(stat: fstatat(dir: dirHandle, relativePath: relativePath, followSymlink: followSymlink))
+
+        #endif
+
     }
-    #endif
 
 }
 

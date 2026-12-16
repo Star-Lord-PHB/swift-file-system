@@ -145,7 +145,8 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             // A plain directory is opened itself without resolving a reparse point: it is entered because its entry
             // was listed as a directory, and a link or junction that has replaced it since then lists its own entries
             // instead of being followed out of the tree.
-            // A reparse point that is still classified as a directory is followed and left to the filter that owns its tag.
+            // A reparse point that is still classified as a directory is followed and left to the filter that owns its tag,
+            // unless it was listed without its tag: that one is entered itself as well.
             if !isReparsePoint { openOptions.insert(.openReparsePoint) }
             return try stackTopDirHandle!.reOpen(
                 at: .init(root: nil, components: name), 
@@ -246,8 +247,8 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
         while true {
 
             let entryName: FilePath
-            let entryType: FileKind
-            let entryIsReparsePoint: Bool 
+            var entryType: FileKind?
+            var entryIsReparsePoint: Bool
 
             if dirEntering == nil {
 
@@ -274,12 +275,12 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
 
                 var nextEntryName: FilePath? = nil
                 var nextEntryType: FileKind? = nil
-                var nextEntryIsReparsePoint: Bool? = nil
+                var nextEntryIsReparsePoint = false
                 do {
                     if let nextEntry = try dirStream.next() {
                         nextEntryName = nextEntry.path
                         nextEntryType = nextEntry.kind
-                        nextEntryIsReparsePoint = nextEntry.isReparsePoint   
+                        nextEntryIsReparsePoint = nextEntry.isReparsePoint
                     }
                 } catch {
                     // if any error occurs, we need to stop traversing this dir and return back to the parent dir
@@ -298,7 +299,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                     return .leavingDir(leavingDirPath, error)
                 }
 
-                if let nextEntryName, let nextEntryType, let nextEntryIsReparsePoint {
+                if let nextEntryName {
                     entryName = nextEntryName
                     entryType = nextEntryType
                     entryIsReparsePoint = nextEntryIsReparsePoint
@@ -356,12 +357,30 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
                 continue
             }
 
+            if entryType == nil && name.kind == .regular {
+                // A reparse point listed without its tag may be a link or a junction, which must be neither reported as
+                // a directory nor followed: its kind is read from the item itself.
+                do {
+                    entryType = try InternalFS.getInfo(
+                        forDescendantAt: entryName, 
+                        inDir: stackTopDirHandle!, 
+                        followSymlink: false
+                    ).type
+                } catch {
+                    // a single unresolvable entry must not fail the whole enumeration
+                    return .entryError(path, error)
+                }
+                // If it is a directory after all, it is entered itself, like a plain directory, so that it is never followed
+                entryIsReparsePoint = false
+            }
+
             if entryType == .directory && (name.kind == .regular) {
                 // Entering a subdirectory.
                 registerDirToEnter(name: name, isReparsePoint: entryIsReparsePoint)
             }
 
-            return DirectoryEntry(path: path, type: entryType).map { .entry($0) }
+            // A relative open does not resolve `.` and `..`, so one listed without its tag is taken as a directory
+            return DirectoryEntry(path: path, type: entryType ?? .directory).map { .entry($0) }
 
         }
 

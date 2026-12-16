@@ -143,6 +143,45 @@ extension FileHandleAPITests.DirectoryTests.WindowsListingTests {
 
     }
 
+
+    // A listing reads the type this way for an entry without its reparse tag, which the links made here have.
+    @Test
+    func `Type read by a name relative to the directory is the one of the link itself`() throws {
+
+        let path = try workspace.makeFixture(at: "directory", ["target": [:], "file": .file(contents: "contents")])
+        try workspace.makeSymlink(at: "directory/directory link", pointingTo: "target")
+        try workspace.makeSymlink(at: "directory/file link", pointingTo: "file")
+        try workspace.makeJunction(at: "directory/junction", pointingTo: path.appending("target"))
+        let handle = try UnsafeSystemHandle.openDir(at: path)
+
+        let types = try ["target", "file", "directory link", "file link", "junction"].map { name in
+            try InternalFS.getInfo(forDescendantAt: FilePath(name), inDir: handle.unownedHandle(), followSymlink: false).type
+        }
+
+        #expect(types == [.directory, .regular, .symlink, .symlink, .unknown])
+
+        try handle.close()
+
+    }
+
+
+    @Test
+    func `Link listed without its reparse tag has the type of the link`() throws {
+
+        for link in try Support.requireLinksListedWithoutTag() {
+
+            let expectedType = try FileSystem().info(ofItemAt: link, followSymlink: false).type
+            try #require(expectedType != .directory)
+
+            let entries = try DirectoryHandle(forDirAt: link.removingLastComponent()).entries()
+            let entry = try #require(entries.first { $0.name == link.lastComponent })
+
+            #expect(entry.type == expectedType, "\(link)")
+
+        }
+
+    }
+
 }
 
 #endif
