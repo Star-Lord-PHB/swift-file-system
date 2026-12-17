@@ -89,7 +89,9 @@ extension AutoSynthesisAsyncFileHandleProtocol where Self: ~Copyable & ~Escapabl
     public func withUnsafeSystemHandleInExecutor<R: ~Copyable, E: Error>(
         _ operation: (borrowing UnsafeSystemHandle) throws(E) -> R
     ) async -> AsyncFileSystemExecutor.Result<R, E> {
-        await self.withUnsafeSystemHandle { handle in
+        // `executor` is in the capture list to keep `self` out of the closure: the optimizer of Swift 6.4 copies a
+        // noncopyable value captured by nested closures and destroys the copies, closing the handle while it is in use.
+        await self.withUnsafeSystemHandle { [executor] handle in
             await executor.runCancellable { () throws(E) in
                 try operation(handle)
             }
