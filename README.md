@@ -47,10 +47,10 @@ Where behavior can be made consistent across platforms, it is, but where it cann
 
 The API documentation of each module is hosted on the Swift Package Index:
 
-- [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.2.0/documentation/swiftasyncfilesystem)
-- [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.2.0/documentation/swiftfilesystem)
-- [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.2.0/documentation/filesystemcore)
-- [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.2.0/documentation/swiftfilesystemfoundationcompat)
+- [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.0/documentation/swiftasyncfilesystem)
+- [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.0/documentation/swiftfilesystem)
+- [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.0/documentation/filesystemcore)
+- [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.0/documentation/swiftfilesystemfoundationcompat)
 
 
 ## Installation
@@ -74,7 +74,7 @@ The API documentation of each module is hosted on the Swift Package Index:
 Add this package to the dependencies of your SPM project:
 
 ```swift
-.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.2.0"))
+.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.3.0"))
 ```
 
 Add the module you need to your target's dependencies:
@@ -351,7 +351,7 @@ try await fs.copyItem(at: "file.txt", to: "file_copy.txt")
 try await fs.copyItem(at: "dir", to: "dir_copy")
 ```
 
-Options choose what to do with existing items and which metadata to copy, and the error strategy chooses how failures are reported. With `.collectAndReturn`, the copy does not throw and returns the errors it collected instead:
+Options choose what to do with existing items and which metadata to copy, and the error strategy chooses how failures are reported. With `.collectAndThrow(ignoringErrorsOf: .metadata)`, failures to copy metadata are ignored, and the copy only throws if something else fails. With `.collectAndReturn`, the copy does not throw and returns the errors it collected instead:
 
 ```swift
 let fs = AsyncFileSystem()
@@ -378,7 +378,7 @@ if let errors = copyResult.itemErrors {
 }
 ```
 
-What a copy does with existing items, symbolic links and each kind of metadata differs between platforms. See the [Recursive Copy](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.2.0/documentation/swiftasyncfilesystem/recursivecopy) article for the details.
+What a copy does with existing items, symbolic links and each kind of metadata differs between platforms. See the [Recursive Copy](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.0/documentation/swiftasyncfilesystem/recursivecopy) article for the details.
 
 #### Moving and Removing
 
@@ -534,14 +534,14 @@ let currentUser = try await AsyncPlatformAccountSystem().currentIdentity()
 let securityDescriptor = WindowsRawSecurityDescriptor(
     control: .daclProtected,
     dacl: .acl(.init(entries: [
-        .init(permission: .genericAll, trustee: .init(sid: currentUser.rawId, type: .user)),
+        .init(permission: .genericAll, trusteeSid: currentUser.rawId),
     ]))
 )
 try await fs.createFile(at: "private.txt", permissions: securityDescriptor)
 
 // Replace only the DACL of the file, so that everyone can read it as well
 let dacl = WindowsRawAcl(entries: [
-    .init(permission: .genericAll, trustee: .init(sid: currentUser.rawId, type: .user)),
+    .init(permission: .genericAll, trusteeSid: currentUser.rawId),
     .init(permission: .genericRead, trustee: .everyone),
 ])
 try await fs.setSecurityInfo(forItemAt: "private.txt", with: .init(dacl: .replace(dacl)))
