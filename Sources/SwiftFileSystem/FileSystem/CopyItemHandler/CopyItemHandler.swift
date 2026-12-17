@@ -160,6 +160,17 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
 
 
 
+/// The reason a copy stopped before it was finished.
+///
+/// Not nested in ``CopyItemHandler`` on purpose: the optimizer of Swift 6.3 crashes on a generic function that throws an
+/// error nested in a generic type (in `FunctionSignatureOpts`, fixed in 6.4), which fails every release build.
+enum RecursiveCopyAbortError: Error {
+    case errorAborted
+    case cancelled
+}
+
+
+
 extension CopyItemHandler {
 
     package mutating func perform() throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
@@ -372,12 +383,6 @@ extension CopyItemHandler {
             case ready, copying, ended
         }
 
-    }
-
-
-    enum RecursiveCopyAbortError: Error {
-        case errorAborted
-        case cancelled
     }
 
 
