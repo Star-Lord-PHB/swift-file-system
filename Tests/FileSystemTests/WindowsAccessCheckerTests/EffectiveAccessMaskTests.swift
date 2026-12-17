@@ -2,6 +2,7 @@
 
 import PlatformCLib
 import Testing
+import FileSystemCore
 import SwiftFileSystem
 
 
@@ -340,10 +341,24 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
     }
 
 
+    // The resource manager is never freed, so every evaluation would leak one if the handle were
+    // not kept. Only heap memory would grow: a resource manager holds no kernel handle, so
+    // counting the handles of the process cannot detect the leak.
+    @Test
+    func `The shared Authz resource manager is the same on every request`() throws {
+
+        let first = try InternalPlatformAPI.sharedAuthzResourceManager()
+        let second = try InternalPlatformAPI.sharedAuthzResourceManager()
+
+        #expect(first == second)
+
+    }
+
+
     // White-box smoke test: the implementation shares one process-wide Authz resource
     // manager, so this hammers concurrent context creation and checks against that one
     // handle. It can only demonstrate that concurrent use is safe (a crash or wrong
-    // mask would surface here); it cannot observe whether sharing actually happens.
+    // mask would surface here); the test above checks that the handle is shared.
     @Test
     func `Concurrent evaluations return correct masks`() async throws {
 

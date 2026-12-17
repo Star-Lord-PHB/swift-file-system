@@ -256,7 +256,7 @@ package enum InternalPlatformAPI {
     private static let sharedAuthzResourceManagerBits = Mutex<UInt>(0)
 
 
-    private static func sharedAuthzResourceManager() throws(LowLevelError) -> AUTHZ_RESOURCE_MANAGER_HANDLE {
+    package static func sharedAuthzResourceManager() throws(LowLevelError) -> AUTHZ_RESOURCE_MANAGER_HANDLE {
 
         let bits = try sharedAuthzResourceManagerBits.withLock { (bits) throws(LowLevelError) -> UInt in
 
@@ -273,7 +273,8 @@ package enum InternalPlatformAPI {
             guard let authResourceManager else {
                 try LowLevelError.assertError(fallbackToUnknownError: true)
             }
-            return UInt(bitPattern: authResourceManager)
+            bits = UInt(bitPattern: authResourceManager)
+            return bits
 
         }
 
