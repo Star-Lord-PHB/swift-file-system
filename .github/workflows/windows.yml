@@ -23,5 +23,12 @@ jobs:
       windows_swift_versions: '["6.2", "6.3", "6.4"]'
       # The tests are built for debugging, which misses compiler crashes that only occur in an optimized build.
       windows_pre_build_command: Invoke-Program swift build -c release
+      # The driver of Swift 6.2 sometimes stops with only `error: fatalError` while it writes the response file of the test
+      # module, a race with the processes it starts. The first build runs without `Invoke-Program` so that its failure does
+      # not end the script, and is retried once; a real compile error fails the retry as well.
+      windows_build_command: >-
+        swift build --build-tests;
+        if ($LASTEXITCODE -ne 0) { Invoke-Program swift build --build-tests };
+        Invoke-Program swift test
       # The reusable workflow runs the Linux and Windows checks unless they are turned off.
       enable_linux_checks: false
