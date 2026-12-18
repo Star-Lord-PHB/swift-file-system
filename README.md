@@ -47,10 +47,10 @@ Where behavior can be made consistent across platforms, it is, but where it cann
 
 The API documentation of each module is hosted on the Swift Package Index:
 
-- [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftasyncfilesystem)
-- [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftfilesystem)
-- [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/filesystemcore)
-- [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftfilesystemfoundationcompat)
+- [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftasyncfilesystem)
+- [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftfilesystem)
+- [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/filesystemcore)
+- [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftfilesystemfoundationcompat)
 
 
 ## Installation
@@ -378,7 +378,7 @@ if let errors = copyResult.itemErrors {
 }
 ```
 
-What a copy does with existing items, symbolic links and each kind of metadata differs between platforms. See the [Recursive Copy](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftasyncfilesystem/recursivecopy) article for the details.
+What a copy does with existing items, symbolic links and each kind of metadata differs between platforms. See the [Recursive Copy](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftasyncfilesystem/recursivecopy) article for the details.
 
 #### Moving and Removing
 
