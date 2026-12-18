@@ -21,5 +21,7 @@ jobs:
     uses: swiftlang/github-workflows/.github/workflows/swift_package_test.yml@0.0.15
     with:
       windows_swift_versions: '["6.2", "6.3", "6.4"]'
+      # The tests are built for debugging, which misses compiler crashes that only occur in an optimized build.
+      windows_pre_build_command: Invoke-Program swift build -c release
       # The reusable workflow runs the Linux and Windows checks unless they are turned off.
       enable_linux_checks: false
