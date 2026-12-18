@@ -119,8 +119,7 @@ extension RecursiveSequenceAPITests.ConvenienceAPITests {
         let path = try createSampleDirectory()
         let sequence = DirectoryEntryRecursiveSequence(dirAt: path)
 
-        var paths = [FilePath]()
-        try sequence.reduce(into: &paths) { partialResult, e in
+        let paths = try sequence.reduce(into: [FilePath]()) { partialResult, e in
             partialResult.append(e.path)
         }
 

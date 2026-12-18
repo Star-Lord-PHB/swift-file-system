@@ -118,8 +118,7 @@ extension AsyncRecursiveSequenceAPITests.ConvenienceAPITests {
         let path = try createSampleDirectory()
         let sequence = AsyncDirectoryEntryRecursiveSequence(dirAt: path)
 
-        var paths = [FilePath]()
-        try await sequence.reduce(into: &paths) { partialResult, element in
+        let paths = try await sequence.reduce(into: [FilePath]()) { partialResult, element in
             partialResult.append(element.path)
         }
 

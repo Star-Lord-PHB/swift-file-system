@@ -115,8 +115,7 @@ extension AsyncFileHandleAPITests.DirectoryTests.EntrySequenceTests.ConvenienceA
         let handle = try await AsyncDirectoryHandle(forDirAt: path)
         let sequence = handle.entrySequence()
 
-        var paths = Set<FilePath>()
-        try await sequence.reduce(into: &paths) { partialResult, entry in
+        let paths = try await sequence.reduce(into: Set<FilePath>()) { partialResult, entry in
             partialResult.insert(entry.path)
         }
 

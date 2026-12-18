@@ -287,15 +287,18 @@ extension AsyncDirectoryEntryRecursiveSequence {
 
     @concurrent
     public func reduce<T: ~Copyable, E: Error>(
-        into initialResult: inout T, 
-        _ nextPartialResult: @concurrent (inout T, Element) async throws(E) -> Void
-    ) async throws {
+        into initialResult: consuming T,
+        _ updateAccumulatingResult: @concurrent (inout T, Element) async throws(E) -> Void
+    ) async throws -> T {
 
+        var result = initialResult
         var iterator = makeAsyncIterator()
 
         while let entryResult = try await iterator.next() {
-            try await nextPartialResult(&initialResult, entryResult)
+            try await updateAccumulatingResult(&result, entryResult)
         }
+
+        return result
 
     }
 

@@ -116,8 +116,7 @@ extension FileHandleAPITests.DirectoryTests.EntrySequenceTests.ConvenienceAPITes
         let handle = try DirectoryHandle(forDirAt: path)
         let sequence = handle.entrySequence()
 
-        var paths = Set<FilePath>()
-        try sequence.reduce(into: &paths) { partialResult, entry in
+        let paths = try sequence.reduce(into: Set<FilePath>()) { partialResult, entry in
             partialResult.insert(entry.path)
         }
 

@@ -167,15 +167,18 @@ extension DirectoryEntryRecursiveSequence {
 
 
     public func reduce<T: ~Copyable, E: Error>(
-        into initialResult: inout T, 
-        _ nextPartialResult: (inout T, Element) throws(E) -> Void
-    ) throws {
+        into initialResult: consuming T,
+        _ updateAccumulatingResult: (inout T, Element) throws(E) -> Void
+    ) throws -> T {
 
+        var result = initialResult
         var iterator = makeIterator()
 
         while let entryResult = try iterator.next() {
-            try nextPartialResult(&initialResult, entryResult)
+            try updateAccumulatingResult(&result, entryResult)
         }
+
+        return result
 
     }
 
