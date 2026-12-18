@@ -47,10 +47,10 @@ Where behavior can be made consistent across platforms, it is, but where it cann
 
 The API documentation of each module is hosted on the Swift Package Index:
 
-- [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.1/documentation/swiftasyncfilesystem)
-- [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.1/documentation/swiftfilesystem)
-- [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.1/documentation/filesystemcore)
-- [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.1/documentation/swiftfilesystemfoundationcompat)
+- [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftasyncfilesystem)
+- [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftfilesystem)
+- [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/filesystemcore)
+- [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftfilesystemfoundationcompat)
 
 
 ## Installation
@@ -74,7 +74,7 @@ The API documentation of each module is hosted on the Swift Package Index:
 Add this package to the dependencies of your SPM project:
 
 ```swift
-.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.3.1"))
+.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.4.0"))
 ```
 
 Add the module you need to your target's dependencies:
@@ -378,7 +378,7 @@ if let errors = copyResult.itemErrors {
 }
 ```
 
-What a copy does with existing items, symbolic links and each kind of metadata differs between platforms. See the [Recursive Copy](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.3.1/documentation/swiftasyncfilesystem/recursivecopy) article for the details.
+What a copy does with existing items, symbolic links and each kind of metadata differs between platforms. See the [Recursive Copy](https://swiftpackageindex.com/star-lord-phb/swift-file-system/0.4.0/documentation/swiftasyncfilesystem/recursivecopy) article for the details.
 
 #### Moving and Removing
 
