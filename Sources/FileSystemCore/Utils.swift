@@ -60,7 +60,7 @@ package func withUnsafeOptionalPointer<V: ~Copyable, R: ~Copyable, E: Error>(
 
 /// What came of one call of the operation given to
 /// ``withUnsafeTemporaryAllocationRetrying(of:initialCapacity:operation:)``.
-enum TemporaryAllocationAttemptOutcome<Result: ~Copyable>: ~Copyable {
+package enum TemporaryAllocationAttemptOutcome<Result: ~Copyable>: ~Copyable {
     /// The buffer was too small, or may have been, for a function that cuts its result short to fit. The next buffer
     /// has `requiredCapacity` when it is larger than this one, and twice the capacity of this one otherwise, including
     /// when it is `nil`.
@@ -78,7 +78,7 @@ enum TemporaryAllocationAttemptOutcome<Result: ~Copyable>: ~Copyable {
 /// thread changes the working directory, so even a buffer of the size a call reported can be too small for the next. As with
 /// `withUnsafeTemporaryAllocation(of:capacity:_:)`, each buffer is uninitialized and lives only until `operation`
 /// returns.
-func withUnsafeTemporaryAllocationRetrying<T, R: ~Copyable, E: Error>(
+package func withUnsafeTemporaryAllocationRetrying<T, R: ~Copyable, E: Error>(
     of type: T.Type,
     initialCapacity: Int,
     operation: (UnsafeMutableBufferPointer<T>) throws(E) -> TemporaryAllocationAttemptOutcome<R>
