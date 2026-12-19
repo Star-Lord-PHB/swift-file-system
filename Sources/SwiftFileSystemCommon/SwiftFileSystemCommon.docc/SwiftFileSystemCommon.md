@@ -1,0 +1,74 @@
+# ``SwiftFileSystemCommon``
+
+Options, error strategies and results shared by SwiftFileSystem and SwiftAsyncFileSystem.
+
+## Overview
+
+The synchronous module SwiftFileSystem and the asynchronous module SwiftAsyncFileSystem take and return the same options and results, which this module declares. Both of them re-export it. Import one of them instead of this module, which is not a separate product. This module re-exports FileSystemCore, whose types are documented there.
+
+## Topics
+
+### Opening File Handles
+
+- ``FileHandleOpenOptions``
+
+### Copying and Moving Items
+
+- <doc:RecursiveCopy>
+- ``CopyItemOptions``
+- ``MetadataCopyOptions``
+- ``ExistingTargetOption``
+
+### Handling the Errors of a Recursive Copy
+
+- ``RecursiveCopyErrorStrategyProtocol``
+- ``RecursiveCopyAbortOnErrorStrategy``
+- ``RecursiveCopyCollectAndThrowStrategy``
+- ``RecursiveCopyCollectAndReturnStrategy``
+- ``RecursiveCopyIgnoreAllStrategy``
+- ``RecursiveCopyResult``
+
+### Enumerating Directories
+
+- ``DirectoryEnumerationOptions``
+- ``DirectoryEntryRecursiveSequenceElement``
+
+### Checking Access and Looking Up Accounts
+
+- ``AccessCheckMode``
+- ``AccountNameResolvePreference``
+
+### Metadata, Errors and Low-Level Types
+
+Documented in FileSystemCore.
+
+- ``FileInfo``
+- ``FileKind``
+- ``WindowsReparseTag``
+- ``FileTimes``
+- ``FileTimeSpec``
+- ``FileIdentifier``
+- ``PlatformIdentity``
+- ``PlatformFileAttributes``
+- ``PlatformSpecificFlagsProtocol``
+- ``DirectoryEntry``
+- ``PlatformError``
+- ``PlatformErrorKind``
+- ``LowLevelError``
+- ``SystemErrorCode``
+- ``UnsafeSystemHandle``
+- ``UnsafeHandleContext``
+- ``MetadataHandleAccess``
+- ``WindowsAccessMask``
+- ``SeekWhence``
+- ``PosixPollEvent``
+- ``PosixPollEventToMonitor``
+- ``ByteBuffer``
+- ``PlatformInteropTypes``
+
+### Paths and Permissions
+
+Documented in the SystemPackage module of swift-system.
+
+- ``FilePath``
+- ``FilePermissions``

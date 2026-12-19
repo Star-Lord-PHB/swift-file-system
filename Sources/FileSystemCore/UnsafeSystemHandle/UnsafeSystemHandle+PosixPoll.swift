@@ -5,7 +5,7 @@ import PlatformCLib
 
 
 
-/// Events that can be observed on a file handle through the `poll`` system call.
+/// Events that can be observed on a file handle through the `poll` system call.
 public struct PosixPollEvent: OptionSet, Sendable {
     public let rawValue: Int16
     public init(rawValue: Int16) {
