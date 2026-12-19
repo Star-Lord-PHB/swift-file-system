@@ -40,7 +40,8 @@ let package = Package(
                 .product(name: "BasicContainers", package: "swift-collections"),
                 "CFileSystem",
                 "PlatformCLib",
-                "FileSystemCore"
+                "FileSystemCore",
+                "SwiftFileSystemCommon"
             ],
             swiftSettings: [
                 .enableExperimentalFeature("Lifetimes"),
@@ -59,6 +60,7 @@ let package = Package(
                 "CFileSystem",
                 "PlatformCLib",
                 "FileSystemCore",
+                "SwiftFileSystemCommon",
                 "SwiftFileSystem"
             ],
             swiftSettings: [
@@ -77,6 +79,21 @@ let package = Package(
                 .product(name: "BasicContainers", package: "swift-collections"),
                 "CFileSystem",
                 "PlatformCLib"
+            ],
+            swiftSettings: [
+                .enableExperimentalFeature("Lifetimes"),
+                .enableExperimentalFeature("NonescapableTypes"),
+                .enableExperimentalFeature("NoncopyableGenerics"),
+                .enableExperimentalFeature("BorrowingSwitch"),
+                .enableExperimentalFeature("SuppressedAssociatedTypesWithDefaults")
+            ]
+        ),
+        .target(
+            name: "SwiftFileSystemCommon",
+            dependencies: [
+                .product(name: "SystemPackage", package: "swift-system"),
+                "PlatformCLib",
+                "FileSystemCore"
             ],
             swiftSettings: [
                 .enableExperimentalFeature("Lifetimes"),

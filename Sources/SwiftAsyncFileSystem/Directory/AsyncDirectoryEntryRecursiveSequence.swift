@@ -8,7 +8,7 @@ import SwiftFileSystem
 /// ``DirectoryEntryRecursiveSequenceElement`` values.
 public struct AsyncDirectoryEntryRecursiveSequence: Sendable {
 
-    public typealias Element = SwiftFileSystem.DirectoryEntryRecursiveSequenceElement
+    public typealias Element = DirectoryEntryRecursiveSequenceElement
 
     /// The default number of entries to fetch in a single batch
     public static var defaultBatchCount: Int { 128 }

@@ -37,7 +37,8 @@ Where behavior can be made consistent across platforms, it is, but where it cann
 | --- | --- |
 | `SwiftAsyncFileSystem` | The recommended module to use. Asynchronous APIs for path-based operations, file / directory handles and recursive directory operations, running on an elastic thread pool executor with support for task cancellation. |
 | `SwiftFileSystem` | Synchronous APIs for path-based operations, file / directory handles and recursive directory operations. Use it when you explicitly need synchronous calls (e.g. on platforms where the async executor cannot create threads). |
-| `FileSystemCore` | Core types and underlying infrastructure shared by both modules above, which is re-exported by both of them. |
+| `SwiftFileSystemCommon` | Options, error strategies and results shared by both modules above, such as the options and the result of a recursive copy. Both of them re-export it, so importing it directly is not recommended. It is not a separate product. |
+| `FileSystemCore` | Low-level file handles (`UnsafeSystemHandle`) and the types they work with, such as metadata, errors and `ByteBuffer`. All the modules above re-export it. Depend on it alone when you only need the low-level handles. |
 | `SwiftFileSystemFoundationCompat` | Foundation bridging for common types and protocols such as `DataProtocol`, `ContiguousBytes`, `Date` and string encoding. |
 
 `SwiftAsyncFileSystem` and `SwiftFileSystem` are meant to be alternatives: pick the one that fits your project. Using both in the same project is rarely necessary, so `SwiftAsyncFileSystem` does not re-export `SwiftFileSystem`.
@@ -49,6 +50,7 @@ The API documentation of each module is hosted on the Swift Package Index:
 
 - [SwiftAsyncFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftasyncfilesystem)
 - [SwiftFileSystem](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftfilesystem)
+- [SwiftFileSystemCommon](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftfilesystemcommon)
 - [FileSystemCore](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/filesystemcore)
 - [SwiftFileSystemFoundationCompat](https://swiftpackageindex.com/star-lord-phb/swift-file-system/~/documentation/swiftfilesystemfoundationcompat)
 

@@ -1,7 +1,7 @@
 version: 1
 builder:
   configs:
-    - documentation_targets: [SwiftAsyncFileSystem, SwiftFileSystem, SwiftFileSystemFoundationCompat, FileSystemCore]
+    - documentation_targets: [SwiftAsyncFileSystem, SwiftFileSystem, SwiftFileSystemCommon, SwiftFileSystemFoundationCompat, FileSystemCore]
       platform: macos
-    - documentation_targets: [SwiftAsyncFileSystem, SwiftFileSystem, SwiftFileSystemFoundationCompat, FileSystemCore]
+    - documentation_targets: [SwiftAsyncFileSystem, SwiftFileSystem, SwiftFileSystemCommon, SwiftFileSystemFoundationCompat, FileSystemCore]
       platform: linux
