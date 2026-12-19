@@ -113,16 +113,16 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///     on Windows a junction or a mount point. The default is `false`.
     ///   - options: What happens to items already at the destination, and which metadata goes with each item.
     ///   - errorStrategy: What happens when an item fails, and what the call returns or throws.
-    /// - Returns: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
+    /// - Returns: What ``RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
     ///   returns. Of the built-in strategies, only
-    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
-    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` return a
+    ///   ``RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
+    ///   ``RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` return a
     ///   value, which is the ``RecursiveCopyResult``.
-    /// - Throws: What ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
-    ///   throws. The default, ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, throws a
+    /// - Throws: What ``RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
+    ///   throws. The default, ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``, throws a
     ///   ``PlatformError`` once the copy has ended, if anything failed or the task was cancelled. It throws even when
     ///   every item is in place but some metadata could not be written.
-    ///   ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` ignores the
+    ///   ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` ignores the
     ///   failures of the steps it is given.
     ///
     /// A directory is copied with everything below it. These rules cover most copies:
@@ -147,8 +147,8 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// already cancelled does not start the copy.
     ///
     /// - Note: A directory copied onto itself is left as it is, also when a path is spelled another way, for example
-    ///   through a symbolic link to a parent directory. With ``FileOperationOptions/CopyTargetExistOption/overwrite``
-    ///   and ``FileOperationOptions/CopyTargetExistOption/skip``, the copy then ends at once and does not report this.
+    ///   through a symbolic link to a parent directory. With ``ExistingTargetOption/overwrite``
+    ///   and ``ExistingTargetOption/skip``, the copy then ends at once and does not report this.
     ///   A directory copied to a directory inside it, such as `photos` to `photos/backup`, is copied without `backup`.
     ///   The copy reports `backup` with ``PlatformErrorKind/invalidInput``, so the default error strategy throws once
     ///   the copy has ended. Only directories are checked this way. A file or link copied onto itself is handled like
@@ -166,14 +166,14 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// - [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
     /// - [Cancellation](<doc:RecursiveCopy#Cancellation>)
     ///
-    /// - Seealso: ``FileOperationOptions/CopyItemOptions``
-    /// - Seealso: ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol``
+    /// - Seealso: ``CopyItemOptions``
+    /// - Seealso: ``RecursiveCopyErrorStrategyProtocol``
     @concurrent
-    func copyItem<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>(
+    func copyItem<ErrorStrategy: RecursiveCopyErrorStrategyProtocol>(
         at srcPath: FilePath,
         to dstPath: FilePath,
         followSrcRootSymlink: Bool,
-        options: FileOperationOptions.CopyItemOptions,
+        options: CopyItemOptions,
         errorStrategy: ErrorStrategy
     ) async throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned
 
@@ -181,9 +181,9 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// - Parameters:
     ///   - srcPath: The path of the item to move.
     ///   - dstPath: The destination path to move the item to.
-    ///   - targetExistOption: The behavior when the destination already exists.
+    ///   - existingTarget: The behavior when the destination already exists.
     /// 
-    /// When the `targetExistOption` is set to ``FileOperationOptions/CopyTargetExistOption/overwrite``,
+    /// When `existingTarget` is set to ``ExistingTargetOption/overwrite``,
     /// the behavior may vary depending on the type of the source and destination items:
     /// 
     /// | Source Type | Destination Type | Behavior |
@@ -194,14 +194,14 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// | Directory | Empty Directory | Replace |
     /// | Directory | Non-Empty Directory | Fails |
     @concurrent
-    func moveItem(at srcPath: FilePath, to dstPath: FilePath, onExistingTarget targetExistOption: FileOperationOptions.CopyTargetExistOption) async throws(PlatformError)
+    func moveItem(at srcPath: FilePath, to dstPath: FilePath, onExistingTarget existingTarget: ExistingTargetOption) async throws(PlatformError)
 
     /// Gets all the direct entries of the directory at the specified path.
     /// - Parameters:
     ///   - path: The path of the directory to read.
     ///   - options: The options for enumerating the entries.
     @concurrent
-    func contentsOfDirectory(at path: FilePath, options: FileOperationOptions.DirectoryTraversalOption) async throws(PlatformError) -> [DirectoryEntry]
+    func contentsOfDirectory(at path: FilePath, options: DirectoryEnumerationOptions) async throws(PlatformError) -> [DirectoryEntry]
 
     /// Creates a symbolic link at the specified path pointing to the specified destination path.
     /// - Parameters:
@@ -323,7 +323,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///   - followSymlink: Whether to follow symbolic links. If `false`, the access to the symbolic link
     ///                    itself will be checked instead of the target.
     @concurrent
-    func canAccess(itemAt path: FilePath, for accessMode: FileOperationOptions.FileAccessMode, followSymlink: Bool) async throws(PlatformError) -> Bool
+    func canAccess(itemAt path: FilePath, for accessMode: AccessCheckMode, followSymlink: Bool) async throws(PlatformError) -> Bool
 
     #if canImport(WinSDK)
     /// Gets the Windows security descriptor of the item at the specified path.
@@ -335,7 +335,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
     @concurrent
     func securityInfo(
         ofItemAt path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers,
+        querying members: WindowsSecurityInfoMembers,
         followSymlink: Bool
     ) async throws(PlatformError) -> WindowsRawSecurityDescriptor
 
@@ -346,11 +346,11 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///   - followSymlink: Whether to follow symbolic links. If `false`, the security descriptor of the
     ///                    symbolic link itself will be updated instead of the target.
     /// 
-    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoUpdateRequest``
+    /// - Seealso: ``WindowsSecurityInfoUpdateRequest``
     @concurrent
     func setSecurityInfo(
         forItemAt path: FilePath,
-        with request: FileOperationOptions.WindowsSecurityInfoUpdateRequest,
+        with request: WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool
     ) async throws(PlatformError)
     #else

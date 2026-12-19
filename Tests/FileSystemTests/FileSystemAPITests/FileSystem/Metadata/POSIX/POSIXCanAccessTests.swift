@@ -68,13 +68,13 @@ extension FileSystemAPITests.MetadataTests.POSIXCanAccessTests {
             (FilePermissions(rawValue: 0o100), .execute),
             (
                 FilePermissions(rawValue: 0o700),
-                [.read, .write, .execute] as FileOperationOptions.FileAccessMode
+                [.read, .write, .execute] as AccessCheckMode
             )
-        ] as [(FilePermissions, FileOperationOptions.FileAccessMode)]
+        ] as [(FilePermissions, AccessCheckMode)]
     )
     func `Granted file permissions allow access`(
         _ permissions: FilePermissions,
-        _ mode: FileOperationOptions.FileAccessMode
+        _ mode: AccessCheckMode
     ) throws {
 
         let path = try workspace.makeFile(at: "file")

@@ -98,9 +98,9 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyTests {
     }
 
 
-    @Test(arguments: [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip, .error] as [ExistingTargetOption])
     func `Copies to a missing destination regardless of existing-target option`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeFixture(

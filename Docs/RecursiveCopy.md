@@ -15,8 +15,8 @@ The copy checks whether the destination is the source directory or a directory i
 Three arguments shape a copy:
 
 - `followSrcRootSymlink` says whether a source that is a symbolic link is copied as the item it leads to. By default, it is copied as a link. Links inside a copied directory are always copied as links (see [Symbolic Links](<doc:#Symbolic-Links>)).
-- `options` is a ``FileOperationOptions/CopyItemOptions``. It says what happens to items already at the destination, and selects the metadata that goes with each item. By default, the copy replaces existing items and merges directories, and copies the metadata in ``FileOperationOptions/MetadataCopyOptions/default``.
-- `errorStrategy` decides what happens when an item fails, and what the call returns or throws. The default, ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, copies everything it can. It throws once at the end if anything failed, even when only some metadata could not be copied. To ignore the failures of some steps, such as copying metadata, use ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``.
+- `options` is a ``CopyItemOptions``. It says what happens to items already at the destination, and selects the metadata that goes with each item. By default, the copy replaces existing items and merges directories, and copies the metadata in ``MetadataCopyOptions/default``.
+- `errorStrategy` decides what happens when an item fails, and what the call returns or throws. The default, ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``, copies everything it can. It throws once at the end if anything failed, even when only some metadata could not be copied. To ignore the failures of some steps, such as copying metadata, use ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``.
 
 Items show up at the destination in two ways:
 
@@ -69,13 +69,13 @@ Windows junctions and mount points are not symbolic links, and the copy never co
 
 ## Existing Destination Items
 
-``FileOperationOptions/CopyItemOptions/existingTarget`` decides what happens when an item is already at the destination. It applies to the destination path itself and to each item inside a copied directory. Its three values are:
+``CopyItemOptions/existingTarget`` decides what happens when an item is already at the destination. It applies to the destination path itself and to each item inside a copied directory. Its three values are:
 
-- ``FileOperationOptions/CopyTargetExistOption/overwrite``, the default, replaces the existing item. When both items are directories, it merges them instead. A directory and an item of another kind never replace each other, as the table below shows.
-- ``FileOperationOptions/CopyTargetExistOption/skip`` keeps the existing item without reporting it. A directory still merges into an existing directory. The copy still reads the source directory, so a failure to read it is still reported.
-- ``FileOperationOptions/CopyTargetExistOption/error`` keeps the existing item and reports it with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``. A directory does not merge, so nothing below it is copied.
+- ``ExistingTargetOption/overwrite``, the default, replaces the existing item. When both items are directories, it merges them instead. A directory and an item of another kind never replace each other, as the table below shows.
+- ``ExistingTargetOption/skip`` keeps the existing item without reporting it. A directory still merges into an existing directory. The copy still reads the source directory, so a failure to read it is still reported.
+- ``ExistingTargetOption/error`` keeps the existing item and reports it with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``. A directory does not merge, so nothing below it is copied.
 
-With ``FileOperationOptions/CopyTargetExistOption/overwrite``, the kinds of the two items decide the result:
+With ``ExistingTargetOption/overwrite``, the kinds of the two items decide the result:
 
 | Source item | Existing item | Result |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ With ``FileOperationOptions/CopyTargetExistOption/overwrite``, the kinds of the 
 | Directory | Directory | Merged (see [Merging Directories](<doc:#Merging-Directories>)) |
 | Directory | Any other item | Not copied, reported as ``PlatformErrorKind/notADirectory`` |
 
-When a directory is not copied, nothing below it is copied either. With ``FileOperationOptions/CopyTargetExistOption/skip``, the same goes for a directory whose place is taken by another kind of item. It is skipped with everything below it, and this is not reported.
+When a directory is not copied, nothing below it is copied either. With ``ExistingTargetOption/skip``, the same goes for a directory whose place is taken by another kind of item. It is skipped with everything below it, and this is not reported.
 
 The copy never follows a link at the destination. An existing link counts as a link, even when it points to a directory, and its target is left as it is.
 
@@ -99,17 +99,17 @@ A replaced item is not removed first. The rename that puts the new file or link 
 
 ### Merging Directories
 
-A directory merges into an existing directory with ``FileOperationOptions/CopyTargetExistOption/overwrite`` and with ``FileOperationOptions/CopyTargetExistOption/skip``. This also holds at the destination path itself. For example, copying `photos` to an existing directory `backup` merges the entries of `photos` into `backup`. It does not create `backup/photos`. The copy does not merge into an existing directory that is the source itself (see [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>)).
+A directory merges into an existing directory with ``ExistingTargetOption/overwrite`` and with ``ExistingTargetOption/skip``. This also holds at the destination path itself. For example, copying `photos` to an existing directory `backup` merges the entries of `photos` into `backup`. It does not create `backup/photos`. The copy does not merge into an existing directory that is the source itself (see [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>)).
 
 The copy goes through the entries of the source directory:
 
 - An entry that the existing directory lacks is copied into it.
-- An entry that it already has follows ``FileOperationOptions/CopyItemOptions/existingTarget``, like any other item. A subdirectory found on both sides is merged in the same way.
+- An entry that it already has follows ``CopyItemOptions/existingTarget``, like any other item. A subdirectory found on both sides is merged in the same way.
 - Entries that only the existing directory has are kept as they are.
 
-For example, say the source `photos` holds `a.jpg` and `b.jpg`, and the existing `photos` holds `b.jpg` and `c.jpg`. After the copy, the existing `photos` holds all three. With ``FileOperationOptions/CopyTargetExistOption/overwrite``, its `b.jpg` is the one from the source. With ``FileOperationOptions/CopyTargetExistOption/skip``, it is the old one.
+For example, say the source `photos` holds `a.jpg` and `b.jpg`, and the existing `photos` holds `b.jpg` and `c.jpg`. After the copy, the existing `photos` holds all three. With ``ExistingTargetOption/overwrite``, its `b.jpg` is the one from the source. With ``ExistingTargetOption/skip``, it is the old one.
 
-With ``FileOperationOptions/CopyTargetExistOption/skip``, the existing directory gets no metadata from the source directory. Only its entries change. This updates its times, as for any directory that gains entries. With ``FileOperationOptions/CopyTargetExistOption/overwrite``, it gets the selected metadata of the source directory once its entries are done. On Windows, it also gets the named streams of the source (see [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>)). It still keeps some of its own metadata, such as its DACL, owner and group on Windows. The sections under [Metadata](<doc:#Metadata>) give the details.
+With ``ExistingTargetOption/skip``, the existing directory gets no metadata from the source directory. Only its entries change. This updates its times, as for any directory that gains entries. With ``ExistingTargetOption/overwrite``, it gets the selected metadata of the source directory once its entries are done. On Windows, it also gets the named streams of the source (see [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>)). It still keeps some of its own metadata, such as its DACL, owner and group on Windows. The sections under [Metadata](<doc:#Metadata>) give the details.
 
 An existing directory may not let the process write into it. The copy may then open it up for the user running the copy while it copies. It undoes this change when it is done with the directory, also when the copy fails or is cancelled. [POSIX Permissions and Ownership](<doc:#POSIX-Permissions-and-Ownership>) and [Windows DACL and Ownership](<doc:#Windows-DACL-and-Ownership>) say when this happens.
 
@@ -117,24 +117,24 @@ An existing directory may not let the process write into it. The copy may then o
 
 The destination of a directory copy can be the source directory itself, or a directory inside it. It can also be a directory that holds the source. The copy compares the directories themselves, not their paths. So it also finds these cases when a path is spelled another way, for example with `..` or through a symbolic link to a parent directory. When `followSrcRootSymlink` is `true`, a source that is a link counts as the directory it leads to.
 
-A directory copied onto itself, such as `photos` to `photos`, is left as it is. With ``FileOperationOptions/CopyTargetExistOption/overwrite`` and ``FileOperationOptions/CopyTargetExistOption/skip``, the copy ends as soon as it finds that the destination is the source. Nothing is written, and this is not reported. The copy reads the metadata of the source directory before that, so a failure to read it is still reported. With ``FileOperationOptions/CopyTargetExistOption/error``, the destination is reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``, as for any other existing directory.
+A directory copied onto itself, such as `photos` to `photos`, is left as it is. With ``ExistingTargetOption/overwrite`` and ``ExistingTargetOption/skip``, the copy ends as soon as it finds that the destination is the source. Nothing is written, and this is not reported. The copy reads the metadata of the source directory before that, so a failure to read it is still reported. With ``ExistingTargetOption/error``, the destination is reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/alreadyExists``, as for any other existing directory.
 
 A directory copied to a directory inside it, such as `photos` to `photos/backup`, copies everything in `photos` except `backup`. When the copy comes to `backup` in the source, it reports it with ``RecursiveCopyResult/ItemOperation/copyContents`` and ``PlatformErrorKind/invalidInput``, without a system code. It leaves `backup` out with everything in it, and copies the other entries as usual. This holds for a new `photos/backup`, and for an existing one that the copy merges into.
 
 A directory can also be merged into a directory that holds it. An entry of the source can then have the source itself as its destination. For example, say `backup/photos` holds `a.jpg` and a directory `photos`, and is copied to the existing directory `backup`. Its entry `photos` would then merge into `backup/photos`, which is the source. The copy reports this entry with `copyContents` and `invalidInput`, and leaves it out with everything in it. It leaves `backup/photos` as it is, and copies `a.jpg` into `backup` as usual.
 
-These reports go to the error strategy like any other failure. With the default ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``, the copy therefore throws once it has ended, even when everything else is in place. With ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError``, it stops at the report, and leaves the destination as [Error Handling](<doc:#Error-Handling>) describes.
+These reports go to the error strategy like any other failure. With the default ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``, the copy therefore throws once it has ended, even when everything else is in place. With ``RecursiveCopyErrorStrategyProtocol/abortOnError``, it stops at the report, and leaves the destination as [Error Handling](<doc:#Error-Handling>) describes.
 
-Only directories are compared. A file or a symbolic link copied onto itself is handled like any other existing item. With ``FileOperationOptions/CopyTargetExistOption/overwrite``, it is replaced by a copy of itself. On Windows, FAT and exFAT volumes refuse this, and so may network shares. The item is then reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and stays as it is.
+Only directories are compared. A file or a symbolic link copied onto itself is handled like any other existing item. With ``ExistingTargetOption/overwrite``, it is replaced by a copy of itself. On Windows, FAT and exFAT volumes refuse this, and so may network shares. The item is then reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and stays as it is.
 
 The copy tells directories apart by the file IDs that their volume reports, which are the inode numbers on POSIX platforms. When a volume reports no file ID for a directory, or the copy cannot read its file ID, the copy has nothing to compare. It then goes on as if the directories were different.
 
 ## Metadata
 
-``FileOperationOptions/CopyItemOptions/metadataCopyOptions`` selects the metadata that each copied item takes from its source. Its type is ``FileOperationOptions/MetadataCopyOptions``. Metadata it does not select is not copied. Two values cover the common cases:
+``CopyItemOptions/metadataCopyOptions`` selects the metadata that each copied item takes from its source. Its type is ``MetadataCopyOptions``. Metadata it does not select is not copied. Two values cover the common cases:
 
-- ``FileOperationOptions/MetadataCopyOptions/default`` selects everything except ``FileOperationOptions/MetadataCopyOptions/ownership``. A copy uses it unless you choose other metadata.
-- ``FileOperationOptions/MetadataCopyOptions/all`` selects everything, ownership included. Giving an item another owner usually takes privileges (see [Security and Ownership](<doc:#Security-and-Ownership>)).
+- ``MetadataCopyOptions/default`` selects everything except ``MetadataCopyOptions/ownership``. A copy uses it unless you choose other metadata.
+- ``MetadataCopyOptions/all`` selects everything, ownership included. Giving an item another owner usually takes privileges (see [Security and Ownership](<doc:#Security-and-Ownership>)).
 
 The access time of the source has an option of its own, outside this selection (see [Source Access Time](<doc:#Source-Access-Time>)).
 
@@ -150,7 +150,7 @@ An item gets its metadata once its contents are copied, and a directory once all
 
 A directory is already at its destination while its entries are copied. Until it gets its metadata, it can have other permissions than its final ones. They can keep other users out, or let the copy fill it (see [Security and Ownership](<doc:#Security-and-Ownership>)).
 
-The table shows what a new item gets from each option. Its cells give only the outcome, and the conditions are in the sections below. An item that replaces an existing file or symbolic link counts as new. An existing directory gets metadata only with ``FileOperationOptions/CopyTargetExistOption/overwrite``. What it gets is in [Merging Directories](<doc:#Merging-Directories>) and in each section. The cells use these words:
+The table shows what a new item gets from each option. Its cells give only the outcome, and the conditions are in the sections below. An item that replaces an existing file or symbolic link counts as new. An existing directory gets metadata only with ``ExistingTargetOption/overwrite``. What it gets is in [Merging Directories](<doc:#Merging-Directories>) and in each section. The cells use these words:
 
 - "Copied" means that a new item gets this metadata from its source.
 - "Not copied" means that the platform has such metadata, but the copy leaves it out.
@@ -172,7 +172,7 @@ On Windows, some volumes do not store all of this metadata. For example, a FAT v
 
 ### Timestamps
 
-``FileOperationOptions/MetadataCopyOptions/timestamps`` selects the access, modification and creation times together. They cannot be selected one by one. Each item gets the times that its source had before the copy read it. Reading the source can move its access time, but the copy still gets the earlier value.
+``MetadataCopyOptions/timestamps`` selects the access, modification and creation times together. They cannot be selected one by one. Each item gets the times that its source had before the copy read it. Reading the source can move its access time, but the copy still gets the earlier value.
 
 What is written depends on the platform:
 
@@ -188,7 +188,7 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyTimes``, once
 
 ### File Flags and Attributes
 
-``FileOperationOptions/MetadataCopyOptions/attributes`` copies a fixed set of file attributes on each platform, such as hidden or immutable. Apple platforms call them file flags, and on Linux and Android the copy uses the inode flags. An attribute outside the set keeps the value that the destination gives it.
+``MetadataCopyOptions/attributes`` copies a fixed set of file attributes on each platform, such as hidden or immutable. Apple platforms call them file flags, and on Linux and Android the copy uses the inode flags. An attribute outside the set keeps the value that the destination gives it.
 
 - On Apple platforms, the set holds the user flags `UF_NODUMP`, `UF_IMMUTABLE`, `UF_APPEND`, `UF_OPAQUE` and `UF_HIDDEN`. It also holds the system flags `SF_IMMUTABLE` and `SF_APPEND`, which take superuser privileges.
 - On Linux and Android, the set holds the inode flags `FS_NODUMP_FL`, `FS_NOATIME_FL`, `FS_SYNC_FL`, `FS_DIRSYNC_FL`, `FS_TOPDIR_FL` and `FS_NOTAIL_FL`. It also holds `FS_IMMUTABLE_FL` and `FS_APPEND_FL`, which take `CAP_LINUX_IMMUTABLE`. Symbolic links have no inode flags.
@@ -209,7 +209,7 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyAttributes``.
 
 ### Extended Attributes
 
-``FileOperationOptions/MetadataCopyOptions/extendedAttributes`` copies the extended attributes of files, directories and symbolic links on Apple platforms and Windows:
+``MetadataCopyOptions/extendedAttributes`` copies the extended attributes of files, directories and symbolic links on Apple platforms and Windows:
 
 - On Apple platforms, it copies all of them.
 - On Windows, it copies all of them except those whose names start with `$Kernel.`, which only the system can set. On a volume without extended attributes, nothing is copied or reported.
@@ -225,9 +225,9 @@ A failure to read or write them is reported with ``RecursiveCopyResult/ItemOpera
 
 ### Darwin ACL
 
-``FileOperationOptions/MetadataCopyOptions/darwinACL`` copies the access control list (ACL) of files, directories and symbolic links on Apple platforms. This is the list of entries that `ls -le` shows. On other platforms, the option has no effect, and this is not reported.
+``MetadataCopyOptions/darwinACL`` copies the access control list (ACL) of files, directories and symbolic links on Apple platforms. This is the list of entries that `ls -le` shows. On other platforms, the option has no effect, and this is not reported.
 
-> Important: The ACL is copied only when ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected as well. Both are in ``FileOperationOptions/MetadataCopyOptions/default``.
+> Important: The ACL is copied only when ``MetadataCopyOptions/permissions`` is selected as well. Both are in ``MetadataCopyOptions/default``.
 
 Without both options, the copy writes no ACL to the item. An existing directory gets the ACL of its source written to it as well. The copy makes no promise about the entries that the directory already has.
 
@@ -235,13 +235,13 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyDarwinACL``.
 
 ### Security and Ownership
 
-``FileOperationOptions/MetadataCopyOptions/permissions`` and ``FileOperationOptions/MetadataCopyOptions/ownership`` decide who can use a copy. Of the two, ``FileOperationOptions/MetadataCopyOptions/default`` selects only `permissions`, and ``FileOperationOptions/MetadataCopyOptions/all`` selects both.
+``MetadataCopyOptions/permissions`` and ``MetadataCopyOptions/ownership`` decide who can use a copy. Of the two, ``MetadataCopyOptions/default`` selects only `permissions`, and ``MetadataCopyOptions/all`` selects both.
 
 On POSIX platforms, `permissions` copies the mode bits. They are the read, write and execute bits of the owner, the group and others, and the set-user-ID, set-group-ID and sticky bits. `ownership` copies the owner and the group, which are user and group IDs.
 
 On Windows, `permissions` copies the DACL, the list of entries that allow or deny access to an item. `ownership` copies the owner and the primary group, which are security identifiers (SIDs). The SACL, with its audit entries and its integrity label, is never copied.
 
-On Apple platforms, an ACL can also control access. It is copied with ``FileOperationOptions/MetadataCopyOptions/darwinACL``, as [Darwin ACL](<doc:#Darwin-ACL>) explains.
+On Apple platforms, an ACL can also control access. It is copied with ``MetadataCopyOptions/darwinACL``, as [Darwin ACL](<doc:#Darwin-ACL>) explains.
 
 The two options are explained together because they depend on each other:
 
@@ -257,9 +257,9 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership`` o
 
 #### POSIX Permissions and Ownership
 
-With ``FileOperationOptions/MetadataCopyOptions/permissions``, a copy gets the read, write and execute bits of its source, and its sticky bit. They are written as they are, whatever the umask. The set-user-ID and set-group-ID bits follow the rule below.
+With ``MetadataCopyOptions/permissions``, a copy gets the read, write and execute bits of its source, and its sticky bit. They are written as they are, whatever the umask. The set-user-ID and set-group-ID bits follow the rule below.
 
-The set-user-ID and set-group-ID bits make a program run as its owner and group. On a copy with another owner or group, they would make it run as someone else. So the copy keeps them only when it also gets the owner and group of its source. That takes ``FileOperationOptions/MetadataCopyOptions/ownership`` as well. The owner and group of the copy must also read back as those of the source. Otherwise the copy leaves both bits out, and does not report it. For example, copying your own program `tool` with the mode `4755` gives a copy with the mode `0755` under `default`. Under `all`, the copy keeps `4755` when it also gets the group of `tool`, for example because you are in that group.
+The set-user-ID and set-group-ID bits make a program run as its owner and group. On a copy with another owner or group, they would make it run as someone else. So the copy keeps them only when it also gets the owner and group of its source. That takes ``MetadataCopyOptions/ownership`` as well. The owner and group of the copy must also read back as those of the source. Otherwise the copy leaves both bits out, and does not report it. For example, copying your own program `tool` with the mode `4755` gives a copy with the mode `0755` under `default`. Under `all`, the copy keeps `4755` when it also gets the group of `tool`, for example because you are in that group.
 
 The sticky bit has nothing to do with the owner, and goes with `permissions` alone.
 
@@ -278,19 +278,19 @@ The table uses these terms:
 - "The source's mode" includes its sticky bit, with or without its set-ID bits.
 - "An inherited set-group-ID bit" is the set-group-ID bit that a new directory gets when its parent has one. Linux and Android give it, and Apple platforms do not.
 - "Its own set-ID bits" are the ones that the existing directory had before the copy. In the last row, the set-ID bits of the source replace them.
-- "Existing directory" means a directory that the copy merges into with ``FileOperationOptions/CopyTargetExistOption/overwrite``. With ``FileOperationOptions/CopyTargetExistOption/skip``, its mode stays as it is.
+- "Existing directory" means a directory that the copy merges into with ``ExistingTargetOption/overwrite``. With ``ExistingTargetOption/skip``, its mode stays as it is.
 
 The system may refuse a special bit (set-user-ID, set-group-ID or sticky). The copy then leaves that bit out, writes the other bits, and reports ``RecursiveCopyResult/ItemOperation/copyPermissions``. For example, a process may not set the set-group-ID bit for a group it is not in. FreeBSD and OpenBSD also refuse the sticky bit of a file to a process that is not root. The copy has not yet been built or tested on them. Linux and the C library of Apple platforms drop a refused set-group-ID bit without an error. The copy finds out by reading the mode back. Its report then has the kind ``PlatformErrorKind/permissionDenied`` and no ``RecursiveCopyResult/SingleItemError/systemCode``.
 
 An existing directory that loses one of its own set-ID bits is reported in the same way. A new directory that loses the set-group-ID bit it inherited is not. When the mode cannot be written at all, the copy reports `copyPermissions` as well. A new file or directory then keeps the mode it was created with. That mode gives its group and others no more than the source does, and nothing at all when `ownership` is selected too. An existing directory keeps its current mode. Without `permissions`, nothing about the mode is reported.
 
-> Important: With the default ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` strategy, these reports make the copy throw once it has finished. This can happen in ordinary use. For example, a copy with the default options may merge a directory into an existing set-group-ID directory whose group the process is not in. If their read, write and execute bits differ, the copy reports `copyPermissions` for that directory. To ignore these reports, give ``RecursiveCopyResult/ItemOperationSet/copyPermissions`` to ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``. This also ignores every other failure to copy permissions.
+> Important: With the default ``RecursiveCopyErrorStrategyProtocol/collectAndThrow`` strategy, these reports make the copy throw once it has finished. This can happen in ordinary use. For example, a copy with the default options may merge a directory into an existing set-group-ID directory whose group the process is not in. If their read, write and execute bits differ, the copy reports `copyPermissions` for that directory. To ignore these reports, give ``RecursiveCopyResult/ItemOperationSet/copyPermissions`` to ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``. This also ignores every other failure to copy permissions.
 
 With `ownership`, the copy writes the owner and group that differ from those of the item, then reads them back. A process that is not root cannot give an item another owner, and can only set a group it is a member of. When both the owner and the group need changing and the system refuses, the copy still tries to write the group alone. Root can set any owner and group, and so can a process with `CAP_CHOWN` on Linux and Android. Keeping the set-group-ID bit for a group the process is not in also takes root, or `CAP_FSETID` on Linux and Android.
 
 A failure, or an owner or group that reads back different from the source's, is reported with ``RecursiveCopyResult/ItemOperation/copyOwnership``. This includes a volume that ignores owners, such as a disk set to ignore ownership on macOS. It accepts the change, but the change has no effect.
 
-A directory the copy merges into with ``FileOperationOptions/CopyTargetExistOption/overwrite`` gets the owner and group of its source with `ownership`, and its mode as the table shows. With ``FileOperationOptions/CopyTargetExistOption/skip``, its mode, owner and group stay as they are. See [Merging Directories](<doc:#Merging-Directories>).
+A directory the copy merges into with ``ExistingTargetOption/overwrite`` gets the owner and group of its source with `ownership`, and its mode as the table shows. With ``ExistingTargetOption/skip``, its mode, owner and group stay as they are. See [Merging Directories](<doc:#Merging-Directories>).
 
 A directory that the process owns may lack the read, write or execute bit of its owner, so that the copy cannot fill it. The copy then adds the missing bits while it works. They go away when the directory gets its final mode, also after an abort or a cancellation.
 
@@ -300,14 +300,14 @@ With both options selected and no report for an item, the item has the owner, gr
 
 #### Windows DACL and Ownership
 
-With ``FileOperationOptions/MetadataCopyOptions/permissions``, a new item gets a DACL made from that of its source:
+With ``MetadataCopyOptions/permissions``, a new item gets a DACL made from that of its source:
 
 - A protected source DACL, which does not inherit from its parent directory, is copied as it is.
 - From any other source DACL, the copy gets the explicit entries, followed by the entries it inherits at the destination. The entries the source inherited from its own parent are left out.
 
 For example, say `notes.txt` has an explicit entry for Alice, and inherits read access for Users from its directory. Its copy gets the entry for Alice and what its new directory passes on. The read access for Users does not come along. Symbolic links follow the same rules as files and directories.
 
-``FileOperationOptions/CopyItemOptions/windowsPreserveExactDacl`` copies the source DACL exactly instead, with its inherited entries and its protection. Nothing then comes from the destination directory. The option only has an effect with `permissions`.
+``CopyItemOptions/windowsPreserveExactDacl`` copies the source DACL exactly instead, with its inherited entries and its protection. Nothing then comes from the destination directory. The option only has an effect with `permissions`.
 
 > Warning: FAT and exFAT volumes have no DACL, and their items read as having a NULL DACL, which gives everyone full access. With `windowsPreserveExactDacl`, a copy from such a volume to NTFS gets that NULL DACL, so everyone has full access to it. Without the option, the copy gets what it inherits at the destination.
 
@@ -323,7 +323,7 @@ An OWNER RIGHTS entry sets what the owner of an item may do, in place of the acc
 - Any other item is not copied, and is reported with ``RecursiveCopyResult/ItemOperation/copyContents``.
 - With `ownership`, the owner cannot be written either, and usually neither can the group. The entry keeps restricting the owner of the copy.
 
-With ``FileOperationOptions/MetadataCopyOptions/ownership``, a copy gets the owner and group of its source. Only this option writes the group, and `permissions` alone never does. A new item first belongs to the user running the copy. For an elevated process, it usually belongs to Administrators. The copy writes only the owner and group that differ from those of the new item, then reads them back.
+With ``MetadataCopyOptions/ownership``, a copy gets the owner and group of its source. Only this option writes the group, and `permissions` alone never does. A new item first belongs to the user running the copy. For an elevated process, it usually belongs to Administrators. The copy writes only the owner and group that differ from those of the new item, then reads them back.
 
 The owners a process may set depend on its token:
 
@@ -346,7 +346,7 @@ Windows turns the OWNER RIGHTS entries of a DACL into entries that no longer app
 
 The copy may fail to read the security descriptor of a source (the record that holds its owner, group and DACL). It then reports the same error with `copyPermissions`, with `copyOwnership`, or with both, as the options select. A new item copied with `ownership` and without a report has the owner and group of its source. This does not hold for directories that an abort or a cancellation leaves behind, nor on volumes without security descriptors.
 
-A directory the copy merges into keeps its DACL, owner and group. The copy writes none of the source's to it, with ``FileOperationOptions/CopyTargetExistOption/overwrite`` as with ``FileOperationOptions/CopyTargetExistOption/skip``, and also with `windowsPreserveExactDacl`. This differs from POSIX platforms, where `overwrite` gives such a directory the mode, owner and group of its source.
+A directory the copy merges into keeps its DACL, owner and group. The copy writes none of the source's to it, with ``ExistingTargetOption/overwrite`` as with ``ExistingTargetOption/skip``, and also with `windowsPreserveExactDacl`. This differs from POSIX platforms, where `overwrite` gives such a directory the mode, owner and group of its source.
 
 The user running the copy may lack the access the merge needs, such as adding and replacing entries. The copy then adds an entry that gives this user full access, at the front of the DACL. It writes the original DACL back once the directory is done, also after an abort or a cancellation. The items the copy creates inside do not inherit the added entry. If the original DACL cannot be written back, the directory keeps the added entry. With `overwrite` and `permissions`, the copy reports this with `copyPermissions`, but not after an abort or a cancellation. When the copy cannot read the DACL or add the entry, it leaves the DACL alone. The items it then cannot copy are reported as usual.
 
@@ -356,11 +356,11 @@ FAT and exFAT store no security descriptors. The copy reads no owner or group fr
 
 On Windows, a file can hold named data streams besides its main contents. They are also called alternate data streams. For example, a file downloaded from the internet often has a `Zone.Identifier` stream. Directories and symbolic links can have named streams too.
 
-``FileOperationOptions/CopyItemOptions/windowsCopyAlternateDataStreams`` copies the named streams of files, directories and symbolic links. It is on by default, and has no effect on other platforms. Named streams are contents, not metadata. So they do not depend on ``FileOperationOptions/CopyItemOptions/metadataCopyOptions``, and they are copied even when it is empty.
+``CopyItemOptions/windowsCopyAlternateDataStreams`` copies the named streams of files, directories and symbolic links. It is on by default, and has no effect on other platforms. Named streams are contents, not metadata. So they do not depend on ``CopyItemOptions/metadataCopyOptions``, and they are copied even when it is empty.
 
 A file or a symbolic link appears at its destination with its streams. A directory gets its streams once its entries are copied, before its metadata.
 
-With ``FileOperationOptions/CopyTargetExistOption/overwrite``, an existing directory gets the streams of its source. Each stream replaces the one of the same name, and the directory keeps the others. With ``FileOperationOptions/CopyTargetExistOption/skip``, it gets no streams. An existing directory with the `READONLY` attribute refuses every stream. Each refused stream is reported, and the directory is still merged. The copy does not clear `READONLY` to get around this.
+With ``ExistingTargetOption/overwrite``, an existing directory gets the streams of its source. Each stream replaces the one of the same name, and the directory keeps the others. With ``ExistingTargetOption/skip``, it gets no streams. An existing directory with the `READONLY` attribute refuses every stream. Each refused stream is reported, and the directory is still merged. The copy does not clear `READONLY` to get around this.
 
 Some items get no streams:
 
@@ -373,7 +373,7 @@ A stream that cannot be copied is reported with ``RecursiveCopyResult/ItemOperat
 
 Reading an item can move its access time. Whether it does depends on the platform and the volume.
 
-``FileOperationOptions/CopyItemOptions/preserveSrcAccessTime`` sets the access time of each source item back to its value from before the copy. It is off by default. It writes only the access time, never the other times.
+``CopyItemOptions/preserveSrcAccessTime`` sets the access time of each source item back to its value from before the copy. It is off by default. It writes only the access time, never the other times.
 
 It acts on the items that the copy has read:
 
@@ -381,7 +381,7 @@ It acts on the items that the copy has read:
 - A directory whose entries the copy has listed
 - A symbolic link whose target the copy has read
 
-On Windows, an item also counts as read once the copy opens one of its named streams. An item that the copy does not read is left alone. For example, a file is not read when its destination already exists and ``FileOperationOptions/CopyItemOptions/existingTarget`` is ``FileOperationOptions/CopyTargetExistOption/skip``.
+On Windows, an item also counts as read once the copy opens one of its named streams. An item that the copy does not read is left alone. For example, a file is not read when its destination already exists and ``CopyItemOptions/existingTarget`` is ``ExistingTargetOption/skip``.
 
 The copy sets the time back once it is done with the item. A directory gets it back when the copy leaves it, after its entries. This happens on every exit, also when the copy is cancelled or stops at an error.
 
@@ -426,11 +426,11 @@ A copy can stop early in three ways. It stops at the failure above, when the err
 
 ## Error Strategies
 
-The `errorStrategy` argument of `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` decides two things. It decides what the copy does with each failure, and what the copy returns or throws at the end. Without this argument, `FileSystem` and `AsyncFileSystem` use ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow``.
+The `errorStrategy` argument of `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` decides two things. It decides what the copy does with each failure, and what the copy returns or throws at the end. Without this argument, `FileSystem` and `AsyncFileSystem` use ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``.
 
-For each failure, the copy calls ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/handleError(_:)`` with its ``RecursiveCopyResult/SingleItemError``. The strategy answers with two flags. When `collectError` is `true`, the error goes into the result. When `abort` is `true`, the copy stops and cleans up as described in [Error Handling](<doc:#Error-Handling>).
+For each failure, the copy calls ``RecursiveCopyErrorStrategyProtocol/handleError(_:)`` with its ``RecursiveCopyResult/SingleItemError``. The strategy answers with two flags. When `collectError` is `true`, the error goes into the result. When `abort` is `true`, the copy stops and cleans up as described in [Error Handling](<doc:#Error-Handling>).
 
-When the copy has ended, it calls ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` once. The ``RecursiveCopyResult`` it gets holds the source and destination paths, and whether the copy was cancelled (``RecursiveCopyResult/operationCancelled``). Its ``RecursiveCopyResult/itemErrors`` holds the collected errors in the order they happened, or is `nil` when there are none. The copy returns what `reportResult(_:)` returns, and throws what it throws.
+When the copy has ended, it calls ``RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` once. The ``RecursiveCopyResult`` it gets holds the source and destination paths, and whether the copy was cancelled (``RecursiveCopyResult/operationCancelled``). Its ``RecursiveCopyResult/itemErrors`` holds the collected errors in the order they happened, or is `nil` when there are none. The copy returns what `reportResult(_:)` returns, and throws what it throws.
 
 The table compares the built-in strategies.
 
@@ -443,33 +443,33 @@ The table compares the built-in strategies.
 
 What each of them does when an item fails:
 
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError`` throws a ``PlatformError`` for the failure that stopped the copy. Its ``PlatformError/kind`` and ``PlatformError/systemCode`` are those of the failure. Its ``PlatformError/operation`` is ``PlatformError/Operation/copy(srcPath:dstPath:)``, with the source and destination paths of the item. It does not say which step failed.
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws once the copy has ended, if it collected any error. The ``PlatformError`` has the kind ``PlatformErrorKind/unknown`` and the operation ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its ``PlatformError/underlyingError`` is a ``RecursiveCopyResult/ItemErrorReport``, whose ``RecursiveCopyResult/ItemErrorReport/errors`` are all the collected errors.
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` never throws. It returns the ``RecursiveCopyResult``, so check its `itemErrors` and `operationCancelled`.
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/ignoreAll`` throws nothing for a failed item. It returns normally even when the copy stopped early, for example because the source does not exist. A normal return therefore says nothing about what was copied.
+- ``RecursiveCopyErrorStrategyProtocol/abortOnError`` throws a ``PlatformError`` for the failure that stopped the copy. Its ``PlatformError/kind`` and ``PlatformError/systemCode`` are those of the failure. Its ``PlatformError/operation`` is ``PlatformError/Operation/copy(srcPath:dstPath:)``, with the source and destination paths of the item. It does not say which step failed.
+- ``RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws once the copy has ended, if it collected any error. The ``PlatformError`` has the kind ``PlatformErrorKind/unknown`` and the operation ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its ``PlatformError/underlyingError`` is a ``RecursiveCopyResult/ItemErrorReport``, whose ``RecursiveCopyResult/ItemErrorReport/errors`` are all the collected errors.
+- ``RecursiveCopyErrorStrategyProtocol/collectAndReturn`` never throws. It returns the ``RecursiveCopyResult``, so check its `itemErrors` and `operationCancelled`.
+- ``RecursiveCopyErrorStrategyProtocol/ignoreAll`` throws nothing for a failed item. It returns normally even when the copy stopped early, for example because the source does not exist. A normal return therefore says nothing about what was copied.
 
 How each of them reports a cancellation is described in [Cancellation](<doc:#Cancellation>).
 
 > Important: With `collectAndThrow`, a copy also throws when every item is in place but some metadata could not be written. To ignore such failures, use `collectAndThrow(ignoringErrorsOf:)` with ``RecursiveCopyResult/ItemOperationSet/metadata``. Use `collectAndReturn` to look at the errors and decide for yourself.
 
-``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``, ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` and ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` work like the strategies of the same names, but ignore the failures of the given steps. The steps are given as a ``RecursiveCopyResult/ItemOperationSet``. An ignored failure does not go into the result, and the strategy does not stop the copy at it. The item of the failure is still handled as [Error Handling](<doc:#Error-Handling>) describes for its step.
+``RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``, ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` and ``RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` work like the strategies of the same names, but ignore the failures of the given steps. The steps are given as a ``RecursiveCopyResult/ItemOperationSet``. An ignored failure does not go into the result, and the strategy does not stop the copy at it. The item of the failure is still handled as [Error Handling](<doc:#Error-Handling>) describes for its step.
 
 For example, with the argument `errorStrategy: .collectAndThrow(ignoringErrorsOf: .metadata)`, a copy ignores the failures of the metadata steps listed in [Error Handling](<doc:#Error-Handling>). A copied item with such a failure then lacks that metadata.
 
 Ignoring some steps can hide more than missing metadata:
 
 - Ignoring ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` or ``RecursiveCopyResult/ItemOperation/copyContents`` hides items that are not copied, the root item included (see [Error Handling](<doc:#Error-Handling>)).
-- `copyContents` covers many kinds of failure, such as an item of an unsupported type, an existing destination item under ``FileOperationOptions/CopyTargetExistOption/error``, and a file that cannot be read or written. Ignoring it hides all of them. To ignore only the items of an unsupported type, write a strategy of your own.
+- `copyContents` covers many kinds of failure, such as an item of an unsupported type, an existing destination item under ``ExistingTargetOption/error``, and a file that cannot be read or written. Ignoring it hides all of them. To ignore only the items of an unsupported type, write a strategy of your own.
 - On POSIX platforms, with both `permissions` and `ownership`, a copy that does not get the owner and group of its source also loses the set-ID bits of the source. Only the ``RecursiveCopyResult/ItemOperation/copyOwnership`` report shows this. So ignoring `copyOwnership`, which `metadata` holds, also hides the missing bits (see [POSIX Permissions and Ownership](<doc:#POSIX-Permissions-and-Ownership>)).
 - On some file systems, such as NFS, a ``RecursiveCopyResult/ItemOperation/releaseResources`` failure can mean that the contents of a file are incomplete. Ignoring `releaseResources` can hide this.
 - On Windows, a ``RecursiveCopyResult/ItemOperation/copyPermissions`` failure can leave a new item that only its owner can open. It can also leave a directory the copy merged into with an entry that gives the user running the copy full access. Ignoring `copyPermissions`, which `metadata` holds, hides this (see [Windows DACL and Ownership](<doc:#Windows-DACL-and-Ownership>)).
 
 With these strategies, a normal return or a result without errors does not mean that every step succeeded.
 
-The built-in strategies treat all failures of a step alike. A strategy of your own is still needed for other choices, such as collecting every failure but stopping the copy only at some of them. To write your own strategy, adopt ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol``. Its ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/Returned`` type is what the copy returns. Its ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/ThrowedError`` type is what the copy throws, and can be `Never`. The copy calls `handleError(_:)` one error at a time. In `reportResult(_:)`, you can call ``RecursiveCopyResult/throwOnErrorOrCancelled()`` to throw what `collectAndThrow` throws. For example, this strategy collects every error. It stops the copy at the first failure that leaves out an item or some entries of a directory.
+The built-in strategies treat all failures of a step alike. A strategy of your own is still needed for other choices, such as collecting every failure but stopping the copy only at some of them. To write your own strategy, adopt ``RecursiveCopyErrorStrategyProtocol``. Its ``RecursiveCopyErrorStrategyProtocol/Returned`` type is what the copy returns. Its ``RecursiveCopyErrorStrategyProtocol/ThrowedError`` type is what the copy throws, and can be `Never`. The copy calls `handleError(_:)` one error at a time. In `reportResult(_:)`, you can call ``RecursiveCopyResult/throwOnErrorOrCancelled()`` to throw what `collectAndThrow` throws. For example, this strategy collects every error. It stops the copy at the first failure that leaves out an item or some entries of a directory.
 
 ```swift
-struct StopOnIncompleteItem: FileOperationOptions.RecursiveCopyErrorStrategyProtocol {
+struct StopOnIncompleteItem: RecursiveCopyErrorStrategyProtocol {
     func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool) {
         let incomplete = error.operation == .getSrcMetadata || error.operation == .copyContents
         return (collectError: true, abort: incomplete)
@@ -492,13 +492,13 @@ Otherwise, the copy checks for cancellation between small steps. It checks befor
 
 A cancellation that comes after the last check has no effect. The copy then finishes and reports as usual.
 
-A cancelled copy leaves the destination as a copy stopped by an error does. [Error Handling](<doc:#Error-Handling>) says what stays there. With ``FileOperationOptions/CopyItemOptions/preserveSrcAccessTime``, the copy still sets back the access times of the source items it has read (see [Source Access Time](<doc:#Source-Access-Time>)).
+A cancelled copy leaves the destination as a copy stopped by an error does. [Error Handling](<doc:#Error-Handling>) says what stays there. With ``CopyItemOptions/preserveSrcAccessTime``, the copy still sets back the access times of the source items it has read (see [Source Access Time](<doc:#Source-Access-Time>)).
 
 The cancellation is not an item error, and the copy does not pass it to `handleError(_:)`. Instead, `reportResult(_:)` gets a result whose ``RecursiveCopyResult/operationCancelled`` is `true`. The result keeps the errors collected before the cancellation. The built-in strategies report it this way:
 
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError`` and ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/ignoreAll`` throw a ``PlatformError`` with the kind ``PlatformErrorKind/cancelled``. Its operation is ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``, and its underlying error is a `CancellationError`.
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws the same error when it has collected no error. Otherwise, the underlying error is the ``RecursiveCopyResult/ItemErrorReport`` of the collected errors, and the kind is still `cancelled`.
-- ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` does not throw. It returns the result, with `operationCancelled` set to `true`.
+- ``RecursiveCopyErrorStrategyProtocol/abortOnError`` and ``RecursiveCopyErrorStrategyProtocol/ignoreAll`` throw a ``PlatformError`` with the kind ``PlatformErrorKind/cancelled``. Its operation is ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``, and its underlying error is a `CancellationError`.
+- ``RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws the same error when it has collected no error. Otherwise, the underlying error is the ``RecursiveCopyResult/ItemErrorReport`` of the collected errors, and the kind is still `cancelled`.
+- ``RecursiveCopyErrorStrategyProtocol/collectAndReturn`` does not throw. It returns the result, with `operationCancelled` set to `true`.
 
 The strategies that ignore the failures of some steps, such as `collectAndThrow(ignoringErrorsOf:)`, report a cancellation like the strategies of the same names.
 

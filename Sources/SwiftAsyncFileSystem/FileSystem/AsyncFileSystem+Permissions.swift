@@ -13,7 +13,7 @@ extension AsyncFileSystem {
     @concurrent
     public func canAccess(
         itemAt path: FilePath,
-        for accessMode: FileOperationOptions.FileAccessMode = [.read, .write],
+        for accessMode: AccessCheckMode = [.read, .write],
         followSymlink: Bool = true
     ) async throws(PlatformError) -> Bool {
         return try await executor.runCancellable { () throws(PlatformError) in
@@ -27,7 +27,7 @@ extension AsyncFileSystem {
     @concurrent
     public func securityInfo(
         ofItemAt path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
+        querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
     ) async throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try await executor.runCancellable { () throws(PlatformError) in
@@ -39,7 +39,7 @@ extension AsyncFileSystem {
     @concurrent
     public func setSecurityInfo(
         forItemAt path: FilePath,
-        with request: FileOperationOptions.WindowsSecurityInfoUpdateRequest,
+        with request: WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool = true
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in

@@ -6,7 +6,7 @@ extension FileSystem {
     
     public func canAccess(
         itemAt path: FilePath,
-        for accessMode: FileOperationOptions.FileAccessMode = [.read, .write],
+        for accessMode: AccessCheckMode = [.read, .write],
         followSymlink: Bool = true
     ) throws(PlatformError) -> Bool {
         try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
@@ -19,7 +19,7 @@ extension FileSystem {
     
     public func securityInfo(
         ofItemAt path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
+        querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
     ) throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
@@ -30,7 +30,7 @@ extension FileSystem {
     
     public func setSecurityInfo(
         forItemAt path: FilePath,
-        with request: FileOperationOptions.WindowsSecurityInfoUpdateRequest,
+        with request: WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool = true
     ) throws(PlatformError) {
         try catchLowLevelError(operation: .setMeta(path)) { () throws(LowLevelError) in

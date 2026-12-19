@@ -124,7 +124,7 @@ extension FileSystemTestSupport {
     /// The SDDL form of the item's security descriptor, for exact comparisons.
     static func windowsSddlString(
         ofItemAt path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .dacl,
+        querying members: WindowsSecurityInfoMembers = .dacl,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> String {
         var desiredAccess = DWORD(READ_CONTROL)
@@ -168,7 +168,7 @@ extension FileSystemTestSupport {
     /// `ConvertSecurityDescriptorToStringSecurityDescriptorW` as the reference for the library's conversion.
     static func windowsSddlString(
         fromDescriptor descriptor: PSECURITY_DESCRIPTOR,
-        including members: FileOperationOptions.WindowsSecurityInfoMembers,
+        including members: WindowsSecurityInfoMembers,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> String {
         var stringPointer = nil as LPWSTR?

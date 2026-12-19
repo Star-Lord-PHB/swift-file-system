@@ -37,7 +37,7 @@ struct PositionalHandleAccessor
 
     @discardableResult
     @_lifetime(self: copy self)
-    mutating func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence = .beginning) throws(PlatformError) -> Int64 {
+    mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) throws(PlatformError) -> Int64 {
         let newOffset = try catchLowLevelError(operation: .seekHandle(originalPath: path)) { () throws(LowLevelError) in
             switch whence {
             case .current:

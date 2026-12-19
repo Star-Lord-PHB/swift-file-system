@@ -72,9 +72,9 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
         (.all, .init(rawValue: 0o700)),
         (.default, .init(rawValue: 0o777)),
         ([.ownership], .init(rawValue: 0o644)),
-    ] as [(FileOperationOptions.MetadataCopyOptions, FilePermissions)])
+    ] as [(MetadataCopyOptions, FilePermissions)])
     func `A temp file has no bits beyond its creation mode until its metadata is copied`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions,
+        metadataCopyOptions: MetadataCopyOptions,
         creationPermissions: FilePermissions
     ) throws {
 
@@ -108,9 +108,9 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
         (.all, .init(rawValue: 0o700)),
         (.default, .init(rawValue: 0o775)),
         ([.ownership], .init(rawValue: 0o755)),
-    ] as [(FileOperationOptions.MetadataCopyOptions, FilePermissions)])
+    ] as [(MetadataCopyOptions, FilePermissions)])
     func `A new directory has no bits beyond its creation mode while its entries are copied`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions,
+        metadataCopyOptions: MetadataCopyOptions,
         creationPermissions: FilePermissions
     ) throws {
 
@@ -254,10 +254,10 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
     // Nothing has touched the directory yet, so a chmod or chown is all that could move its status change time. A
     // coarse clock may hide such a write, but never make one up.
     @Test(
-        arguments: [[.permissions], [.permissions, .ownership], [.ownership]] as [FileOperationOptions.MetadataCopyOptions]
+        arguments: [[.permissions], [.permissions, .ownership], [.ownership]] as [MetadataCopyOptions]
     )
     func `Cancelling over a merged directory with the ownership and mode of its source writes nothing`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
+        metadataCopyOptions: MetadataCopyOptions
     ) throws {
 
         let src = try workspace.makeDirectory(at: "src")
@@ -296,18 +296,18 @@ extension FileSystemAPITests.CopyTests.CopySessionPermissionAndOwnershipTests {
     // which an unreadable directory grants only to a process that bypasses permission checks; the inode flags need
     // such a descriptor, so the options there leave the attributes out.
     #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
-    static let unreadableDirectoryCopyOptions = [.all, [.ownership]] as [FileOperationOptions.MetadataCopyOptions]
+    static let unreadableDirectoryCopyOptions = [.all, [.ownership]] as [MetadataCopyOptions]
     #else
     static let unreadableDirectoryCopyOptions = [
         [.ownership, .permissions, .timestamps],
         [.ownership],
-    ] as [FileOperationOptions.MetadataCopyOptions]
+    ] as [MetadataCopyOptions]
     #endif
 
 
     @Test(arguments: unreadableDirectoryCopyOptions)
     func `A new directory made unreadable while its entries are copied gets the group of its source, and its mode only when permissions are copied, without a report`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
+        metadataCopyOptions: MetadataCopyOptions
     ) throws {
 
         let src = try workspace.makeFixture(

@@ -361,7 +361,7 @@ extension UnsafeSystemHandle {
         /// On Linux and Android, the `O_PATH` access of ``PosixAccess/path`` and ``PosixAccess/executeOnly`` ignores
         /// the creation. The open then never creates or truncates a file.
         ///
-        /// - Seealso: ``FileOperationOptions/CreateFile``
+        /// - Seealso: ``FileHandleOpenOptions/Writing/Creation``
         /// - Seealso: [open, openat][posix-open]
         /// - Seealso: [CreateFileW function][createfilew]
         ///
@@ -397,13 +397,13 @@ extension UnsafeSystemHandle {
             /// ignores it. The open then doesn't create a file, and doesn't fail on an existing item.
             case assertMissing
 
-            /// Creates the option for a ``FileOperationOptions/CreateFile`` value.
+            /// Creates the option for a ``FileHandleOpenOptions/Writing/Creation`` value.
             ///
             /// - Parameters:
             ///   - createFile: Whether the open creates a file.
             ///   - truncate: Whether the open truncates an existing file. It is ignored for
-            ///     ``FileOperationOptions/CreateFile/assertMissing``.
-            public init(_ createFile: FileOperationOptions.CreateFile, truncate: Bool = false) {
+            ///     ``FileHandleOpenOptions/Writing/Creation/assertMissing``.
+            public init(_ createFile: FileHandleOpenOptions.Writing.Creation, truncate: Bool = false) {
                 self = switch createFile {
                     case .never:            .never(truncate: truncate)
                     case .createIfMissing:  .createIfMissing(truncate: truncate)

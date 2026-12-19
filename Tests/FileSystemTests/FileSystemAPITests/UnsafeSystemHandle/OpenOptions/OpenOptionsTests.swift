@@ -32,9 +32,9 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests {
         (.createIfMissing, true, .createIfMissing(truncate: true)),
         (.assertMissing, false, .assertMissing),
         (.assertMissing, true, .assertMissing),
-    ] as [(FileOperationOptions.CreateFile, Bool, Options.Creation)])
-    func `Creation from a create-file option keeps truncate except for assertMissing`(
-        createFile: FileOperationOptions.CreateFile,
+    ] as [(FileHandleOpenOptions.Writing.Creation, Bool, Options.Creation)])
+    func `Creation from a Writing.Creation keeps truncate except for assertMissing`(
+        createFile: FileHandleOpenOptions.Writing.Creation,
         truncate: Bool,
         expected: UnsafeSystemHandle.OpenOptions.Creation
     ) {

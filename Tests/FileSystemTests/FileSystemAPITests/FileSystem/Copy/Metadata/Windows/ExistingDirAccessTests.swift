@@ -211,7 +211,7 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
         let result = GetSecurityInfo(
             handle,
             SE_FILE_OBJECT,
-            FileOperationOptions.WindowsSecurityInfoMembers.allExceptAuditEntries.rawValue,
+            WindowsSecurityInfoMembers.allExceptAuditEntries.rawValue,
             nil,
             nil,
             nil,
@@ -254,10 +254,10 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
         (.objDenySelf, .skip),
         (.objDenyInheritable, .skip),
         (.condDenyRA, .skip),
-    ] as [(CopyTests.ExistingDirectoryDaclFixture, FileOperationOptions.CopyTargetExistOption)])
+    ] as [(CopyTests.ExistingDirectoryDaclFixture, ExistingTargetOption)])
     func `A merge into an existing directory whose DACL refuses the current user rights the merge needs copies the entries and leaves the security descriptors of the existing directories as they were`(
         fixture: CopyTests.ExistingDirectoryDaclFixture,
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let src = try makeSourceTree()
@@ -372,9 +372,9 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
     // The current user may read the directory and write its times and attributes, which the commit of the root
     // does, but not add entries. OWNER RIGHTS takes WRITE_DAC away from it as the owner, so the DACL cannot be
     // restored either: the workspace removes the empty directory through the FILE_DELETE_CHILD of its parent.
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `A merge into an existing directory that denies new entries and whose DACL cannot be widened reports each entry for its contents and leaves its DACL as it was`(
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let src = try makeSourceTree()
@@ -416,9 +416,9 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
         .default,
         .all,
         .default.subtracting(.permissions),
-    ] as [FileOperationOptions.MetadataCopyOptions])
+    ] as [MetadataCopyOptions])
     func `A subdirectory created in a merged directory that passes on a denial of adding entries reports its entries for their contents under an OWNER RIGHTS restriction`(
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let src = try makeSourceTree()
@@ -471,12 +471,12 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
     // The DACLs the entries get instead are left unasserted: `file.txt` and `sub` keep the one they are created with,
     // and `sub/nested.txt`, created in `sub`, gets the token's default DACL, which changes with the logon session.
     @Test(
-        arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption],
-        [.default, .all] as [FileOperationOptions.MetadataCopyOptions]
+        arguments: [.overwrite, .skip] as [ExistingTargetOption],
+        [.default, .all] as [MetadataCopyOptions]
     )
     func `Copying permissions into an existing directory whose DACL cannot be read reports each entry created in it for its permissions`(
-        existingTarget: FileOperationOptions.CopyTargetExistOption,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        existingTarget: ExistingTargetOption,
+        metadata: MetadataCopyOptions
     ) throws {
 
         let src = try makeSourceTree()
@@ -528,11 +528,11 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
         (.ownerRightsModify, .default.subtracting(.permissions), .skip),
         (.currentUserFullControl, .default.subtracting(.permissions), .overwrite),
         (.currentUserFullControl, .default.subtracting(.permissions), .skip),
-    ] as [(InheritableEntry, FileOperationOptions.MetadataCopyOptions, FileOperationOptions.CopyTargetExistOption)])
+    ] as [(InheritableEntry, MetadataCopyOptions, ExistingTargetOption)])
     func `Entries created in an existing directory whose DACL cannot be read get the DACL natively created entries get without a report`(
         inheritableEntry: InheritableEntry,
-        metadata: FileOperationOptions.MetadataCopyOptions,
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        metadata: MetadataCopyOptions,
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let src = try makeSourceTree()

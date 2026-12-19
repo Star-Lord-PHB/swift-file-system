@@ -104,12 +104,3 @@ extension PlatformIdentity: CustomStringConvertible {
 
 }
 
-
-
-extension PlatformIdentity {
-    
-    public enum AccountNameResolvePreference: Sendable, Equatable {
-        case preferUser, preferGroup
-    }
-    
-}

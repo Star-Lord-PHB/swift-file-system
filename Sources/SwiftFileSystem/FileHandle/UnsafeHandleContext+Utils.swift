@@ -13,7 +13,7 @@ extension UnsafeHandleContext {
     static func openForStreaming(
         at path: FilePath,
         access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
-        options: FileOperationOptions.OpenForStreaming
+        options: FileHandleOpenOptions.Streaming
     ) throws(PlatformError) -> UnsafeHandleContext {
         
         let openOptions = UnsafeSystemHandle.OpenOptions(

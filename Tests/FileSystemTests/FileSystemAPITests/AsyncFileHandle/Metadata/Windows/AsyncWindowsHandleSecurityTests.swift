@@ -75,7 +75,7 @@ extension AsyncFileHandleAPITests.MetadataTests.WindowsSecurityTests {
     func `securityInfo forwards the queried members`() async throws {
 
         let path = try workspace.makeFile(at: "file")
-        let members = .owner as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = .owner as WindowsSecurityInfoMembers
         let handle = try await AsyncReadFileHandle(forFileAt: path)
 
         let descriptor = try await handle.securityInfo(querying: members)

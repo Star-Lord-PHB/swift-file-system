@@ -102,8 +102,8 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     /// `metadataCopyOptions` with each mode that lacks some of the owner bits a merge needs, at each position: no
     /// write, no read, no search, and none of them.
     static func mergesLackingOwnerBits(
-        with metadataCopyOptions: [FileOperationOptions.MetadataCopyOptions]
-    ) -> [(FileOperationOptions.MetadataCopyOptions, FilePermissions, DirectoryPosition)] {
+        with metadataCopyOptions: [MetadataCopyOptions]
+    ) -> [(MetadataCopyOptions, FilePermissions, DirectoryPosition)] {
         let modes = [0o555, 0o300, 0o600, 0o000].map { FilePermissions(rawValue: $0) }
         return metadataCopyOptions.flatMap { options in
             modes.flatMap { mode in DirectoryPosition.allCases.map { (options, mode, $0) } }
@@ -489,9 +489,9 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     // Any write, even of the same value, moves the status-change time; a coarse clock may hide one, but not
     // report one falsely. `.default` is left out, since its times move it too. With set-GID on both, a needless
     // chown would also clear the bit on Darwin.
-    @Test(arguments: [[.permissions], [.permissions, .ownership], [.ownership]] as [FileOperationOptions.MetadataCopyOptions])
+    @Test(arguments: [[.permissions], [.permissions, .ownership], [.ownership]] as [MetadataCopyOptions])
     func `Merging into a directory with the ownership and mode of its source writes nothing`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
+        metadataCopyOptions: MetadataCopyOptions
     ) throws {
 
         let src = try workspace.makeDirectory(at: "src")
@@ -554,7 +554,7 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     // source. Its entries are looked for once the directory is searchable again.
     @Test(arguments: mergesLackingOwnerBits(with: [[.ownership], .all]))
     func `A merged directory lacking owner bits gets its entries and the group of its source, and its own mode back unless permissions are copied`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions,
+        metadataCopyOptions: MetadataCopyOptions,
         dstPermissions: FilePermissions,
         position: DirectoryPosition
     ) throws {
@@ -587,7 +587,7 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     // are looked for once the directory is searchable again.
     @Test(arguments: mergesLackingOwnerBits(with: [.default, .all]))
     func `A directory lacking owner bits skipped as an existing target gets its entries and keeps its ownership and mode`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions,
+        metadataCopyOptions: MetadataCopyOptions,
         dstPermissions: FilePermissions,
         position: DirectoryPosition
     ) throws {
@@ -616,10 +616,10 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
     #if canImport(Darwin) || os(FreeBSD)
     // The copy can neither open the directory to search it nor add the owner bits, which uchg refuses. It leaves the
     // directory as it is, including its status-change time, and does not try any entry in it.
-    @Test(arguments: DirectoryPosition.allCases, [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: DirectoryPosition.allCases, [.overwrite, .skip] as [ExistingTargetOption])
     func `An existing directory that can neither be searched nor be given the owner bits is reported for its contents and keeps its mode and flags`(
         position: DirectoryPosition,
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         try Support.requirePermissionChecksEnforced()
@@ -1017,9 +1017,9 @@ extension FileSystemAPITests.CopyTests.DirPermissionAndOwnershipCopyTests {
 
     // Only a member may add u+rwx to a set-GID directory, a chmod from outside its group drops the bit for good. So
     // the read-only directory is left as it is, and with no entries to write nothing needs that access.
-    @Test(arguments: [[.permissions], [.permissions, .ownership], [.ownership]] as [FileOperationOptions.MetadataCopyOptions])
+    @Test(arguments: [[.permissions], [.permissions, .ownership], [.ownership]] as [MetadataCopyOptions])
     func `Merging into a read-only set-GID directory of a group the process is not in writes nothing`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
+        metadataCopyOptions: MetadataCopyOptions
     ) throws {
 
         let dst = try Self.requireSetGIDDirectoryInForeignGroup(at: "dst", in: workspace, mode: .init(rawValue: 0o555))

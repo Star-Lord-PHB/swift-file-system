@@ -9,9 +9,6 @@ import FileSystemCore
 // Helpers for the suites that drive `CopyItemHandler` one `copyStep()` at a time.
 extension FileSystemAPITests.CopyTests {
 
-    typealias CopyErrorStrategy = FileOperationOptions.RecursiveCopyErrorStrategyProtocol
-
-
     /// The shape of a handler's state between two steps, without the contexts themselves.
     enum SessionState: Equatable {
         case ready
@@ -20,7 +17,7 @@ extension FileSystemAPITests.CopyTests {
     }
 
 
-    static func sessionState<S: CopyErrorStrategy>(
+    static func sessionState<S: RecursiveCopyErrorStrategyProtocol>(
         of handler: borrowing CopyItemHandler<S>
     ) -> SessionState? {
         switch handler.state {
@@ -35,7 +32,7 @@ extension FileSystemAPITests.CopyTests {
 
     #if os(Linux) || os(Android)
     /// The mechanism the file copy in progress is using, or nil while no file is in progress.
-    static func contentMechanism<S: CopyErrorStrategy>(
+    static func contentMechanism<S: RecursiveCopyErrorStrategyProtocol>(
         of handler: borrowing CopyItemHandler<S>
     ) -> CopyItemHandler<S>.CopyItemContentContext.ContentCopyMechanism? {
         switch handler.state {
@@ -53,7 +50,7 @@ extension FileSystemAPITests.CopyTests {
     /// Steps `handler` until `condition` holds and returns the number of steps taken; fails the
     /// test if the copy completes or `defaultStepLimit` steps pass first.
     @discardableResult
-    static func step<S: CopyErrorStrategy>(
+    static func step<S: RecursiveCopyErrorStrategyProtocol>(
         _ handler: inout CopyItemHandler<S>,
         until condition: (borrowing CopyItemHandler<S>) throws -> Bool,
         sourceLocation: SourceLocation = #_sourceLocation
@@ -81,7 +78,7 @@ extension FileSystemAPITests.CopyTests {
     /// that completed the copy. A copy that has not completed within `stepLimit` steps fails the
     /// test.
     @discardableResult
-    static func stepToCompletion<S: CopyErrorStrategy>(
+    static func stepToCompletion<S: RecursiveCopyErrorStrategyProtocol>(
         _ handler: inout CopyItemHandler<S>,
         stepLimit: Int = defaultStepLimit,
         sourceLocation: SourceLocation = #_sourceLocation

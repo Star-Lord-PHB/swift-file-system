@@ -10,7 +10,7 @@ import SwiftFileSystem
 
 extension FileSystemAPITests.CopyTests {
 
-    /// The owner and group the copy gives files and links with ``FileOperationOptions/MetadataCopyOptions/ownership``,
+    /// The owner and group the copy gives files and links with ``MetadataCopyOptions/ownership``,
     /// what it reports, and how the owner it writes gets along with the DACL: the OWNER RIGHTS entries a new owner
     /// would turn inherit-only, the CREATOR OWNER and CREATOR GROUP entries, the exact DACL, and the DACL that cannot
     /// be computed. Those cases cover directories as well.
@@ -84,7 +84,7 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         /// `.overwrite` does not replace an existing directory.
         case directoryNotReplaced
 
-        var existingTarget: FileOperationOptions.CopyTargetExistOption {
+        var existingTarget: ExistingTargetOption {
             switch self {
                 case .skippedFile: .skip
                 case .refusedFile: .error
@@ -399,9 +399,9 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
     }
 
 
-    @Test(arguments: [[.ownership], .all] as [FileOperationOptions.MetadataCopyOptions], [false, true])
+    @Test(arguments: [[.ownership], .all] as [MetadataCopyOptions], [false, true])
     func `An item takes the owner and group of its source`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         isLink: Bool
     ) throws {
 
@@ -439,8 +439,8 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         let defaultOwner = try CopyTests.defaultIdentity(in: workspace.root).owner
         // The exact DACL is always the final one of the copy, written along with the group once the owner is left out
         let options = exactDacl
-            ? FileOperationOptions.CopyItemOptions(metadataCopyOptions: .all, windowsPreserveExactDacl: true)
-            : FileOperationOptions.CopyItemOptions(metadataCopyOptions: [.ownership])
+            ? CopyItemOptions(metadataCopyOptions: .all, windowsPreserveExactDacl: true)
+            : CopyItemOptions(metadataCopyOptions: [.ownership])
 
         let report = fileSystem.copyItem(at: src, to: dst, options: options, errorStrategy: .collectAndReturn)
             .makeItemErrorReport()
@@ -486,9 +486,9 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         ([.ownership], [.copyOwnership], true),
         (.all, [.copyPermissions, .copyOwnership], false),
         (.all, [.copyPermissions, .copyOwnership], true),
-    ] as [(FileOperationOptions.MetadataCopyOptions, [RecursiveCopyResult.ItemOperation], Bool)])
+    ] as [(MetadataCopyOptions, [RecursiveCopyResult.ItemOperation], Bool)])
     func `A source denying READ_CONTROL is reported for each selected security option`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         operations: [RecursiveCopyResult.ItemOperation],
         isInCopiedDirectory: Bool
     ) throws {
@@ -663,9 +663,9 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
 
 extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
 
-    @Test(arguments: [[.ownership], .all] as [FileOperationOptions.MetadataCopyOptions], ItemKind.allCases)
+    @Test(arguments: [[.ownership], .all] as [MetadataCopyOptions], ItemKind.allCases)
     func `OWNER RIGHTS entries an item inherits keep their inheritance after its owner is copied`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         kind: ItemKind
     ) throws {
 
@@ -741,7 +741,7 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
         )
         try #require(try ownerRightsEntries(of: src).map(\.flags) == [0])
         let dst = workspace.path("dst")
-        let members = [.owner, .group, .dacl] as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = [.owner, .group, .dacl] as WindowsSecurityInfoMembers
 
         try fileSystem.copyItem(
             at: src,
@@ -894,9 +894,9 @@ extension FileSystemAPITests.CopyTests.OwnershipCopyTests {
     }
 
 
-    @Test(arguments: [[.ownership], .all] as [FileOperationOptions.MetadataCopyOptions])
+    @Test(arguments: [[.ownership], .all] as [MetadataCopyOptions])
     func `CREATOR OWNER and CREATOR GROUP entries of the destination name the copier, not the source`(
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let owner = try CopyTests.requireAssignableOwner(otherThanDefaultIn: workspace.root)

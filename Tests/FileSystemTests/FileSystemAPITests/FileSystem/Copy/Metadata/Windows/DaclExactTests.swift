@@ -35,7 +35,7 @@ extension FileSystemAPITests.CopyTests {
 // `SE_DACL_AUTO_INHERIT_REQ` when the source has it).
 extension FileSystemAPITests.CopyTests.DaclExactTests {
 
-    private var exactDaclOptions: FileOperationOptions.CopyItemOptions {
+    private var exactDaclOptions: CopyItemOptions {
         .init(windowsPreserveExactDacl: true)
     }
 

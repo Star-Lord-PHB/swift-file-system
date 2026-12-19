@@ -72,7 +72,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
     private func captureSecuritySnapshot(
         at path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
+        querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Support.WindowsSecuritySnapshot {
         try Support.captureWindowsSecuritySnapshot(
@@ -133,7 +133,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `DACL-only query returns only DACL`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        let members = .dacl as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = .dacl as WindowsSecurityInfoMembers
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path, querying: members)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -151,7 +151,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `Owner-only query returns only owner`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        let members = .owner as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = .owner as WindowsSecurityInfoMembers
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path, querying: members)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -169,7 +169,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `Group-only query returns only group`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        let members = .group as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = .group as WindowsSecurityInfoMembers
 
         let descriptor = try fileSystem.securityInfo(ofItemAt: path, querying: members)
         let actual = try Support.parseWindowsSecurityDescriptor(descriptor)
@@ -195,9 +195,9 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
         (.accessFilters, [BYTE(SYSTEM_ACCESS_FILTER_ACE_TYPE)]),
         (.scopedPolicyId, []),
         (.processTrustLabel, [])
-    ] as [(FileOperationOptions.WindowsSecurityInfoMembers, [BYTE])])
+    ] as [(WindowsSecurityInfoMembers, [BYTE])])
     func `SACL member queries return only the entries of the queried kinds`(
-        _ members: FileOperationOptions.WindowsSecurityInfoMembers,
+        _ members: WindowsSecurityInfoMembers,
         _ aceTypes: [BYTE]
     ) throws {
 
@@ -240,9 +240,9 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoTests {
 
     // NOTE: no one can write a process trust label, so the test reads the one on an execution alias
     // of the current user and writes nothing; hosts without aliases, such as containers, cancel it.
-    @Test(arguments: [.processTrustLabel, .allExceptAuditEntries] as [FileOperationOptions.WindowsSecurityInfoMembers])
+    @Test(arguments: [.processTrustLabel, .allExceptAuditEntries] as [WindowsSecurityInfoMembers])
     func `A query with the process trust label returns the trust label of an execution alias`(
-        _ members: FileOperationOptions.WindowsSecurityInfoMembers
+        _ members: WindowsSecurityInfoMembers
     ) throws {
 
         guard let localAppData = ProcessInfo.processInfo.environment["LOCALAPPDATA"] else {

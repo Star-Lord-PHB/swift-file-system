@@ -108,10 +108,10 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsDirDaclTests {
         (.callbackAllowSelf, .overwrite, false),
         (.objDenyInheritOnly, .overwrite, false),
         (.readOnly, .skip, true),
-    ] as [(CopyTests.ExistingDirectoryDaclFixture, FileOperationOptions.CopyTargetExistOption, Bool)])
+    ] as [(CopyTests.ExistingDirectoryDaclFixture, ExistingTargetOption, Bool)])
     func `Entering an existing directory widens its DACL only when the copy needs more than it grants`(
         fixture: CopyTests.ExistingDirectoryDaclFixture,
-        existingTarget: FileOperationOptions.CopyTargetExistOption,
+        existingTarget: ExistingTargetOption,
         widened: Bool
     ) throws {
 

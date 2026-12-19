@@ -140,7 +140,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
         case existingSkip
 
 
-        var existingTarget: FileOperationOptions.CopyTargetExistOption {
+        var existingTarget: ExistingTargetOption {
             self == .existingSkip ? .skip : .overwrite
         }
 
@@ -186,7 +186,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
         .default,
         .all,
         .default.subtracting(.permissions),
-    ] as [FileOperationOptions.MetadataCopyOptions]
+    ] as [MetadataCopyOptions]
 
 
     /// Makes the source copied in `layout`, and returns it with the relative path in it of the item `source`
@@ -390,7 +390,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
 
     /// Each source under the fixture with an OWNER RIGHTS entry alone and under the one with a conditional allow entry,
     /// and the links, with and without a named stream, under the latter, in every layout with every set of options.
-    static var nativeCreationArguments: [(Fixture, Source, Layout, FileOperationOptions.MetadataCopyOptions)] {
+    static var nativeCreationArguments: [(Fixture, Source, Layout, MetadataCopyOptions)] {
         let fixturesAndSources = [
             (.ownerRightsOnly, .file),
             (.ownerRightsOnly, .streamFile),
@@ -415,7 +415,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
 
     /// Each fixture refusing the current user adding entries to new directories, or writing data to new files, in
     /// every layout with every set of options.
-    static var refusingFixtureArguments: [(Fixture, Layout, FileOperationOptions.MetadataCopyOptions)] {
+    static var refusingFixtureArguments: [(Fixture, Layout, MetadataCopyOptions)] {
         ([.objectDeny, .readOnlyOwnerRights, .plainDeny] as [Fixture]).flatMap { fixture in
             Layout.allCases.flatMap { layout in
                 metadataOptions.map { (fixture, layout, $0) }
@@ -434,7 +434,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
         fixture: Fixture,
         source: Source,
         layout: Layout,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let (src, item) = try makeSource(source, for: layout)
@@ -477,7 +477,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
     func `A file whose inherited DACL refuses it FILE_WRITE_DATA under an OWNER RIGHTS restriction is copied and reported for its named stream`(
         fixture: Fixture,
         layout: Layout,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let (src, item) = try makeSource(.streamFile, for: layout)
@@ -520,7 +520,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
     func `A directory whose inherited DACL refuses adding entries under an OWNER RIGHTS restriction is created and each of its entries is reported for its contents`(
         fixture: Fixture,
         layout: Layout,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let (src, _) = try makeSource(.tree, for: layout)
@@ -576,7 +576,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
     @Test(arguments: [.file, .emptyDirectory, .tree] as [Source], metadataOptions)
     func `An item under an OWNER RIGHTS restriction whose parent DACL cannot be read gets the DACL a natively created item gets without a report`(
         source: Source,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let (src, _) = try makeSource(source, for: .newInParent)
@@ -616,11 +616,11 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
     // logon session where there is one).
     @Test(
         arguments: [.file, .emptyDirectory] as [Source],
-        [.default, .all] as [FileOperationOptions.MetadataCopyOptions]
+        [.default, .all] as [MetadataCopyOptions]
     )
     func `An item whose parent DACL cannot be read is created with the placeholder DACL and reported for its permissions`(
         source: Source,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let (src, _) = try makeSource(source, for: .newInParent)
@@ -734,8 +734,8 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
 extension FileSystemAPITests.CopyTests.NewItemDaclTests {
 
     /// Each entry with the tree and the file with a named stream, in every layout, with and without `.permissions`.
-    static var misjudgedEntryArguments: [(MisjudgedEntry, Source, Layout, FileOperationOptions.MetadataCopyOptions)] {
-        let options = [.default, .default.subtracting(.permissions)] as [FileOperationOptions.MetadataCopyOptions]
+    static var misjudgedEntryArguments: [(MisjudgedEntry, Source, Layout, MetadataCopyOptions)] {
+        let options = [.default, .default.subtracting(.permissions)] as [MetadataCopyOptions]
         return MisjudgedEntry.allCases.flatMap { entry in
             ([.tree, .streamFile] as [Source]).flatMap { source in
                 Layout.allCases.flatMap { layout in
@@ -756,7 +756,7 @@ extension FileSystemAPITests.CopyTests.NewItemDaclTests {
         entry: MisjudgedEntry,
         source: Source,
         layout: Layout,
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let (src, item) = try makeSource(source, for: layout)

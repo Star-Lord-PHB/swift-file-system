@@ -82,7 +82,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityUpdateAccessTests {
             case .resourceAttributes:   .init(resourceAttributes: .replace(attributes))
             case .accessFilters:        .init(accessFilters: .replace(filters))
             case .dacl:                 .init(dacl: .replace(restrictedDacl))
-        } as FileOperationOptions.WindowsSecurityInfoUpdateRequest
+        } as WindowsSecurityInfoUpdateRequest
         try fileSystem.setSecurityInfo(forItemAt: path, with: request, followSymlink: followSymlink)
 
     }

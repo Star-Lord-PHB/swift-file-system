@@ -10,7 +10,7 @@ import SwiftFileSystem
 
 extension FileSystemAPITests.CopyTests {
 
-    /// The owner and group the copy gives directories with ``FileOperationOptions/MetadataCopyOptions/ownership``:
+    /// The owner and group the copy gives directories with ``MetadataCopyOptions/ownership``:
     /// whole trees, new directories under a parent whose inheritable entries grant no `WRITE_OWNER` or no
     /// `READ_CONTROL`, a system directory whose owner may not be assigned, the existing directories of `.overwrite`
     /// and `.skip`, and an abort.
@@ -185,9 +185,9 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         ([.ownership], .plain),
         (.all, .explicitEntry),
         (.all, .alternateDataStream),
-    ] as [(FileOperationOptions.MetadataCopyOptions, NewDirSource)])
+    ] as [(MetadataCopyOptions, NewDirSource)])
     func `A new directory takes the owner and group of its source`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         source: NewDirSource
     ) throws {
 
@@ -222,9 +222,9 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         ([.ownership], .plain),
         (.all, .explicitEntry),
         (.all, .alternateDataStream),
-    ] as [(FileOperationOptions.MetadataCopyOptions, NewDirSource)])
+    ] as [(MetadataCopyOptions, NewDirSource)])
     func `A new directory takes the group of its source under a parent whose inheritable entry grants only Modify`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         source: NewDirSource
     ) throws {
 
@@ -353,9 +353,9 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
 
 extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
 
-    @Test(arguments: [[.ownership], .all] as [FileOperationOptions.MetadataCopyOptions], ExistingDir.allCases)
+    @Test(arguments: [[.ownership], .all] as [MetadataCopyOptions], ExistingDir.allCases)
     func `Merging into an existing directory leaves its security descriptor unchanged`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         existing: ExistingDir
     ) throws {
 
@@ -455,14 +455,14 @@ extension FileSystemAPITests.CopyTests.DirOwnershipCopyTests {
         (.all, [.copyPermissions, .copyOwnership], .overwrite),
         (.all, [.copyPermissions, .copyOwnership], .skip),
     ] as [(
-        FileOperationOptions.MetadataCopyOptions,
+        MetadataCopyOptions,
         [RecursiveCopyResult.ItemOperation],
-        FileOperationOptions.CopyTargetExistOption
+        ExistingTargetOption
     )])
     func `A merged or skipped directory whose source denies READ_CONTROL is reported for each selected security option and keeps its security descriptor`(
-        metadata: FileOperationOptions.MetadataCopyOptions,
+        metadata: MetadataCopyOptions,
         operations: [RecursiveCopyResult.ItemOperation],
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeDirectory(at: "src")

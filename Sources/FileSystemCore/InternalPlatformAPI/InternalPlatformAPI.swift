@@ -104,7 +104,7 @@ package enum InternalPlatformAPI {
     
     package static func identity(
         forAccountName name: String,
-        resolvePreference: PlatformIdentity.AccountNameResolvePreference = .preferUser
+        resolvePreference: AccountNameResolvePreference = .preferUser
     ) throws(LowLevelError) -> PlatformIdentity? {
         
         #if canImport(WinSDK)

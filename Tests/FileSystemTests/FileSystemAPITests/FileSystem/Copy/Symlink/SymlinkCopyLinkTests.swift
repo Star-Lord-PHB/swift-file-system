@@ -167,11 +167,11 @@ extension FileSystemAPITests.CopyTests.SymlinkCopyLinkTests {
 
 
     @Test(
-        arguments: [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption],
+        arguments: [.overwrite, .skip, .error] as [ExistingTargetOption],
                    SrcLinkKind.allCases
     )
     func `Copies to a missing destination regardless of existing-target option`(
-        option: FileOperationOptions.CopyTargetExistOption,
+        option: ExistingTargetOption,
         srcKind: SrcLinkKind
     ) throws {
 

@@ -2,6 +2,42 @@ import PlatformCLib
 
 
 
+/// The access that a file handle needs to read or write metadata
+///
+/// It only has an effect on Windows. There a handle reads or writes metadata only with the matching access, so a handle
+/// without it is reopened with it. On other platforms the handle is used as it is.
+public struct MetadataHandleAccess: OptionSet, Sendable {
+    public let accessMask: WindowsAccessMask
+    public var rawValue: WindowsAccessMask.RawValue {
+        accessMask.rawValue
+    }
+    public init(rawValue: WindowsAccessMask.RawValue) {
+        self.accessMask = .init(rawValue: rawValue)
+    }
+    package init(accessMask: WindowsAccessMask) {
+        self.accessMask = accessMask
+    }
+    /// The access for each kind of metadata on Windows
+    public enum Windows {
+        /// Access mode for reading file attributes
+        public static var readAttributes: MetadataHandleAccess { .init(accessMask: .readAttributes) }
+        /// Access mode for reading file security descriptor
+        public static var readControl: MetadataHandleAccess { .init(accessMask: .readControl) }
+        /// Access mode for writing file attributes
+        public static var writeAttributes: MetadataHandleAccess { .init(accessMask: .writeAttributes) }
+        /// Access mode for writing file security descriptor
+        public static var writeDAC: MetadataHandleAccess { .init(accessMask: .writeDAC) }
+        /// Access mode for writing file owner
+        public static var writeOwner: MetadataHandleAccess { .init(accessMask: .writeOwner) }
+        /// Access mode for reading and writing SACL
+        public static var accessSystemSecurity: MetadataHandleAccess { .init(accessMask: .accessSystemSecurity) }
+    }
+    /// Option namespace for Windows
+    public static var windows: Windows.Type { Windows.self }
+}
+
+
+
 /// An ``UnsafeSystemHandle`` with what is known about its open.
 public struct UnsafeHandleContext: ~Copyable {
 
@@ -100,7 +136,7 @@ public struct UnsafeHandleContext: ~Copyable {
     ///
     /// - Seealso: ``View/withUnsafeMetadataHandle(requiringAccess:_:)``
     public func withUnsafeMetadataHandle<R: ~Copyable>(
-        requiringAccess metadataAccess: FileOperationOptions.MetadataHandleAccess,
+        requiringAccess metadataAccess: MetadataHandleAccess,
         _ body: (borrowing UnsafeSystemHandle) throws(LowLevelError) -> R
     ) throws(LowLevelError) -> R {
         try view.withUnsafeMetadataHandle(requiringAccess: metadataAccess, body)
@@ -184,7 +220,7 @@ extension UnsafeHandleContext {
         /// way the open did, following reparse points or not as ``OpenInfo/windowsOpenReparsePoint`` tells; when that
         /// isn't known, the reopen decides from the reparse tag of the item.
         public func withUnsafeMetadataHandle<R: ~Copyable>(
-            requiringAccess metadataAccess: FileOperationOptions.MetadataHandleAccess,
+            requiringAccess metadataAccess: MetadataHandleAccess,
             _ body: (borrowing UnsafeSystemHandle) throws(LowLevelError) -> R
         ) throws(LowLevelError) -> R {
 

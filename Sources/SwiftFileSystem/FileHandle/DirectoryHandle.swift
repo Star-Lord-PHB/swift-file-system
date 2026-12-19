@@ -25,7 +25,7 @@ extension DirectoryHandle {
     /// - Parameters:
     ///   - path: The path of the directory to open.
     ///   - options: The options for opening the directory handle.
-    public init(forDirAt path: FilePath, options: FileOperationOptions.OpenForDirectory = .init()) throws(PlatformError) { 
+    public init(forDirAt path: FilePath, options: FileHandleOpenOptions.Directory = .init()) throws(PlatformError) { 
 
         let systemOpenOptions = UnsafeSystemHandle.OpenOptions(
             access: .readOnly, 
@@ -53,7 +53,7 @@ extension DirectoryHandle {
     }
 
 
-    public func entries(options: FileOperationOptions.DirectoryTraversalOption = []) throws(PlatformError) -> [DirectoryEntry] {
+    public func entries(options: DirectoryEnumerationOptions = []) throws(PlatformError) -> [DirectoryEntry] {
         var iterator = self.entrySequence(options: options).makeIterator()
         var results = [DirectoryEntry]()
         while let entryResult = try iterator.next() {
@@ -65,7 +65,7 @@ extension DirectoryHandle {
 
     /// Returns a sequence for enumerating the direct entries of the directory.
     @_lifetime(borrow self)
-    public func entrySequence(options: FileOperationOptions.DirectoryTraversalOption = []) -> EntrySequence {
+    public func entrySequence(options: DirectoryEnumerationOptions = []) -> EntrySequence {
         return .init(unsafeSystemHandle: context.systemHandle, path: path, options: options)
     }
 
@@ -104,14 +104,14 @@ extension DirectoryHandle {
         /// The path of the directory being enumerated.
         public let path: FilePath
         /// The options for enumerating the directory entries.
-        public let options: FileOperationOptions.DirectoryTraversalOption
+        public let options: DirectoryEnumerationOptions
 
 
         @_lifetime(borrow unsafeSystemHandle)
         package init(
             unsafeSystemHandle: borrowing UnsafeSystemHandle, 
             path: FilePath, 
-            options: FileOperationOptions.DirectoryTraversalOption = []
+            options: DirectoryEnumerationOptions = []
         ) {
             self.handle = unsafeSystemHandle.unownedHandle()
             self.path = path
@@ -132,7 +132,7 @@ extension DirectoryHandle {
 
         private enum State: ~Copyable, ~Escapable {
 
-            case ready(UnsafeUnownedSystemHandle, FilePath, FileOperationOptions.DirectoryTraversalOption)
+            case ready(UnsafeUnownedSystemHandle, FilePath, DirectoryEnumerationOptions)
             case opened(DirectoryEntryDirectEnumerator)
             case ended(FilePath)
 
@@ -195,7 +195,7 @@ extension DirectoryHandle {
         package init(
             unsafeSystemHandle: UnsafeUnownedSystemHandle, 
             path: FilePath, 
-            options: FileOperationOptions.DirectoryTraversalOption = []
+            options: DirectoryEnumerationOptions = []
         ) {
             self.state = .ready(unsafeSystemHandle, path, options)
         }

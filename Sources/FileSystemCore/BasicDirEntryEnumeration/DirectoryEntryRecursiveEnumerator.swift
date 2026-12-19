@@ -46,7 +46,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
     #endif
 
     package let rootPath: FilePath
-    package let options: FileOperationOptions.DirectoryTraversalOption
+    package let options: DirectoryEnumerationOptions
     package let delayStreamClose: Bool
 
     package private(set) var ended: Bool = false
@@ -109,7 +109,7 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
     }
 
 
-    package init(path: FilePath, options: FileOperationOptions.DirectoryTraversalOption = [], delayStreamClose: Bool = false) {
+    package init(path: FilePath, options: DirectoryEnumerationOptions = [], delayStreamClose: Bool = false) {
         self.rootPath = path
         self.options = options
         self.delayStreamClose = delayStreamClose

@@ -55,7 +55,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
 
     func withUnsafeSystemHandleForMetadata<R: ~Copyable>(
-        requiringAccess metadataAccess: FileOperationOptions.MetadataHandleAccess,
+        requiringAccess metadataAccess: MetadataHandleAccess,
         operation: PlatformError.Operation,
         _ body: (borrowing UnsafeSystemHandle) throws(LowLevelError) -> R
     ) throws(PlatformError) -> R {
@@ -181,7 +181,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// - Parameter members: The members of the security descriptor to retrieve. 
     ///                      Defaults to all members except the audit entries.
     public func securityInfo(
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries
+        querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries
     ) throws(PlatformError) -> WindowsRawSecurityDescriptor {
         let flags = members.securityInfoFlags
         return try withUnsafeSystemHandleForMetadata(
@@ -196,8 +196,8 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Updates the Windows security descriptor of the item referred by this handle.
     /// - Parameter request: Which members of the security descriptor to update and how.
     /// 
-    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoUpdateRequest``
-    public func setSecurityInfo(_ request: FileOperationOptions.WindowsSecurityInfoUpdateRequest) throws(PlatformError) {
+    /// - Seealso: ``WindowsSecurityInfoUpdateRequest``
+    public func setSecurityInfo(_ request: WindowsSecurityInfoUpdateRequest) throws(PlatformError) {
         try request.withSetSecurityInfoArguments { (flags, dacl, sacl, owner, group) throws(PlatformError) in
             guard !flags.isEmpty else { return }
             try withUnsafeSystemHandleForMetadata(
@@ -263,7 +263,7 @@ public protocol SeekableFileHandleProtocol: ~Copyable, ~Escapable, FileHandlePro
     ///   - whence: The relative starting point for the offset.
     /// - Returns: The new position of the file pointer after seeking.
     @discardableResult
-    func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence) throws(PlatformError) -> Int64
+    func seek(to offset: Int64, relativeTo whence: SeekWhence) throws(PlatformError) -> Int64
 
     /// Gets the current position of the file pointer, relative to the beginning of the file.
     var currentOffset: Int64 { get throws(PlatformError) }
@@ -275,7 +275,7 @@ public protocol SeekableFileHandleProtocol: ~Copyable, ~Escapable, FileHandlePro
 extension SeekableFileHandleProtocol where Self: ~Copyable & ~Escapable & SystemHandleSupportedFileHandleProtocol {
 
     @discardableResult
-    public func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence) throws(PlatformError) -> Int64 {
+    public func seek(to offset: Int64, relativeTo whence: SeekWhence) throws(PlatformError) -> Int64 {
         return try withUnsafeSystemHandle(operation: .seekHandle(originalPath: path)) { (handle) throws(LowLevelError) in
             try handle.seek(to: offset, from: whence)
         }

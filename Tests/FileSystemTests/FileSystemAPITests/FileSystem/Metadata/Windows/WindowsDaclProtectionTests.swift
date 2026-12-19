@@ -75,11 +75,11 @@ extension FileSystemAPITests.MetadataTests.WindowsDaclProtectionTests {
             (false, .noChange, false),
             (false, .protected, true),
             (false, .unprotected, false)
-        ] as [(Bool, FileOperationOptions.WindowsAclProtectionUpdateRequest, Bool)]
+        ] as [(Bool, WindowsSecurityInfoUpdateRequest.AclProtectionUpdateRequest, Bool)]
     )
     func `Replacing the DACL leaves it protected as requested`(
         initiallyProtected: Bool,
-        protection: FileOperationOptions.WindowsAclProtectionUpdateRequest,
+        protection: WindowsSecurityInfoUpdateRequest.AclProtectionUpdateRequest,
         expectedProtected: Bool
     ) throws {
 

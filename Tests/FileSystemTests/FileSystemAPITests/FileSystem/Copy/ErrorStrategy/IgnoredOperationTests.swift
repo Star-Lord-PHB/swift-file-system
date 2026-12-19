@@ -105,7 +105,7 @@ extension FileSystemAPITests.CopyTests.IgnoredOperationTests {
         isIgnored: Bool
     ) {
 
-        let strategy = FileOperationOptions.RecursiveCopyAbortOnErrorStrategy.abortOnError(
+        let strategy = RecursiveCopyAbortOnErrorStrategy.abortOnError(
             ignoringErrorsOf: [.copyTimes, .copyOwnership]
         )
 
@@ -132,7 +132,7 @@ extension FileSystemAPITests.CopyTests.IgnoredOperationTests {
         isIgnored: Bool
     ) {
 
-        let strategy = FileOperationOptions.RecursiveCopyCollectAndThrowStrategy.collectAndThrow(
+        let strategy = RecursiveCopyCollectAndThrowStrategy.collectAndThrow(
             ignoringErrorsOf: [.copyTimes, .copyOwnership]
         )
 
@@ -159,7 +159,7 @@ extension FileSystemAPITests.CopyTests.IgnoredOperationTests {
         isIgnored: Bool
     ) {
 
-        let strategy = FileOperationOptions.RecursiveCopyCollectAndReturnStrategy.collectAndReturn(
+        let strategy = RecursiveCopyCollectAndReturnStrategy.collectAndReturn(
             ignoringErrorsOf: [.copyTimes, .copyOwnership]
         )
 

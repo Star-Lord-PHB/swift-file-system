@@ -5,8 +5,8 @@ import SwiftFileSystem
 import PlatformCLib
 
 
-private typealias Request = FileOperationOptions.WindowsSecurityInfoUpdateRequest
-private typealias Flags = FileOperationOptions.WindowsSecurityInfoFlags
+private typealias Request = WindowsSecurityInfoUpdateRequest
+private typealias Flags = WindowsSecurityInfoFlags
 
 /// One entry of every kind a SACL may hold, including the process trust label, which no member of
 /// the request writes.
@@ -150,7 +150,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityRequestLoweringTests {
     )
     func `Lowering flags the updated members and the protection`(
         _ shape: Shape,
-        _ expected: FileOperationOptions.WindowsSecurityInfoFlags
+        _ expected: WindowsSecurityInfoFlags
     ) {
 
         let flags = shape.withRequest { request in

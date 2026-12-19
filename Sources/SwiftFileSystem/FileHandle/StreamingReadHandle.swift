@@ -39,7 +39,7 @@ extension StreamingReadHandle {
     ///   - options: The options for opening the file handle.
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForStreaming = .init()
+        options: FileHandleOpenOptions.Streaming = .init()
     ) throws(PlatformError) {
         self.init(
             unsafeHandleContext: try .openForStreaming(at: path, access: .readOnly, options: options),

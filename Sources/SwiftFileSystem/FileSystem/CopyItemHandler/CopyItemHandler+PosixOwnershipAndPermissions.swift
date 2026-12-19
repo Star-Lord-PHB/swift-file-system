@@ -135,11 +135,11 @@ extension CopyItemHandler {
     /// Writes the owner, group and mode of the source to a regular file or a symbolic link of the copy, through
     /// `readInfoOperation`, `writeOwnershipOperation` and `writeModeOperation`, and reports what is not copied.
     ///
-    /// - The owner and group, with ``FileOperationOptions/MetadataCopyOptions/ownership``: only the fields that differ
+    /// - The owner and group, with ``MetadataCopyOptions/ownership``: only the fields that differ
     ///   are written, a chown clearing set-ID bits and pushing the change time even when nothing changes, and they
     ///   are read back. A failed call or read, or an identity read back that is not the source's (a volume ignoring
     ///   owners returns success), is reported once with ``RecursiveCopyResult/ItemOperation/copyOwnership``.
-    /// - The mode, with ``FileOperationOptions/MetadataCopyOptions/permissions``: the mode of the source, without its
+    /// - The mode, with ``MetadataCopyOptions/permissions``: the mode of the source, without its
     ///   set-user-ID and set-group-ID unless the owner and group read back are those of the source. It is written
     ///   through ``writeModeRetryingSpecialBits(_:currentMode:writeModeOperation:)``, and not at all when the item
     ///   already has it. When it has special bits and is written, it is read back, since special bits may be dropped
@@ -285,7 +285,7 @@ extension CopyItemHandler {
     /// with ``RecursiveCopyResult/ItemOperation/copyOwnership`` and with
     /// ``RecursiveCopyResult/ItemOperation/copyPermissions``.
     ///
-    /// `srcPermissions` is the mode of the source when ``FileOperationOptions/MetadataCopyOptions/permissions`` is
+    /// `srcPermissions` is the mode of the source when ``MetadataCopyOptions/permissions`` is
     /// selected and the directory is not skipped, and `ownership` the owner and group to give the directory, `nil` to
     /// leave them. `dirPermissionsState` is what entering the directory did to its mode, and `isExistingDir` whether
     /// the directory was there before the copy.
@@ -502,7 +502,7 @@ extension CopyItemHandler {
     /// instead: Linux and Android use it relative to the `O_PATH` descriptor they hold (`"."`), for a directory an
     /// abort leaves on the stack and for one that cannot be reopened for reading at its commit.
     ///
-    /// When ``FileOperationOptions/MetadataCopyOptions/permissions`` is selected (`srcMetadata.permissions` is set),
+    /// When ``MetadataCopyOptions/permissions`` is selected (`srcMetadata.permissions` is set),
     /// the commit is gone through as usual, owner and group included
     /// (``_writePosixDirOwnershipAndPermissions(srcPermissions:ownership:dirPermissionsState:isExistingDir:readInfoOperation:writeOwnershipOperation:writeModeOperation:)``).
     /// Otherwise, as for a skipped directory, the owner and group are left, and only the owner bits added on entry

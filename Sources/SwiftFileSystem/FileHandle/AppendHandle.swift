@@ -38,10 +38,10 @@ extension AppendHandle {
     ///              the Posix permissions to Windows DACL with best effort. If more fine-grained control is 
     ///              required, use the overloads that accept Windows security descriptors.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: FilePermissions? = nil
     ) throws(PlatformError) {
 
@@ -81,10 +81,10 @@ extension AppendHandle {
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
     ///                          file. An open that doesn't create the file ignores it.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: WindowsRawSecurityDescriptor.View
     ) throws(PlatformError) {
         try self.init(path: path, options: options, creationPermissions: .securityDescriptor(creationPermissions))
@@ -98,10 +98,10 @@ extension AppendHandle {
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
     ///                          file. An open that doesn't create the file ignores it.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: borrowing WindowsRawSecurityDescriptor
     ) throws(PlatformError) {
         try self.init(
@@ -114,7 +114,7 @@ extension AppendHandle {
 
     private init(
         path: FilePath,
-        options: FileOperationOptions.OpenForWriting,
+        options: FileHandleOpenOptions.Writing,
         creationPermissions: WindowsCreationPermissions
     ) throws(PlatformError) {
 

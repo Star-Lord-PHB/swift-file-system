@@ -77,9 +77,9 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
 
     // A directory root otherwise pauses after its first step, with the copy of its entries ahead. Onto
     // itself the copy ends in that step, at the existing target found to be the source root.
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `A directory copied onto itself completes in its first step without errors`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeFixture(
@@ -172,11 +172,11 @@ extension FileSystemAPITests.CopyTests.CopySessionStepTests {
     // new: with `.error` an existing one would be reported itself, and the file never reached.
     @Test(
         arguments: FilePosition.allCases,
-        [.overwrite, .skip, .error] as [FileOperationOptions.CopyTargetExistOption]
+        [.overwrite, .skip, .error] as [ExistingTargetOption]
     )
     func `A target that appears before the last step is handled by the existing-target option`(
         position: FilePosition,
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let chunk = CopyTests.contentCopyChunkSize

@@ -5,9 +5,9 @@ import SystemPackage
 /// The result of a recursive copy, as its error strategy gets it
 ///
 /// When the copy has ended, it passes this result to
-/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/reportResult(_:)``.
-/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
-/// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` return it from the
+/// ``RecursiveCopyErrorStrategyProtocol/reportResult(_:)``.
+/// ``RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
+/// ``RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` return it from the
 /// copy.
 ///
 /// - Seealso: [Error Handling](<doc:RecursiveCopy#Error-Handling>)
@@ -33,7 +33,7 @@ public struct RecursiveCopyResult: Sendable, Equatable, Hashable {
         itemErrors.map { .init(srcRootPath: srcRootPath, dstRootPath: dstRootPath, errors: $0) }
     }
 
-    /// Throws what ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws
+    /// Throws what ``RecursiveCopyErrorStrategyProtocol/collectAndThrow`` throws
     ///
     /// It throws a ``PlatformError`` when the copy was cancelled or has errors, and returns otherwise. The error has
     /// the operation ``PlatformError/Operation/recursiveCopy(srcRootPath:dstRootPath:)``. Its kind is
@@ -180,9 +180,9 @@ extension RecursiveCopyResult {
 
     /// A set of steps of copying an item
     ///
-    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``,
-    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` and
-    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` ignore the
+    /// ``RecursiveCopyErrorStrategyProtocol/abortOnError(ignoringErrorsOf:)``,
+    /// ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` and
+    /// ``RecursiveCopyErrorStrategyProtocol/collectAndReturn(ignoringErrorsOf:)`` ignore the
     /// failures of the steps in this set.
     ///
     /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)
@@ -260,8 +260,8 @@ extension RecursiveCopyResult {
 
     /// The errors of a recursive copy, as one `Error`
     ///
-    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow`` and
-    /// ``FileOperationOptions/RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` throw a
+    /// ``RecursiveCopyErrorStrategyProtocol/collectAndThrow`` and
+    /// ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)`` throw a
     /// ``PlatformError`` whose underlying error is this report.
     ///
     /// - Seealso: [Error Strategies](<doc:RecursiveCopy#Error-Strategies>)

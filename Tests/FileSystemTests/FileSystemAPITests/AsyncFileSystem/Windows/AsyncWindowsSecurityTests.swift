@@ -158,7 +158,7 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
     func `securityInfo forwards the queried members`() async throws {
 
         let path = try workspace.makeFile(at: "file")
-        let members = .owner as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = .owner as WindowsSecurityInfoMembers
 
         let descriptor = try await asyncFileSystem.securityInfo(ofItemAt: path, querying: members)
 

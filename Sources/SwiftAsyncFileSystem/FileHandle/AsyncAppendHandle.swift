@@ -34,11 +34,11 @@ public struct AsyncAppendHandle
     ///              the Posix permissions to Windows DACL with best effort. If more fine-grained control is 
     ///              required, use the overloads that accept Windows security descriptors.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     @concurrent
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: FilePermissions? = nil,
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) async throws(PlatformError) {
@@ -61,11 +61,11 @@ public struct AsyncAppendHandle
     ///                          file. An open that doesn't create the file ignores it.
     ///   - executor: The executor for executing the IO operations
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     @concurrent
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: WindowsRawSecurityDescriptor.View,
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) async throws(PlatformError) {
@@ -87,11 +87,11 @@ public struct AsyncAppendHandle
     ///                          file. An open that doesn't create the file ignores it.
     ///   - executor: The executor for executing the IO operations
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     @concurrent
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: borrowing WindowsRawSecurityDescriptor,
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) async throws(PlatformError) {

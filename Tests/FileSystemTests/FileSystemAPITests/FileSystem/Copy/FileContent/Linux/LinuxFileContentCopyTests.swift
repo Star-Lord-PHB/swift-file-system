@@ -24,7 +24,7 @@ extension FileSystemAPITests.CopyTests {
         typealias Support = FileSystemAPITests.Support
         typealias CopyTests = FileSystemAPITests.CopyTests
         typealias ContentCopyMechanism = CopyItemHandler<
-            FileOperationOptions.RecursiveCopyCollectAndReturnStrategy
+            RecursiveCopyCollectAndReturnStrategy
         >.CopyItemContentContext.ContentCopyMechanism
 
         let workspace: Support.Workspace

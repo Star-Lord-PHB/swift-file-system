@@ -21,13 +21,13 @@ public struct AsyncDirectoryEntryRecursiveSequence: Sendable {
 
     /// The path of the directory to traverse.
     public var path: FilePath { syncSequence.path }
-    /// The options for directory traversal.
-    public var options: FileOperationOptions.DirectoryTraversalOption { syncSequence.options }
+    /// The options for enumerating the entries.
+    public var options: DirectoryEnumerationOptions { syncSequence.options }
 
 
     public init(
         dirAt path: FilePath, 
-        options: FileOperationOptions.DirectoryTraversalOption = [], 
+        options: DirectoryEnumerationOptions = [], 
         batchCount: Int = defaultBatchCount, 
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) {

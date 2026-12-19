@@ -35,7 +35,7 @@ extension FileSystemAPITests.CopyTests {
 extension FileSystemAPITests.CopyTests.CancellationReportingTests {
 
     /// A handler whose token is already cancelled, for the strategy comparison below.
-    private func makeCancelledHandler<S: CopyTests.CopyErrorStrategy>(
+    private func makeCancelledHandler<S: RecursiveCopyErrorStrategyProtocol>(
         src: FilePath,
         dst: FilePath,
         errorStrategy: S

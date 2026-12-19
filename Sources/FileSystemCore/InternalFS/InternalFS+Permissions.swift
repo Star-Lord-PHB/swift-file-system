@@ -7,7 +7,7 @@ extension InternalFS {
     
     package static func canAccess(
         itemAt path: FilePath,
-        for accessMode: FileOperationOptions.FileAccessMode = [.read, .write],
+        for accessMode: AccessCheckMode = [.read, .write],
         followSymlink: Bool
     ) throws(LowLevelError) -> Bool {
         
@@ -88,7 +88,7 @@ extension InternalFS {
 
     package static func setSecurityInfo(
         forItemAt path: FilePath, 
-        flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        flags: WindowsSecurityInfoFlags,
         dacl: WindowsRawAcl.View?, 
         sacl: WindowsRawAcl.View?, 
         owner: WindowsSid?, 
@@ -130,7 +130,7 @@ extension InternalFS {
 
     package static func getSecurityInfo(
         forItemAt path: FilePath,
-        flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        flags: WindowsSecurityInfoFlags,
         followSymlink: Bool
     ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
@@ -173,7 +173,7 @@ extension InternalFS {
 
     package static func getFileSecurity(
         forItemAt path: FilePath,
-        flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        flags: WindowsSecurityInfoFlags,
         followSymlink: Bool
     ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
         
@@ -221,7 +221,7 @@ extension InternalFS {
 
     package static func setFileSecurity(
         forItemAt path: FilePath, 
-        flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        flags: WindowsSecurityInfoFlags,
         descriptor: WindowsRawSecurityDescriptor.View,
         followSymlink: Bool
     ) throws(LowLevelError) {
@@ -373,7 +373,7 @@ extension InternalFS {
         
         #if canImport(WinSDK)
         
-        var flags = [] as FileOperationOptions.WindowsSecurityInfoFlags
+        var flags = [] as WindowsSecurityInfoFlags
         if owner != nil {
             flags.insert(.owner)
         }

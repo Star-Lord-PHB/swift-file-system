@@ -16,7 +16,7 @@ public protocol PlatformAccountSystemProtocol: Sendable {
     ///                        name.
     func identity(
         forAccountName name: String,
-        resolvePreference: PlatformIdentity.AccountNameResolvePreference
+        resolvePreference: AccountNameResolvePreference
     ) throws(PlatformError) -> PlatformIdentity?
 
     /// Gets the identity of the current process.

@@ -5,8 +5,8 @@ import SwiftFileSystem
 import PlatformCLib
 
 
-private typealias Members = FileOperationOptions.WindowsSecurityInfoMembers
-private typealias Flags = FileOperationOptions.WindowsSecurityInfoFlags
+private typealias Members = WindowsSecurityInfoMembers
+private typealias Flags = WindowsSecurityInfoFlags
 
 
 
@@ -35,7 +35,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
         ] as [(Members, DWORD)]
     )
     func `Query members map to native security information`(
-        _ member: FileOperationOptions.WindowsSecurityInfoMembers,
+        _ member: WindowsSecurityInfoMembers,
         _ rawValue: DWORD
     ) {
 
@@ -103,7 +103,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
         ] as [(Flags, WindowsAccessMask)]
     )
     func `Querying needs read control, and access system security for the audit entries`(
-        _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        _ flags: WindowsSecurityInfoFlags,
         _ access: WindowsAccessMask
     ) {
 
@@ -154,7 +154,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSecurityInfoFlagTests {
         ] as [(Flags, WindowsAccessMask, WindowsAccessMask)]
     )
     func `Updating needs the access of each updated member`(
-        _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        _ flags: WindowsSecurityInfoFlags,
         _ kernelObjectSecurityAccess: WindowsAccessMask,
         _ securityInfoAccess: WindowsAccessMask
     ) {

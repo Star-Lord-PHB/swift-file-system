@@ -35,7 +35,7 @@ extension AsyncPlatformAccountSystem {
     @concurrent
     public func identity(
         forAccountName name: String,
-        resolvePreference: PlatformIdentity.AccountNameResolvePreference = .preferUser
+        resolvePreference: AccountNameResolvePreference = .preferUser
     ) async throws(PlatformError) -> PlatformIdentity? {
         return try await executor.runCancellable { () throws(PlatformError) in
             try self.syncAccountSystem.identity(forAccountName: name, resolvePreference: resolvePreference)

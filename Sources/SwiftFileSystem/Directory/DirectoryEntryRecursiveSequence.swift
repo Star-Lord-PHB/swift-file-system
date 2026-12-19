@@ -10,11 +10,11 @@ public struct DirectoryEntryRecursiveSequence: Sendable {
 
     /// The path of the directory to traverse.
     public let path: FilePath
-    /// The options for directory traversal.
-    public let options: FileOperationOptions.DirectoryTraversalOption
+    /// The options for enumerating the entries.
+    public let options: DirectoryEnumerationOptions
 
 
-    public init(dirAt path: FilePath, options: FileOperationOptions.DirectoryTraversalOption = []) {
+    public init(dirAt path: FilePath, options: DirectoryEnumerationOptions = []) {
         self.path = path
         self.options = options
     }
@@ -42,7 +42,7 @@ extension DirectoryEntryRecursiveSequence {
         public var rootPath: FilePath { enumerator.rootPath }
         
 
-        public init(path: FilePath, options: FileOperationOptions.DirectoryTraversalOption = []) {
+        public init(path: FilePath, options: DirectoryEnumerationOptions = []) {
             self.enumerator = .init(path: path, options: options)
         }
 

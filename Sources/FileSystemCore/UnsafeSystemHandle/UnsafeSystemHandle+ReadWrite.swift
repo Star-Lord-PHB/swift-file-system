@@ -3,6 +3,54 @@ import PlatformCLib
 
 
 
+/// The point that a seek offset is relative to
+public enum SeekWhence: CInt {
+
+    /// Seek relative to the beginning of the file
+    case beginning
+    /// Seek relative to the current position in the file
+    case current
+    /// Seek relative to the end of the file
+    case end
+
+    public var rawValue: CInt {
+        #if canImport(WinSDK)
+        switch self {
+            case .beginning: WinSDK.FILE_BEGIN
+            case .current: WinSDK.FILE_CURRENT
+            case .end: WinSDK.FILE_END
+        }
+        #else 
+        switch self {
+            case .beginning: SEEK_SET
+            case .current: SEEK_CUR
+            case .end: SEEK_END
+        }
+        #endif
+    }
+
+    public init?(rawValue: CInt) {
+        #if canImport(WinSDK)
+        switch rawValue {
+            case WinSDK.FILE_BEGIN: self = .beginning
+            case WinSDK.FILE_CURRENT: self = .current
+            case WinSDK.FILE_END: self = .end
+            default: return nil
+        }
+        #else 
+        switch rawValue {
+            case SEEK_SET: self = .beginning
+            case SEEK_CUR: self = .current
+            case SEEK_END: self = .end
+            default: return nil
+        }
+        #endif
+    }
+    
+}
+
+
+
 extension UnsafeSystemHandle {
 
     /// Seeks the file pointer of this handle to the specified offset relative to the specified whence.
@@ -10,7 +58,7 @@ extension UnsafeSystemHandle {
     /// - Parameter whence: The reference point for the offset. Defaults to `.beginning
     /// - Returns: The new offset of the file pointer after seeking.
     @discardableResult
-    public func seek(to offset: Int64, from whence: FileOperationOptions.SeekWhence = .beginning) throws(LowLevelError) -> Int64 {
+    public func seek(to offset: Int64, from whence: SeekWhence = .beginning) throws(LowLevelError) -> Int64 {
 
         #if canImport(WinSDK)
 

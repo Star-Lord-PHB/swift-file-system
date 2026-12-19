@@ -214,9 +214,9 @@ extension ResourceLifetimeTests.OperationLeakTests {
     }
 
 
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `Copy merging into an existing tree does not leak resources`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         try Support.requireSymlinkCopyAvailable(in: workspace)
@@ -269,9 +269,9 @@ extension ResourceLifetimeTests.OperationLeakTests {
     // The copy ends at its root in its first step, once it has made the directory context and, on
     // Windows, opened the existing target, which is the source root. It reports nothing there, so
     // the test checks that the first step completes the copy.
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `Copy of a directory onto itself does not leak resources`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeFixture(at: "src", sampleTreeFixture)
@@ -339,9 +339,9 @@ extension ResourceLifetimeTests.OperationLeakTests {
 
     // The existing directory of the destination found to be the source root is left out, on Windows
     // once it has been opened.
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `Copy meeting its source root inside the destination does not leak resources`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let dst = try workspace.makeFixture(at: "dst", ["sub": ["sub": [:]]])

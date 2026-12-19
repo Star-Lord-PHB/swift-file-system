@@ -130,8 +130,8 @@ extension CopyItemHandler {
 
 
     /// Reads what the copy needs from the security descriptor of a source item in one read: the
-    /// DACL with ``FileOperationOptions/MetadataCopyOptions/permissions``, the owner and group with
-    /// ``FileOperationOptions/MetadataCopyOptions/ownership``. Returns the descriptor read, `nil` when nothing is to be
+    /// DACL with ``MetadataCopyOptions/permissions``, the owner and group with
+    /// ``MetadataCopyOptions/ownership``. Returns the descriptor read, `nil` when nothing is to be
     /// read or the read fails, and the owner and group of the source to write, neither when they are not to be copied,
     /// cannot be read, or the volume of the source stores none.
     ///
@@ -146,7 +146,7 @@ extension CopyItemHandler {
         let permissionCopyRequired = options.metadataCopyOptions.contains(.permissions)
         let ownershipCopyRequired = options.metadataCopyOptions.contains(.ownership) && windowsSrcVolumeStoresAcls()
 
-        var flags = [] as FileOperationOptions.WindowsSecurityInfoFlags
+        var flags = [] as WindowsSecurityInfoFlags
         if permissionCopyRequired { flags.insert(.dacl) }
         if ownershipCopyRequired { flags.insert([.owner, .group]) }
         guard !flags.isEmpty else { return .init() }
@@ -423,7 +423,7 @@ extension CopyItemHandler {
         group: WindowsSid?,
         daclOf sd: WindowsRawSecurityDescriptor.View?
     ) throws(LowLevelError) {
-        var flags = [] as FileOperationOptions.WindowsSecurityInfoFlags
+        var flags = [] as WindowsSecurityInfoFlags
         if owner != nil { flags.insert(.owner) }
         if group != nil { flags.insert(.group) }
         var descriptor = WindowsRawSecurityDescriptor(owner: owner, group: group)

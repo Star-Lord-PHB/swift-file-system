@@ -12,7 +12,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests {
     struct WindowsSecurityDescriptorSddlTests {
 
         typealias Support = FileSystemTestSupport
-        typealias Members = FileOperationOptions.WindowsSecurityInfoMembers
+        typealias Members = WindowsSecurityInfoMembers
 
         enum Format: CaseIterable {
             case absolute, selfRelative

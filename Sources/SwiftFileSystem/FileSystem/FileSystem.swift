@@ -107,11 +107,11 @@ extension FileSystem {
     public func moveItem(
         at srcPath: FilePath, 
         to dstPath: FilePath, 
-        onExistingTarget targetExistOption: FileOperationOptions.CopyTargetExistOption = .overwrite
+        onExistingTarget existingTarget: ExistingTargetOption = .overwrite
     ) throws(PlatformError) {
         do {
-            try InternalFS.rename(itemAt: srcPath, to: dstPath, replace: targetExistOption == .overwrite)
-        } catch let error where error.kind == .alreadyExists && targetExistOption == .skip {
+            try InternalFS.rename(itemAt: srcPath, to: dstPath, replace: existingTarget == .overwrite)
+        } catch let error where error.kind == .alreadyExists && existingTarget == .skip {
             return 
         } catch {
             throw PlatformError(
@@ -122,7 +122,7 @@ extension FileSystem {
     }
 
 
-    public func contentsOfDirectory(at path: FilePath, options: FileOperationOptions.DirectoryTraversalOption = []) throws(PlatformError) -> [DirectoryEntry] {
+    public func contentsOfDirectory(at path: FilePath, options: DirectoryEnumerationOptions = []) throws(PlatformError) -> [DirectoryEntry] {
         try DirectoryHandle(forDirAt: path).entries(options: options)
     }
 

@@ -28,8 +28,8 @@ extension FileSystemAPITests.MoveTests {
 
 extension FileSystemAPITests.MoveTests.MoveErrorTests {
 
-    @Test(arguments: [FileOperationOptions.CopyTargetExistOption.overwrite, .skip, .error])
-    func `Missing source fails`(option: FileOperationOptions.CopyTargetExistOption) throws {
+    @Test(arguments: [ExistingTargetOption.overwrite, .skip, .error])
+    func `Missing source fails`(option: ExistingTargetOption) throws {
 
         let error = #expect(throws: PlatformError.self) {
             try fileSystem.moveItem(
@@ -46,9 +46,9 @@ extension FileSystemAPITests.MoveTests.MoveErrorTests {
 
     // The source is checked before the destination on every platform, so a missing source
     // fails even when the option would otherwise skip or reject the existing destination.
-    @Test(arguments: [FileOperationOptions.CopyTargetExistOption.overwrite, .skip, .error])
+    @Test(arguments: [ExistingTargetOption.overwrite, .skip, .error])
     func `Missing source with existing destination fails`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let dst = try workspace.makeFile(at: "dst", contents: "existing contents")
@@ -153,9 +153,9 @@ extension FileSystemAPITests.MoveTests.MoveErrorTests {
 
     // Same-path moves are a no-op for `.overwrite` and `.skip` on every platform. Only
     // `.error` diverges, so it gets its own test below.
-    @Test(arguments: [FileOperationOptions.CopyTargetExistOption.overwrite, .skip])
+    @Test(arguments: [ExistingTargetOption.overwrite, .skip])
     func `Moving an item onto its own path is a no-op`(
-        option: FileOperationOptions.CopyTargetExistOption
+        option: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeFile(at: "same.txt", contents: "contents")

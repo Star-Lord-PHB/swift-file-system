@@ -39,10 +39,10 @@ extension ReadWriteFileHandle {
     ///              the Posix permissions to Windows DACL with best effort. If more fine-grained control is 
     ///              required, use the overloads that accept Windows security descriptors.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForWriting = .editFile(),
+        options: FileHandleOpenOptions.Writing = .editFile(),
         creationPermissions: FilePermissions? = nil
     ) throws(PlatformError) {
 
@@ -82,10 +82,10 @@ extension ReadWriteFileHandle {
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
     ///                          file. An open that doesn't create the file ignores it.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     public init(
         forFileAt path: FilePath, 
-        options: FileOperationOptions.OpenForWriting = .editFile(), 
+        options: FileHandleOpenOptions.Writing = .editFile(), 
         creationPermissions: WindowsRawSecurityDescriptor.View
     ) throws(PlatformError) {
         try self.init(path: path, options: options, creationPermissions: .securityDescriptor(creationPermissions))
@@ -98,10 +98,10 @@ extension ReadWriteFileHandle {
     ///   - creationPermissions: The security descriptor specifying the permissions to use when creating the 
     ///                          file. An open that doesn't create the file ignores it.
     /// 
-    /// - Seealso: ``FileOperationOptions/OpenForWriting``
+    /// - Seealso: ``FileHandleOpenOptions/Writing``
     public init(
         forFileAt path: FilePath, 
-        options: FileOperationOptions.OpenForWriting = .editFile(), 
+        options: FileHandleOpenOptions.Writing = .editFile(), 
         creationPermissions: borrowing WindowsRawSecurityDescriptor
     ) throws(PlatformError) {
         try self.init(forFileAt: path, options: options, creationPermissions: creationPermissions.view)
@@ -109,7 +109,7 @@ extension ReadWriteFileHandle {
 
     private init(
         path: FilePath,
-        options: FileOperationOptions.OpenForWriting,
+        options: FileHandleOpenOptions.Writing,
         creationPermissions: WindowsCreationPermissions
     ) throws(PlatformError) {
 
@@ -230,7 +230,7 @@ extension ReadWriteFileHandle {
 
         @discardableResult
         @_lifetime(self: copy self)
-        public mutating func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence = .beginning) throws(PlatformError) -> Int64 {
+        public mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) throws(PlatformError) -> Int64 {
             try accessor.seek(to: offset, relativeTo: whence)
         }
 

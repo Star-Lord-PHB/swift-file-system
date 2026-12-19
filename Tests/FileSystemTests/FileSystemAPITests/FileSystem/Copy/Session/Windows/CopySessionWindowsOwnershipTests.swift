@@ -85,9 +85,9 @@ extension FileSystemAPITests.CopyTests.CopySessionWindowsOwnershipTests {
 
 extension FileSystemAPITests.CopyTests.CopySessionWindowsOwnershipTests {
 
-    @Test(arguments: [[.ownership], .all] as [FileOperationOptions.MetadataCopyOptions])
+    @Test(arguments: [[.ownership], .all] as [MetadataCopyOptions])
     func `Cancelling with a new directory on the stack leaves it its default group`(
-        metadata: FileOperationOptions.MetadataCopyOptions
+        metadata: MetadataCopyOptions
     ) throws {
 
         let src = try workspace.makeFixture(

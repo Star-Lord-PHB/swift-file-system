@@ -61,7 +61,7 @@ extension FileSystemAPITests.CopyTests.ExtendedAttributeCopyTests {
         /// `.overwrite` does not replace an existing directory.
         case directoryNotReplaced
 
-        var existingTarget: FileOperationOptions.CopyTargetExistOption {
+        var existingTarget: ExistingTargetOption {
             switch self {
                 case .skippedFile: .skip
                 case .refusedFile: .error

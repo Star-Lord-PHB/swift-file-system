@@ -50,7 +50,7 @@ extension FileSystemTestSupport {
 
     static func captureWindowsSecuritySnapshot(
         at path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
+        querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = false,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> WindowsSecuritySnapshot {
@@ -272,7 +272,7 @@ extension FileSystemTestSupport {
     /// attributes and the access filters. Returns the Win32 error.
     static func writeNativeWindowsSacl(
         fromSddl sddl: String,
-        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        members: WindowsSecurityInfoMembers,
         at path: FilePath,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> DWORD {
@@ -312,7 +312,7 @@ extension FileSystemTestSupport {
     /// ``writeNativeWindowsSacl(fromSddl:members:at:sourceLocation:)`` does.
     static func setNativeWindowsSacl(
         fromSddl sddl: String,
-        members: FileOperationOptions.WindowsSecurityInfoMembers,
+        members: WindowsSecurityInfoMembers,
         at path: FilePath,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
@@ -396,7 +396,7 @@ extension FileSystemTestSupport {
     static func expectWindowsSecurity(
         _ actual: WindowsSecuritySnapshot,
         matches expected: WindowsSecuritySnapshot,
-        comparing members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries,
+        comparing members: WindowsSecurityInfoMembers = .allExceptAuditEntries,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         #expect(actual.revision == expected.revision, sourceLocation: sourceLocation)

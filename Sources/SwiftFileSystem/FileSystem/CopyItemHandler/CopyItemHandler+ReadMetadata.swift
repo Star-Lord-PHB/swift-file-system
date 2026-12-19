@@ -71,7 +71,7 @@ extension CopyItemHandler {
     struct SrcMetadata: ~Copyable {
 
         let basicInfo: BasicInfo
-        let membersToWrite: FileOperationOptions.MetadataCopyOptions
+        let membersToWrite: MetadataCopyOptions
 
         var type: FileKind { basicInfo.type }
 
@@ -96,11 +96,11 @@ extension CopyItemHandler {
         #endif
 
         #if canImport(WinSDK)
-        /// The security descriptor of the source, when ``FileOperationOptions/MetadataCopyOptions/permissions`` is
+        /// The security descriptor of the source, when ``MetadataCopyOptions/permissions`` is
         /// selected: what the DACL rules work from. It may hold the owner and group as well, which are never written
         /// from it.
         let securityDescriptor: WindowsRawSecurityDescriptor?
-        /// The owner and group of the source, when ``FileOperationOptions/MetadataCopyOptions/ownership`` is selected,
+        /// The owner and group of the source, when ``MetadataCopyOptions/ownership`` is selected,
         /// they could be read and the volume of the source stores them. Kept apart from ``securityDescriptor``, whose
         /// presence tells whether the permissions are copied.
         let ownership: WindowsOwnership
@@ -114,12 +114,12 @@ extension CopyItemHandler {
         /// item has none.
         let extendedAttributes: WindowsOpaqueExtendedAttributeList?
         #else
-        /// The mode of the source with its special bits, when ``FileOperationOptions/MetadataCopyOptions/permissions``
+        /// The mode of the source with its special bits, when ``MetadataCopyOptions/permissions``
         /// is selected.
         var permissions: FilePermissions? {
             membersToWrite.contains(.permissions) ? basicInfo.permissions : nil
         }
-        /// The owner and group of the source, when ``FileOperationOptions/MetadataCopyOptions/ownership`` is
+        /// The owner and group of the source, when ``MetadataCopyOptions/ownership`` is
         /// selected.
         var ownership: PosixOwnership? {
             membersToWrite.contains(.ownership) ? basicInfo.ownership : nil
@@ -130,7 +130,7 @@ extension CopyItemHandler {
         /// Nothing beyond `basicInfo`. On Darwin and the BSDs that is all there is to read. On Linux and Android, an
         /// item without its inode flags: not selected, not read, or a link, which has none. Everywhere, what a skipped
         /// directory keeps (`membersToWrite` empty).
-        init(basicInfo: BasicInfo, membersToWrite: FileOperationOptions.MetadataCopyOptions) {
+        init(basicInfo: BasicInfo, membersToWrite: MetadataCopyOptions) {
             self.basicInfo = basicInfo
             self.membersToWrite = membersToWrite
             #if canImport(WinSDK)
@@ -147,7 +147,7 @@ extension CopyItemHandler {
         init(
             basicInfo: BasicInfo,
             attributes: LinuxInodeFlags?,
-            membersToWrite: FileOperationOptions.MetadataCopyOptions
+            membersToWrite: MetadataCopyOptions
         ) {
             self.basicInfo = basicInfo
             self.attributes = membersToWrite.contains(.attributes) ? attributes : nil
@@ -159,7 +159,7 @@ extension CopyItemHandler {
             securityDescriptor: consuming WindowsRawSecurityDescriptor?,
             ownership: WindowsOwnership,
             extendedAttributes: consuming WindowsOpaqueExtendedAttributeList?,
-            membersToWrite: FileOperationOptions.MetadataCopyOptions
+            membersToWrite: MetadataCopyOptions
         ) {
             self.basicInfo = basicInfo
             self.securityDescriptor = membersToWrite.contains(.permissions) ? securityDescriptor : nil

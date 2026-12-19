@@ -4,11 +4,11 @@ import FileSystemCore
 
 extension FileSystem {
 
-    public func copyItem<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>(
+    public func copyItem<ErrorStrategy: RecursiveCopyErrorStrategyProtocol>(
         at srcPath: FilePath,
         to dstPath: FilePath,
         followSrcRootSymlink: Bool = false,
-        options: FileOperationOptions.CopyItemOptions = .init(),
+        options: CopyItemOptions = .init(),
         errorStrategy: ErrorStrategy = .collectAndThrow
     ) throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
         return try CopyItemHandler.copyItem(

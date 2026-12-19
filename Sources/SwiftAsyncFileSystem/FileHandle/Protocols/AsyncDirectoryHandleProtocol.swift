@@ -9,12 +9,12 @@ public protocol AsyncDirectoryHandleProtocol: AsyncFileHandleProtocol, ~Copyable
     // associatedtype DirectoryEntryDirectSequenceType: DirectoryEntryDirectSequenceProtocol & ~Escapable & ~Copyable
     // 
     // @_lifetime(borrow self)
-    // func entrySequence(options: FileOperationOptions.DirectoryTraversalOption) -> DirectoryEntryDirectSequenceType
+    // func entrySequence(options: DirectoryEnumerationOptions) -> DirectoryEntryDirectSequenceType
 
     /// Gets all the direct entries in the directory.
     /// 
-    /// - Parameter options: The options for directory traversal.
+    /// - Parameter options: The options for enumerating the entries.
     @concurrent
-    func entries(options: FileOperationOptions.DirectoryTraversalOption) async throws(PlatformError) -> [DirectoryEntry]
+    func entries(options: DirectoryEnumerationOptions) async throws(PlatformError) -> [DirectoryEntry]
 
 }

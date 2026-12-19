@@ -35,6 +35,26 @@ public struct PosixPollEvent: OptionSet, Sendable {
 
 
 
+/// Events to monitor on a nonblocking file handle
+public struct PosixPollEventToMonitor: OptionSet, Sendable {
+
+    public let rawValue: Int16
+
+    public init(rawValue: Int16) {
+        self.rawValue = rawValue
+    }
+
+    /// Monitor for read events
+    public static let read: PosixPollEventToMonitor = .init(rawValue: Int16(POLLIN))
+    /// Monitor for write events
+    public static let write: PosixPollEventToMonitor = .init(rawValue: Int16(POLLOUT))
+    /// Monitor for both read and write events
+    public static let readWrite: PosixPollEventToMonitor = [.read, .write]
+
+}
+
+
+
 extension UnsafeSystemHandle {
 
     /// Polls the file handle for the specified events, waiting for a specified time.
@@ -42,7 +62,7 @@ extension UnsafeSystemHandle {
     ///   - listening: The events to listen for on the file handle
     ///   - waitMilliseconds: The maximum time to wait for an event, in milliseconds. If `nil`, waits indefinitely.
     /// - Returns: A `PosixPollEvent` representing the events that occurred, or `nil` if the wait timed out.
-    public func poll(listening: FileOperationOptions.PosixPollEventToMonitor, waitMilliseconds: CInt? = nil) throws(LowLevelError) -> PosixPollEvent? {
+    public func poll(listening: PosixPollEventToMonitor, waitMilliseconds: CInt? = nil) throws(LowLevelError) -> PosixPollEvent? {
 
         var pollDescriptor = pollfd(
             fd: self.unsafeRawHandle,

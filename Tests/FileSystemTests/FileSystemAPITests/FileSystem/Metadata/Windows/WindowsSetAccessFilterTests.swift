@@ -41,7 +41,7 @@ extension FileSystemAPITests.MetadataTests.WindowsSetAccessFilterTests {
 
     private func captureSacl(
         at path: FilePath,
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers,
+        querying members: WindowsSecurityInfoMembers,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws -> Support.WindowsAclSnapshot {
         try Support.captureWindowsSecuritySnapshot(

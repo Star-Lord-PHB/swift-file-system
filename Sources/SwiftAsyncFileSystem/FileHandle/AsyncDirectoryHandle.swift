@@ -22,7 +22,7 @@ public struct AsyncDirectoryHandle
     @concurrent
     public init(
         forDirAt path: FilePath, 
-        options: FileOperationOptions.OpenForDirectory = .init(), 
+        options: FileHandleOpenOptions.Directory = .init(), 
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) async throws(PlatformError) {
         self.context = try await executor.runCancellable { () throws(PlatformError) in
@@ -58,7 +58,7 @@ public struct AsyncDirectoryHandle
 
 
     @concurrent
-    public func entries(options: FileOperationOptions.DirectoryTraversalOption = []) async throws(PlatformError) -> [DirectoryEntry] {
+    public func entries(options: DirectoryEnumerationOptions = []) async throws(PlatformError) -> [DirectoryEntry] {
         var iterator = self.entrySequence(options: options).makeAsyncIterator()
         var results = [DirectoryEntry]()
         while let entryResult = try await iterator.next() {
@@ -71,7 +71,7 @@ public struct AsyncDirectoryHandle
     /// Returns a sequence for enumerating the direct entries of the directory.
     @_lifetime(borrow self)
     public func entrySequence(
-        options: FileOperationOptions.DirectoryTraversalOption = [], 
+        options: DirectoryEnumerationOptions = [], 
         batchCount: Int = AsyncEntrySequence.defaultBatchCount
     ) -> AsyncEntrySequence {
         return .init(
@@ -104,7 +104,7 @@ extension AsyncDirectoryHandle {
         /// The path of the directory being enumerated.
         public var path: FilePath { syncSequence.path }
         /// The options for enumerating the directory entries.
-        public var options: FileOperationOptions.DirectoryTraversalOption { syncSequence.options }
+        public var options: DirectoryEnumerationOptions { syncSequence.options }
 
 
         @_lifetime(copy syncSequence)

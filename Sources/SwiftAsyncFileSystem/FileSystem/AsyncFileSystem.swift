@@ -100,10 +100,10 @@ extension AsyncFileSystem {
     public func moveItem(
         at srcPath: FilePath,
         to dstPath: FilePath,
-        onExistingTarget targetExistOption: FileOperationOptions.CopyTargetExistOption = .overwrite
+        onExistingTarget existingTarget: ExistingTargetOption = .overwrite
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
-            try fileSystem.moveItem(at: srcPath, to: dstPath, onExistingTarget: targetExistOption)
+            try fileSystem.moveItem(at: srcPath, to: dstPath, onExistingTarget: existingTarget)
         }.getThrowingPlatformError(operation: .move(srcPath: srcPath, dstPath: dstPath))
     }
 
@@ -111,7 +111,7 @@ extension AsyncFileSystem {
     @concurrent
     public func contentsOfDirectory(
         at path: FilePath,
-        options: FileOperationOptions.DirectoryTraversalOption = []
+        options: DirectoryEnumerationOptions = []
     ) async throws(PlatformError) -> [DirectoryEntry] {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.contentsOfDirectory(at: path, options: options)

@@ -29,7 +29,7 @@ public struct AsyncStreamingReadWriteHandle
     @concurrent
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForStreaming = .init(),
+        options: FileHandleOpenOptions.Streaming = .init(),
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) async throws(PlatformError) {
         self.context = try await executor.runCancellable { () throws(PlatformError) in

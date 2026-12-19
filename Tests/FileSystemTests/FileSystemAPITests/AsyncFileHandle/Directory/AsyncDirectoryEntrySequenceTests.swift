@@ -89,7 +89,7 @@ extension AsyncFileHandleAPITests.DirectoryTests.EntrySequenceTests {
 
 
     @Test
-    func `Forwards traversal options`() async throws {
+    func `Forwards enumeration options`() async throws {
 
         let path = try workspace.makeFixture(
             at: "directory",

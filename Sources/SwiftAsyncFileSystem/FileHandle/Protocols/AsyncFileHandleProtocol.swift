@@ -223,7 +223,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     ///                      Defaults to all members except the audit entries.
     @concurrent
     public func securityInfo(
-        querying members: FileOperationOptions.WindowsSecurityInfoMembers = .allExceptAuditEntries
+        querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries
     ) async throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.securityInfo(querying: members)
@@ -235,9 +235,9 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     /// Updates the Windows security descriptor of the item referred by this handle.
     /// - Parameter request: Which members of the security descriptor to update and how.
     /// 
-    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoUpdateRequest``
+    /// - Seealso: ``WindowsSecurityInfoUpdateRequest``
     @concurrent
-    public func setSecurityInfo(_ request: FileOperationOptions.WindowsSecurityInfoUpdateRequest) async throws(PlatformError) {
+    public func setSecurityInfo(_ request: WindowsSecurityInfoUpdateRequest) async throws(PlatformError) {
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setSecurityInfo(request)
         }

@@ -401,9 +401,9 @@ extension FileSystemAPITests.CopyTests.PermissionAndOwnershipCopyTests {
 
 
     // Without `.ownership` the bit is left out as for any file; with it the owner of the source cannot be copied.
-    @Test(arguments: [.default, .all] as [FileOperationOptions.MetadataCopyOptions])
+    @Test(arguments: [.default, .all] as [MetadataCopyOptions])
     func `A setuid file of another user is copied without the bit`(
-        metadataCopyOptions: FileOperationOptions.MetadataCopyOptions
+        metadataCopyOptions: MetadataCopyOptions
     ) throws {
 
         let src = try requireSystemItemOfAnotherUser(

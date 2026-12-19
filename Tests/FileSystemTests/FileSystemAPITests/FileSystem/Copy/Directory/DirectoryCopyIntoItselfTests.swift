@@ -239,9 +239,9 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
 // when the copy skips into it, which writes nothing else.
 extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
 
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `A directory restricted to reading copied onto its own path reports nothing and changes nothing under every strategy`(
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let srcAbort = try workspace.makeFixture(at: "container/abort", Self.sourceFixture)
@@ -260,7 +260,7 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
         let container = workspace.path("container")
         let snapshot = try Support.TreeSnapshot.capture(at: container)
         try Support.waitForFileTimeClock(toPassChangesIn: snapshot)
-        let options = FileOperationOptions.CopyItemOptions(existingTarget: existingTarget)
+        let options = CopyItemOptions(existingTarget: existingTarget)
 
         try fileSystem.copyItem(
             at: srcAbort,
@@ -317,11 +317,11 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
 
     @Test(
         arguments: Spelling.allCases,
-        [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption]
+        [.overwrite, .skip] as [ExistingTargetOption]
     )
     func `A directory restricted to reading copied onto another spelling of its path reports nothing and changes nothing`(
         spelling: Spelling,
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeFixture(at: "parent/source-dir", Self.sourceFixture)
@@ -341,9 +341,9 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
 
     // The copy reads the target of the link and makes no link, so it needs no privilege to create
     // links.
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `A root link copied as its target onto a target restricted to reading reports nothing and changes nothing`(
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let target = try workspace.makeFixture(at: "parent/source-dir", Self.sourceFixture)
@@ -377,9 +377,9 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
 
     // The source root is the directory `sub` of the destination root, and has an entry `sub`
     // itself, whose destination is the source root.
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `A source root met below the destination root is reported and left unchanged while the other entries are merged`(
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let dst = try workspace.makeFixture(
@@ -534,9 +534,9 @@ extension FileSystemAPITests.CopyTests.DirectoryCopyIntoItselfTests {
     }
 
 
-    @Test(arguments: [.overwrite, .skip] as [FileOperationOptions.CopyTargetExistOption])
+    @Test(arguments: [.overwrite, .skip] as [ExistingTargetOption])
     func `An existing destination root below the source takes the other entries and is reported where the source reaches it`(
-        existingTarget: FileOperationOptions.CopyTargetExistOption
+        existingTarget: ExistingTargetOption
     ) throws {
 
         let src = try workspace.makeFixture(at: "source-dir", Self.sourceFixture)

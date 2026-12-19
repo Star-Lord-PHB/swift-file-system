@@ -116,7 +116,7 @@ extension FileHandleAPITests.MetadataTests.WindowsSecurityInfoTests {
     func `DACL-only query returns only DACL`() throws {
 
         let path = try workspace.makeFile(at: "file")
-        let members = .dacl as FileOperationOptions.WindowsSecurityInfoMembers
+        let members = .dacl as WindowsSecurityInfoMembers
         let handle = try ReadFileHandle(forFileAt: path)
 
         let descriptor = try handle.securityInfo(querying: members)

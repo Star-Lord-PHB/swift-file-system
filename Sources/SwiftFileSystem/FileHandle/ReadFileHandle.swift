@@ -27,7 +27,7 @@ extension ReadFileHandle {
     /// - Parameters:
     ///   - path: The path of the file to open.
     ///   - options: The options for opening the file handle.
-    public init(forFileAt path: FilePath, options: FileOperationOptions.OpenForReading = .init()) throws(PlatformError) {
+    public init(forFileAt path: FilePath, options: FileHandleOpenOptions.Reading = .init()) throws(PlatformError) {
 
         let openOptions = UnsafeSystemHandle.OpenOptions(
             access: .readOnly,
@@ -123,7 +123,7 @@ extension ReadFileHandle {
 
         @discardableResult
         @_lifetime(self: copy self)
-        public mutating func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence = .beginning) throws(PlatformError) -> Int64 {
+        public mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) throws(PlatformError) -> Int64 {
             try accessor.seek(to: offset, relativeTo: whence)
         }
 

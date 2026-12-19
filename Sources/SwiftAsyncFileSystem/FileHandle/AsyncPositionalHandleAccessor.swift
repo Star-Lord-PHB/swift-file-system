@@ -40,7 +40,7 @@ struct AsyncPositionalHandleAccessor
     @concurrent
     @discardableResult
     @_lifetime(self: copy self)
-    mutating func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence = .beginning) async throws(PlatformError) -> Int64 {
+    mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) async throws(PlatformError) -> Int64 {
         let newOffset: Int64
         switch whence {
         case .current:

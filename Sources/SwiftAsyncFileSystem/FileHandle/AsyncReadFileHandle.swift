@@ -26,7 +26,7 @@ public struct AsyncReadFileHandle
     @concurrent
     public init(
         forFileAt path: FilePath,
-        options: FileOperationOptions.OpenForReading = .init(),
+        options: FileHandleOpenOptions.Reading = .init(),
         executor: AsyncFileSystemExecutor = .defaultExecutor
     ) async throws(PlatformError) {
         self.context = try await executor.runCancellable { () throws(PlatformError) in
@@ -109,7 +109,7 @@ extension AsyncReadFileHandle {
         @concurrent
         @discardableResult
         @_lifetime(self: copy self)
-        public mutating func seek(to offset: Int64, relativeTo whence: FileOperationOptions.SeekWhence = .beginning) async throws(PlatformError) -> Int64 {
+        public mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) async throws(PlatformError) -> Int64 {
             try await accessor.seek(to: offset, relativeTo: whence)
         }
 

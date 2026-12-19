@@ -347,7 +347,7 @@ extension FileSystemAPITests.CopyTests.RootErrorTests {
 
         /// Collects every error, and aborts the copy at the first that leaves out the contents of
         /// an item.
-        struct AbortOnContents: FileOperationOptions.RecursiveCopyErrorStrategyProtocol {
+        struct AbortOnContents: RecursiveCopyErrorStrategyProtocol {
             func handleError(_ error: RecursiveCopyResult.SingleItemError) -> (collectError: Bool, abort: Bool) {
                 (collectError: true, abort: error.operation == .copyContents)
             }

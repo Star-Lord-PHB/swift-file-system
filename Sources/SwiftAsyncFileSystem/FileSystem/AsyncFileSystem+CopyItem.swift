@@ -7,11 +7,11 @@ import class FileSystemCore.CancellationToken
 extension AsyncFileSystem {
 
     @concurrent
-    public func copyItem<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>(
+    public func copyItem<ErrorStrategy: RecursiveCopyErrorStrategyProtocol>(
         at srcPath: FilePath,
         to dstPath: FilePath,
         followSrcRootSymlink: Bool = false,
-        options: FileOperationOptions.CopyItemOptions = .init(),
+        options: CopyItemOptions = .init(),
         errorStrategy: ErrorStrategy = .collectAndThrow
     ) async throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
 

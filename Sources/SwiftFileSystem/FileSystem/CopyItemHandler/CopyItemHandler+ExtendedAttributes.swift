@@ -79,7 +79,7 @@ extension CopyItemHandler {
 
 
     /// Reads the extended attributes of the source item behind `handle` that are to be copied: `nil` when
-    /// ``FileOperationOptions/MetadataCopyOptions/extendedAttributes`` is not selected, the item has none, or the
+    /// ``MetadataCopyOptions/extendedAttributes`` is not selected, the item has none, or the
     /// source file system has none. A failure to read them is reported, and the item is copied without them.
     mutating func readWindowsExtendedAttributes(
         forHandle handle: borrowing UnsafeSystemHandle

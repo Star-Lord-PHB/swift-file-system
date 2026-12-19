@@ -12,7 +12,7 @@ import SystemPackage
 /// places where the two are composed.
 ///
 /// An instance performs a single copy; it is not reusable.
-package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopyErrorStrategyProtocol>: ~Copyable {
+package struct CopyItemHandler<ErrorStrategy: RecursiveCopyErrorStrategyProtocol>: ~Copyable {
 
     /// The source root as given by the caller. Only used to describe the operation in the error report; the copy
     /// itself resolves against ``srcCopyRootPath``, which differs when ``followSrcRootSymlink`` is `true`.
@@ -27,7 +27,7 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
     /// a junction or a mount point) is copied as the item it leads to. Items inside the tree are never followed.
     package let followSrcRootSymlink: Bool
 
-    package let options: FileOperationOptions.CopyItemOptions
+    package let options: CopyItemOptions
 
     package let cancellationToken: CancellationToken
 
@@ -59,7 +59,7 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
         srcRootPath: FilePath,
         dstRootPath: FilePath,
         followSrcRootSymlink: Bool = false,
-        options: FileOperationOptions.CopyItemOptions = .init(),
+        options: CopyItemOptions = .init(),
         cancellationToken: CancellationToken = .init(),
         errorStrategy: ErrorStrategy = .collectAndThrow
     ) {
@@ -136,7 +136,7 @@ package struct CopyItemHandler<ErrorStrategy: FileOperationOptions.RecursiveCopy
         at srcPath: FilePath,
         to dstPath: FilePath,
         followSrcRootSymlink: Bool,
-        options: FileOperationOptions.CopyItemOptions,
+        options: CopyItemOptions,
         errorStrategy: ErrorStrategy
     ) throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
         var handler = Self(

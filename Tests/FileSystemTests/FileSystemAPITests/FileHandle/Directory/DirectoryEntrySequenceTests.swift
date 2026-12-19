@@ -77,7 +77,7 @@ extension FileHandleAPITests.DirectoryTests.EntrySequenceTests {
 
 
     @Test
-    func `Forwards traversal options`() throws {
+    func `Forwards enumeration options`() throws {
 
         let path = try workspace.makeFixture(
             at: "directory",

@@ -15,13 +15,13 @@ package struct DirectoryEntryDirectEnumerator: ~Copyable {
 
 
     package private(set) var ended: Bool = false
-    package let options: FileOperationOptions.DirectoryTraversalOption
+    package let options: DirectoryEnumerationOptions
 
 
     package init(
         unsafeSystemHandle: consuming UnsafeSystemHandle, 
         path: FilePath, 
-        options: FileOperationOptions.DirectoryTraversalOption
+        options: DirectoryEnumerationOptions
     ) throws(LowLevelError) {
 
         self.options = options

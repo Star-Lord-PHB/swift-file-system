@@ -109,13 +109,13 @@ extension FileSystemAPITests.MetadataTests.WindowsCanAccessTests {
             (fileExecuteAccess, .execute),
             (
                 [fileReadAccess, fileWriteAccess, fileExecuteAccess] as WindowsAccessMask,
-                [.read, .write, .execute] as FileOperationOptions.FileAccessMode
+                [.read, .write, .execute] as AccessCheckMode
             )
-        ] as [(WindowsAccessMask, FileOperationOptions.FileAccessMode)]
+        ] as [(WindowsAccessMask, AccessCheckMode)]
     )
     func `Granted file access modes return true`(
         _ grantedAccess: WindowsAccessMask,
-        _ mode: FileOperationOptions.FileAccessMode
+        _ mode: AccessCheckMode
     ) throws {
 
         let path = try workspace.makeFile(at: "file")

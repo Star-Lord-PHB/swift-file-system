@@ -24,7 +24,7 @@ extension PlatformAccountSystem {
 
     public func identity(
         forAccountName name: String,
-        resolvePreference: PlatformIdentity.AccountNameResolvePreference = .preferUser
+        resolvePreference: AccountNameResolvePreference = .preferUser
     ) throws(PlatformError) -> PlatformIdentity? {
         return try catchLowLevelError(operation: .queryIdentityFromName) { () throws(LowLevelError) in
             try InternalPlatformAPI.identity(forAccountName: name, resolvePreference: resolvePreference)

@@ -18,7 +18,7 @@ public protocol AsyncPlatformAccountSystemProtocol: Sendable {
     @concurrent
     func identity(
         forAccountName name: String,
-        resolvePreference: PlatformIdentity.AccountNameResolvePreference
+        resolvePreference: AccountNameResolvePreference
     ) async throws(PlatformError) -> PlatformIdentity?
 
     /// Gets the identity of the current process.

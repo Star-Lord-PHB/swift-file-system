@@ -360,7 +360,7 @@ extension UnsafeSystemHandle {
 
     #if canImport(WinSDK)
 
-    package func securityInfo(_ flags: FileOperationOptions.WindowsSecurityInfoFlags) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
+    package func securityInfo(_ flags: WindowsSecurityInfoFlags) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
         var psd = nil as PSECURITY_DESCRIPTOR?
 
@@ -385,7 +385,7 @@ extension UnsafeSystemHandle {
 
 
     package func setSecurityInfo(
-        _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        _ flags: WindowsSecurityInfoFlags,
         dacl: WindowsRawAcl.View?, 
         sacl: WindowsRawAcl.View?, 
         owner: WindowsSid?, 
@@ -410,7 +410,7 @@ extension UnsafeSystemHandle {
 
 
     package func kernelObjectSecurity(
-        _ flags: FileOperationOptions.WindowsSecurityInfoFlags
+        _ flags: WindowsSecurityInfoFlags
     ) throws(LowLevelError) -> WindowsRawSecurityDescriptor {
 
         var lengthNeeded = 0 as DWORD
@@ -437,7 +437,7 @@ extension UnsafeSystemHandle {
 
 
     package func setKernelObjectSecurity(
-        _ flags: FileOperationOptions.WindowsSecurityInfoFlags,
+        _ flags: WindowsSecurityInfoFlags,
         descriptor: WindowsRawSecurityDescriptor.View
     ) throws(LowLevelError) {
         try execThrowingCFunction {
@@ -502,7 +502,7 @@ extension UnsafeSystemHandle {
         
         #if canImport(WinSDK)
         
-        var flags = [] as FileOperationOptions.WindowsSecurityInfoFlags
+        var flags = [] as WindowsSecurityInfoFlags
         if owner != nil {
             flags.insert(.owner)
         }

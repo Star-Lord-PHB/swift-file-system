@@ -34,13 +34,13 @@ extension AsyncRecursiveSequenceAPITests.SkipTests {
     struct Scenario: Sendable, CustomStringConvertible {
 
         let name: String
-        let options: FileOperationOptions.DirectoryTraversalOption
+        let options: DirectoryEnumerationOptions
         let before: [SkipAction]
         let triggers: [SkipTrigger]
 
         init(
             _ name: String,
-            options: FileOperationOptions.DirectoryTraversalOption = [],
+            options: DirectoryEnumerationOptions = [],
             before: [SkipAction] = [],
             triggers: [SkipTrigger] = []
         ) {

@@ -17,11 +17,11 @@ public protocol DirectoryHandleProtocol: ~Copyable, ~Escapable, FileHandleProtoc
     // associatedtype DirectoryEntryDirectSequenceType: DirectoryEntryDirectSequenceProtocol & ~Escapable & ~Copyable
     // 
     // @_lifetime(borrow self)
-    // func entrySequence(options: FileOperationOptions.DirectoryTraversalOption) -> DirectoryEntryDirectSequenceType
+    // func entrySequence(options: DirectoryEnumerationOptions) -> DirectoryEntryDirectSequenceType
 
     /// Gets all the direct entries in the directory.
     /// 
-    /// - Parameter options: The options for directory traversal.
-    func entries(options: FileOperationOptions.DirectoryTraversalOption) throws(PlatformError) -> [DirectoryEntry]
+    /// - Parameter options: The options for enumerating the entries.
+    func entries(options: DirectoryEnumerationOptions) throws(PlatformError) -> [DirectoryEntry]
 
 }

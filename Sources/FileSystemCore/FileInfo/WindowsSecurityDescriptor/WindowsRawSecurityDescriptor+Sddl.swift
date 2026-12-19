@@ -72,7 +72,7 @@ extension WindowsRawSecurityDescriptor {
     ///
     /// [sddl-format]: https://learn.microsoft.com/windows/win32/secauthz/security-descriptor-string-format
     public func sddl(
-        including members: FileOperationOptions.WindowsSecurityInfoMembers = .all
+        including members: WindowsSecurityInfoMembers = .all
     ) throws(LowLevelError) -> String {
         try view.sddl(including: members)
     }
@@ -129,12 +129,12 @@ extension WindowsRawSecurityDescriptor.View {
     ///   groups, ACLs and control flags, not their strings.
     ///
     /// - Seealso: ``WindowsRawSecurityDescriptor/init(sddl:)``
-    /// - Seealso: ``FileOperationOptions/WindowsSecurityInfoMembers``
+    /// - Seealso: ``WindowsSecurityInfoMembers``
     /// - Seealso: [Security Descriptor String Format][sddl-format]
     ///
     /// [sddl-format]: https://learn.microsoft.com/windows/win32/secauthz/security-descriptor-string-format
     public func sddl(
-        including members: FileOperationOptions.WindowsSecurityInfoMembers = .all
+        including members: WindowsSecurityInfoMembers = .all
     ) throws(LowLevelError) -> String {
         if hasEmptyCondition(includedBy: members) {
             throw LowLevelError(kind: .unsupported)
@@ -166,7 +166,7 @@ extension WindowsRawSecurityDescriptor.View {
     // is empty. Only the entry types and members it crashes on are checked (builds 26300 and 20348): XA, XD and ZA in
     // the DACL, XU among the audit entries and FL among the access filters. Elsewhere such an entry fails with
     // ERROR_INVALID_ACL, or is left out with its kind.
-    private func hasEmptyCondition(includedBy members: FileOperationOptions.WindowsSecurityInfoMembers) -> Bool {
+    private func hasEmptyCondition(includedBy members: WindowsSecurityInfoMembers) -> Bool {
         if members.contains(.dacl), let acl = dacl.value, Self.containsEmptyCondition(
             in: acl,
             ofTypes: [.accessAllowedCallBack, .accessDeniedCallBack, .accessAllowedCallBackObject]
