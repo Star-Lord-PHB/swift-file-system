@@ -92,6 +92,31 @@ extension FileSystemAPITests.CopyTests.InodeFlagCopyTests {
     }
 
 
+    // The flags of a directory in the tree are read relative to its parent, unlike those of the copy root. Only the
+    // nested directory has the flag, so a copy that read the flags of its parent would leave it out.
+    @Test
+    func `Preserves the noDump flag of a nested directory`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "sub": .directory([:])
+            ]
+        )
+        // ext4 gives the noDump flag of a directory to the items made in it: the source has it if the workspace does.
+        try #require(try !Support.captureNativeInodeFlags(at: src).contains(.noDump))
+        let sub = src.appending("sub")
+        try Support.requireInodeFlagSettable(.noDump, at: sub)
+        try insertFlag(.noDump, at: sub)
+        let dst = workspace.path("dst")
+
+        try fileSystem.copyItem(at: src, to: dst)
+
+        #expect(try Support.captureNativeInodeFlags(at: dst.appending("sub")).contains(.noDump))
+
+    }
+
+
     @Test
     func `Preserves the immutable flag`() throws {
 

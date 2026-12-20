@@ -289,6 +289,56 @@ extension FileSystemAPITests.CopyTests.PermissionAndOwnershipCopyTests {
 
 
 
+// swift-testing has no exit tests on iOS, tvOS, watchOS, visionOS, Android or WASI.
+#if !(os(iOS) || os(tvOS) || os(watchOS) || os(visionOS) || os(Android) || os(WASI))
+extension FileSystemAPITests.CopyTests.PermissionAndOwnershipCopyTests {
+
+    // Without the permissions the copy keeps the mode it is created with. The umask belongs to the whole process,
+    // so the copy runs in the child process of an exit test, which clears it: a common umask such as 022 would
+    // give 0o644 and 0o666 the same result. The reference file is made in the same directory, so a default ACL
+    // there, which takes the place of the umask on Linux, gives both the same mode.
+    @Test
+    func `A file copied without permissions gets the mode of a file created with 0o644`() async {
+
+        await #expect(processExitsWith: .success) {
+            do {
+
+                let workspace = try Support.Workspace(name: "Copies a file without permissions")
+                defer { try? workspace.cleanup() }
+                _ = umask(0)
+
+                let src = try workspace.makeFile(at: "src.txt", contents: "contents")
+                try #require(src.withPlatformString { chmod($0, 0o750) } == 0)
+                let reference = workspace.path("reference.txt")
+                let descriptor = reference.withPlatformString {
+                    open($0, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+                }
+                let error = errno
+                try #require(descriptor >= 0, "open failed with errno \(error)")
+                close(descriptor)
+                let dst = workspace.path("dst.txt")
+
+                try FileSystem().copyItem(at: src, to: dst, options: .init(metadataCopyOptions: []))
+
+                #expect(
+                    try Support.ItemMetadata.captureSecurity(at: dst).permissions
+                        == Support.ItemMetadata.captureSecurity(at: reference).permissions
+                )
+
+            } catch is ExpectationFailedError {
+                // The failed `#require` has recorded its issue already.
+            } catch {
+                Issue.record(error)
+            }
+        }
+
+    }
+
+}
+#endif
+
+
+
 // MARK: - Root
 
 extension FileSystemAPITests.CopyTests.PermissionAndOwnershipCopyTests {
