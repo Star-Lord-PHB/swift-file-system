@@ -117,6 +117,67 @@ extension UnsafeSystemHandleAPITests.PosixTests {
 
     }
 
+
+    @Test
+    func `posixOpen default creation permissions respect umask`() throws {
+
+        let mask = try effectiveCreationMask()
+        let path = workspace.path("file")
+
+        let handle = try UnsafeSystemHandle.posixOpen(at: path, access: .writeOnly, flags: .create)
+
+        try handle.close()
+
+        #expect(try capturePermissions(at: path) == FilePermissions(rawValue: 0o644).intersection(mask))
+
+    }
+
+
+    @Test
+    func `posixOpen custom creation permissions respect umask`() throws {
+
+        let mask = try effectiveCreationMask()
+        let requested = FilePermissions(rawValue: 0o760)
+        let path = workspace.path("file")
+
+        let handle = try UnsafeSystemHandle.posixOpen(
+            at: path,
+            access: .writeOnly,
+            flags: .create,
+            creationPermissions: requested
+        )
+
+        try handle.close()
+
+        #expect(try capturePermissions(at: path) == requested.intersection(mask))
+
+    }
+
+
+    @Test
+    func `posixOpen(relativeTo:) default creation permissions respect umask`() throws {
+
+        let mask = try effectiveCreationMask()
+        let directoryPath = try workspace.makeDirectory(at: "dir")
+
+        let directory = try UnsafeSystemHandle.posixOpen(at: directoryPath, access: .readOnly, flags: .directory)
+        let handle = try UnsafeSystemHandle.posixOpen(
+            at: "file",
+            relativeTo: directory,
+            access: .writeOnly,
+            flags: .create
+        )
+
+        try handle.close()
+        try directory.close()
+
+        #expect(
+            try capturePermissions(at: workspace.path("dir/file"))
+                == FilePermissions(rawValue: 0o644).intersection(mask)
+        )
+
+    }
+
 }
 
 #endif
