@@ -109,8 +109,8 @@ extension AsyncReadFileHandle {
         @concurrent
         @discardableResult
         @_lifetime(self: copy self)
-        public mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) async throws(PlatformError) -> Int64 {
-            try await accessor.seek(to: offset, relativeTo: whence)
+        public mutating func seek(to offset: Int64, relativeTo origin: SeekOrigin = .beginning) async throws(PlatformError) -> Int64 {
+            try await accessor.seek(to: offset, relativeTo: origin)
         }
 
 

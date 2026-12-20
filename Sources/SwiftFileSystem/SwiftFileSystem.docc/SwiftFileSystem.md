@@ -65,6 +65,7 @@ Initializers of `FileInfo` and `UnsafeSystemHandle.OpenOptions.Creation` that th
 Documented in SwiftFileSystemCommon.
 
 - ``FileHandleOpenOptions``
+- ``SeekOrigin``
 - ``CopyItemOptions``
 - ``MetadataCopyOptions``
 - ``ExistingTargetOption``
@@ -101,7 +102,6 @@ Documented in FileSystemCore.
 - ``UnsafeHandleContext``
 - ``MetadataHandleAccess``
 - ``WindowsAccessMask``
-- ``SeekWhence``
 - ``PosixPollEvent``
 - ``PosixPollEventToMonitor``
 - ``ByteBuffer``

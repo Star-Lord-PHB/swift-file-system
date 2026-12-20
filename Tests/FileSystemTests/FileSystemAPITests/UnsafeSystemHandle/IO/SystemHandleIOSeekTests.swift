@@ -80,4 +80,98 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
     }
 
+
+    @Test
+    func `Undefined whence reports invalidInput and keeps the offset`() throws {
+
+        let path = try workspace.makeFile(at: "file", contents: "Hello Swift!")
+
+        let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
+
+        try handle.seek(to: 3)
+
+        let error = #expect(throws: LowLevelError.self) {
+            try handle.seek(to: 0, from: .init(rawValue: 99))
+        }
+
+        #expect(error?.kind == .invalidInput)
+        #if canImport(WinSDK)
+        #expect(error?.systemCode == .invalidParameter)
+        #else
+        #expect(error?.systemCode == .invalidArgument)
+        #endif
+        #expect(try handle.tell() == 3)
+
+        try handle.close()
+
+    }
+
+
+    @Test(arguments: [
+        (.beginning, 2, 2),
+        (.current, 2, 8),
+        (.end, -2, 10),
+    ] as [(SeekOrigin, Int64, Int64)])
+    func `Native whence of an origin seeks relative to that origin`(
+        origin: SeekOrigin,
+        offset: Int64,
+        expected: Int64
+    ) throws {
+
+        let path = try workspace.makeFile(at: "file", contents: "Hello Swift!")
+
+        let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
+
+        try handle.seek(to: 6)
+
+        try #expect(handle.seek(to: offset, from: origin.platformSeekWhence) == expected)
+
+        try handle.close()
+
+    }
+
 }
+
+
+
+#if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
+extension UnsafeSystemHandleAPITests.IOTests {
+
+    @Test
+    func `In a file without holes, next data is the offset itself and next hole is the end`() throws {
+
+        let path = try workspace.makeFile(at: "file", contents: "Hello Swift!")
+
+        let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
+
+        try #expect(handle.seek(to: 3, from: .nextData) == 3)
+        try #expect(handle.seek(to: 3, from: .nextHole) == 12)
+        #expect(try handle.tell() == 12)
+
+        try handle.close()
+
+    }
+
+
+    @Test
+    func `Next data from the end of the file reports ENXIO and keeps the offset`() throws {
+
+        let path = try workspace.makeFile(at: "file", contents: "Hello Swift!")
+
+        let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
+
+        try handle.seek(to: 3)
+
+        let error = #expect(throws: LowLevelError.self) {
+            try handle.seek(to: 12, from: .nextData)
+        }
+
+        #expect(error?.systemCode == .noSuchDeviceOrAddress)
+        #expect(try handle.tell() == 3)
+
+        try handle.close()
+
+    }
+
+}
+#endif

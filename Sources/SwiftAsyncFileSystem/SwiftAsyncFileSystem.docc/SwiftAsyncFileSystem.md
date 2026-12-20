@@ -64,6 +64,7 @@ The options, error strategies and results that this module shares with SwiftFile
 Documented in SwiftFileSystemCommon.
 
 - ``FileHandleOpenOptions``
+- ``SeekOrigin``
 - ``CopyItemOptions``
 - ``MetadataCopyOptions``
 - ``ExistingTargetOption``
@@ -100,7 +101,6 @@ Documented in FileSystemCore.
 - ``UnsafeHandleContext``
 - ``MetadataHandleAccess``
 - ``WindowsAccessMask``
-- ``SeekWhence``
 - ``PosixPollEvent``
 - ``PosixPollEventToMonitor``
 - ``ByteBuffer``

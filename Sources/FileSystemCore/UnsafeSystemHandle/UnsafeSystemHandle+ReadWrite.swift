@@ -3,69 +3,105 @@ import PlatformCLib
 
 
 
-/// The point that a seek offset is relative to
-public enum SeekWhence: CInt {
-
-    /// Seek relative to the beginning of the file
-    case beginning
-    /// Seek relative to the current position in the file
-    case current
-    /// Seek relative to the end of the file
-    case end
-
-    public var rawValue: CInt {
-        #if canImport(WinSDK)
-        switch self {
-            case .beginning: WinSDK.FILE_BEGIN
-            case .current: WinSDK.FILE_CURRENT
-            case .end: WinSDK.FILE_END
-        }
-        #else 
-        switch self {
-            case .beginning: SEEK_SET
-            case .current: SEEK_CUR
-            case .end: SEEK_END
-        }
-        #endif
-    }
-
-    public init?(rawValue: CInt) {
-        #if canImport(WinSDK)
-        switch rawValue {
-            case WinSDK.FILE_BEGIN: self = .beginning
-            case WinSDK.FILE_CURRENT: self = .current
-            case WinSDK.FILE_END: self = .end
-            default: return nil
-        }
-        #else 
-        switch rawValue {
-            case SEEK_SET: self = .beginning
-            case SEEK_CUR: self = .current
-            case SEEK_END: self = .end
-            default: return nil
-        }
-        #endif
-    }
-    
-}
-
-
-
 extension UnsafeSystemHandle {
 
-    /// Seeks the file pointer of this handle to the specified offset relative to the specified whence.
-    /// - Parameter offset: The offset to seek the file pointer to.
-    /// - Parameter whence: The reference point for the offset. Defaults to `.beginning
-    /// - Returns: The new offset of the file pointer after seeking.
+    /// The native whence of ``seek(to:from:)``.
+    ///
+    /// The raw value goes to the system unchanged. On POSIX platforms it is the `whence` argument of `lseek`, and on
+    /// Windows it is the `dwMoveMethod` argument of `SetFilePointerEx`. A value that the system doesn't support fails
+    /// with the system's error.
+    ///
+    /// - Seealso: [lseek][posix-lseek]
+    /// - Seealso: [SetFilePointerEx function][setfilepointerex]
+    ///
+    /// [posix-lseek]: https://pubs.opengroup.org/onlinepubs/9799919799/functions/lseek.html
+    /// [setfilepointerex]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-setfilepointerex
+    public struct PlatformSeekWhence: RawRepresentable, Sendable, Hashable {
+
+        #if canImport(WinSDK)
+        /// The type of the native whence on the current platform.
+        public typealias RawValue = DWORD
+        #else
+        /// The type of the native whence on the current platform.
+        public typealias RawValue = CInt
+        #endif
+
+        /// The native whence.
+        public let rawValue: RawValue
+
+        /// Creates a whence from a native whence.
+        public init(rawValue: RawValue) {
+            self.rawValue = rawValue
+        }
+
+        /// Seek relative to the beginning of the file (`SEEK_SET`, `FILE_BEGIN`).
+        public static var beginning: Self {
+            #if canImport(WinSDK)
+            return .init(rawValue: DWORD(FILE_BEGIN))
+            #else
+            return .init(rawValue: SEEK_SET)
+            #endif
+        }
+
+        /// Seek relative to the current position in the file (`SEEK_CUR`, `FILE_CURRENT`).
+        public static var current: Self {
+            #if canImport(WinSDK)
+            return .init(rawValue: DWORD(FILE_CURRENT))
+            #else
+            return .init(rawValue: SEEK_CUR)
+            #endif
+        }
+
+        /// Seek relative to the end of the file (`SEEK_END`, `FILE_END`).
+        public static var end: Self {
+            #if canImport(WinSDK)
+            return .init(rawValue: DWORD(FILE_END))
+            #else
+            return .init(rawValue: SEEK_END)
+            #endif
+        }
+
+        #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
+        /// Seek to the start of the next data region at or after the offset (`SEEK_DATA`).
+        ///
+        /// On macOS, HFS+ volumes fail this seek with ``PlatformErrorKind/unsupported``.
+        public static var nextData: Self {
+            #if os(Linux) || os(Android)
+            // glibc and older Bionic declare SEEK_DATA only for _GNU_SOURCE. The value is kernel ABI (<linux/fs.h>).
+            return .init(rawValue: 3)
+            #else
+            return .init(rawValue: SEEK_DATA)
+            #endif
+        }
+
+        /// Seek to the start of the next hole at or after the offset (`SEEK_HOLE`).
+        ///
+        /// On macOS, HFS+ volumes fail this seek with ``PlatformErrorKind/unsupported``.
+        public static var nextHole: Self {
+            #if os(Linux) || os(Android)
+            // glibc and older Bionic declare SEEK_HOLE only for _GNU_SOURCE. The value is kernel ABI (<linux/fs.h>).
+            return .init(rawValue: 4)
+            #else
+            return .init(rawValue: SEEK_HOLE)
+            #endif
+        }
+        #endif
+    }
+
+
+    /// Moves the file pointer of this handle as the whence directs.
+    /// - Parameter offset: The offset that the whence applies to.
+    /// - Parameter whence: How the system uses the offset. Defaults to `.beginning`.
+    /// - Returns: The new offset of the file pointer from the beginning of the file.
     @discardableResult
-    public func seek(to offset: Int64, from whence: SeekWhence = .beginning) throws(LowLevelError) -> Int64 {
+    public func seek(to offset: Int64, from whence: PlatformSeekWhence = .beginning) throws(LowLevelError) -> Int64 {
 
         #if canImport(WinSDK)
 
         var newOffset = LARGE_INTEGER()
         
         try execThrowingCFunction {
-            SetFilePointerEx(unsafeRawHandle, LARGE_INTEGER(QuadPart: offset), &newOffset, DWORD(whence.rawValue))
+            SetFilePointerEx(unsafeRawHandle, LARGE_INTEGER(QuadPart: offset), &newOffset, whence.rawValue)
         } onError: { () throws(LowLevelError) in
             let error = LowLevelError.fromLastError()
             switch error?.systemCode {
@@ -80,7 +116,10 @@ extension UnsafeSystemHandle {
 
         let newOffset = lseek(self.unsafeRawHandle, off_t(offset), whence.rawValue)
         guard newOffset >= 0 else {
-            try LowLevelError.assertError()
+            // File systems that can't look for data or holes, such as HFS+, report ENOTTY. Classify it here,
+            // retaining the native code and leaving the general POSIX error mapping unchanged.
+            let error = LowLevelError.fromLastError() ?? .unknown
+            throw error.systemCode?.rawValue == ENOTTY ? error.overridingKind(.unsupported) : error
         }
 
         return Int64(newOffset)

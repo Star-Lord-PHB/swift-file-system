@@ -8,9 +8,10 @@ The synchronous module SwiftFileSystem and the asynchronous module SwiftAsyncFil
 
 ## Topics
 
-### Opening File Handles
+### File Handles
 
 - ``FileHandleOpenOptions``
+- ``SeekOrigin``
 
 ### Copying and Moving Items
 
@@ -60,7 +61,6 @@ Documented in FileSystemCore.
 - ``UnsafeHandleContext``
 - ``MetadataHandleAccess``
 - ``WindowsAccessMask``
-- ``SeekWhence``
 - ``PosixPollEvent``
 - ``PosixPollEventToMonitor``
 - ``ByteBuffer``

@@ -18,11 +18,11 @@ public protocol MutatingSeekableFileHandleProtocol: ~Copyable, ~Escapable, FileH
     /// Seeks the file pointer to a new position.
     /// - Parameters:
     ///   - offset: The offset to seek to.
-    ///   - whence: The relative starting point for the offset.
+    ///   - origin: The relative starting point for the offset.
     /// - Returns: The new position of the file pointer after seeking.
     @discardableResult
     @_lifetime(self: copy self)
-    mutating func seek(to offset: Int64, relativeTo whence: SeekWhence) throws(PlatformError) -> Int64
+    mutating func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64
     /// Gets the current position of the file pointer, relative to the beginning of the file.
     var currentOffset: Int64 { get throws(PlatformError) }
 }

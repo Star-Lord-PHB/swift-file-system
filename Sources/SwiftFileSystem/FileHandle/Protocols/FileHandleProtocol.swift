@@ -260,10 +260,10 @@ public protocol SeekableFileHandleProtocol: ~Copyable, ~Escapable, FileHandlePro
     /// Seeks the file pointer to a new position.
     /// - Parameters:
     ///   - offset: The offset to seek to.
-    ///   - whence: The relative starting point for the offset.
+    ///   - origin: The relative starting point for the offset.
     /// - Returns: The new position of the file pointer after seeking.
     @discardableResult
-    func seek(to offset: Int64, relativeTo whence: SeekWhence) throws(PlatformError) -> Int64
+    func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64
 
     /// Gets the current position of the file pointer, relative to the beginning of the file.
     var currentOffset: Int64 { get throws(PlatformError) }
@@ -275,9 +275,9 @@ public protocol SeekableFileHandleProtocol: ~Copyable, ~Escapable, FileHandlePro
 extension SeekableFileHandleProtocol where Self: ~Copyable & ~Escapable & SystemHandleSupportedFileHandleProtocol {
 
     @discardableResult
-    public func seek(to offset: Int64, relativeTo whence: SeekWhence) throws(PlatformError) -> Int64 {
+    public func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64 {
         return try withUnsafeSystemHandle(operation: .seekHandle(originalPath: path)) { (handle) throws(LowLevelError) in
-            try handle.seek(to: offset, from: whence)
+            try handle.seek(to: offset, from: origin.platformSeekWhence)
         }
     }
 

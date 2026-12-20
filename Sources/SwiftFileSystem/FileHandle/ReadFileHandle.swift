@@ -123,8 +123,8 @@ extension ReadFileHandle {
 
         @discardableResult
         @_lifetime(self: copy self)
-        public mutating func seek(to offset: Int64, relativeTo whence: SeekWhence = .beginning) throws(PlatformError) -> Int64 {
-            try accessor.seek(to: offset, relativeTo: whence)
+        public mutating func seek(to offset: Int64, relativeTo origin: SeekOrigin = .beginning) throws(PlatformError) -> Int64 {
+            try accessor.seek(to: offset, relativeTo: origin)
         }
 
 
