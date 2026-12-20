@@ -253,4 +253,24 @@ extension WindowsRawAclState.View {
 }
 
 
+
+/// The case of a Windows ACL state in a security descriptor, without the associated value.
+public enum WindowsACLStateCase: Sendable, Equatable, Hashable, CustomStringConvertible {
+    /// The ACL is not specified
+    case absent
+    /// The ACL is specified but is NULL, granting everyone full access
+    case null
+    /// The ACL is specified and is present
+    case acl
+
+    @inlinable
+    public var description: String {
+        switch self {
+            case .absent:  "absent"
+            case .null:    "null"
+            case .acl:     "acl"
+        }
+    }
+}
+
 #endif

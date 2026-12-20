@@ -158,4 +158,144 @@ public struct WindowsRawAceView: ~Escapable {
 // only the closure scope keeps it from outliving that buffer, since the closure cannot return it.
 extension WindowsRawAceView: @unchecked Sendable {}
 
+
+
+/// The type of a Windows ACE
+public struct WindowsACEType: Sendable, RawRepresentable, Hashable {
+
+    /// The native ACE type value
+    public let rawValue: BYTE
+
+    /// Creates from the native ACE type value
+    @inlinable
+    public init(rawValue: BYTE) {
+        self.rawValue = rawValue
+    }
+
+    /// The lowest ACL revision whose ACLs may contain an ACE of this type
+    package var requiredRevision: BYTE {
+        switch self {
+            case 
+                .accessAllowedObject, .accessAllowedCallBackObject, 
+                .accessDeniedObject, .accessDeniedCallBackObject, 
+                .systemAlarmObject, .systemAlarmCallBackObject, 
+                .systemAuditObject, .systemAuditCallBackObject: 
+                return .init(ACL_REVISION_DS)
+            case .accessAllowedCompound:
+                return .init(ACL_REVISION3)
+            default: 
+                return .init(ACL_REVISION)
+        }
+    }
+
+    /// Whether an ACE of this type in a SACL is an audit entry, i.e. one that `SACL_SECURITY_INFORMATION` covers
+    ///
+    /// These are all the types except those covered by their own `SECURITY_INFORMATION` bits.
+    package var isAuditEntry: Bool {
+        switch self {
+            case .systemMandatoryLabel, .systemResourceAttribute, .systemScopedPolicyId, 
+                 .systemProcessTrustLabel, .systemAccessFilter:
+                return false
+            default:
+                return true
+        }
+    }
+
+    /// Access-allowed ACE (`ACCESS_ALLOWED_ACE_TYPE`)
+    public static var accessAllowed: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_ACE_TYPE)) }
+    /// Access-allowed callback ACE (`ACCESS_ALLOWED_CALLBACK_ACE_TYPE`)
+    public static var accessAllowedCallBack: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_CALLBACK_ACE_TYPE)) }
+    /// Object-specific access-allowed callback ACE (`ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var accessAllowedCallBackObject: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Access-allowed compound ACE (`ACCESS_ALLOWED_COMPOUND_ACE_TYPE`)
+    public static var accessAllowedCompound: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_COMPOUND_ACE_TYPE)) }
+    /// Object-specific access-allowed ACE (`ACCESS_ALLOWED_OBJECT_ACE_TYPE`)
+    public static var accessAllowedObject: Self { .init(rawValue: BYTE(ACCESS_ALLOWED_OBJECT_ACE_TYPE)) }
+
+    /// Access-denied ACE (`ACCESS_DENIED_ACE_TYPE`)
+    public static var accessDenied: Self { .init(rawValue: BYTE(ACCESS_DENIED_ACE_TYPE)) }
+    /// Access-denied callback ACE (`ACCESS_DENIED_CALLBACK_ACE_TYPE`)
+    public static var accessDeniedCallBack: Self { .init(rawValue: BYTE(ACCESS_DENIED_CALLBACK_ACE_TYPE)) }
+    /// Object-specific access-denied callback ACE (`ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var accessDeniedCallBackObject: Self { .init(rawValue: BYTE(ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Object-specific access-denied ACE (`ACCESS_DENIED_OBJECT_ACE_TYPE`)
+    public static var accessDeniedObject: Self { .init(rawValue: BYTE(ACCESS_DENIED_OBJECT_ACE_TYPE)) }
+
+    /// System-alarm ACE (`SYSTEM_ALARM_ACE_TYPE`)
+    public static var systemAlarm: Self { .init(rawValue: BYTE(SYSTEM_ALARM_ACE_TYPE)) }
+    /// System-alarm callback ACE (`SYSTEM_ALARM_CALLBACK_ACE_TYPE`)
+    public static var systemAlarmCallBack: Self { .init(rawValue: BYTE(SYSTEM_ALARM_CALLBACK_ACE_TYPE)) }
+    /// Object-specific system-alarm callback ACE (`SYSTEM_ALARM_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var systemAlarmCallBackObject: Self { .init(rawValue: BYTE(SYSTEM_ALARM_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Object-specific system-alarm ACE (`SYSTEM_ALARM_OBJECT_ACE_TYPE`)
+    public static var systemAlarmObject: Self { .init(rawValue: BYTE(SYSTEM_ALARM_OBJECT_ACE_TYPE)) }
+    /// System-audit ACE (`SYSTEM_AUDIT_ACE_TYPE`)
+    public static var systemAudit: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_ACE_TYPE)) }
+    /// System-audit callback ACE (`SYSTEM_AUDIT_CALLBACK_ACE_TYPE`)
+    public static var systemAuditCallBack: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_CALLBACK_ACE_TYPE)) }
+    /// Object-specific system-audit callback ACE (`SYSTEM_AUDIT_CALLBACK_OBJECT_ACE_TYPE`)
+    public static var systemAuditCallBackObject: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_CALLBACK_OBJECT_ACE_TYPE)) }
+    /// Object-specific system-audit ACE (`SYSTEM_AUDIT_OBJECT_ACE_TYPE`)
+    public static var systemAuditObject: Self { .init(rawValue: BYTE(SYSTEM_AUDIT_OBJECT_ACE_TYPE)) }
+
+    /// Access filter ACE (`SYSTEM_ACCESS_FILTER_ACE_TYPE`)
+    public static var systemAccessFilter: Self { .init(rawValue: BYTE(SYSTEM_ACCESS_FILTER_ACE_TYPE)) }
+    /// Mandatory label ACE (`SYSTEM_MANDATORY_LABEL_ACE_TYPE`)
+    public static var systemMandatoryLabel: Self { .init(rawValue: BYTE(SYSTEM_MANDATORY_LABEL_ACE_TYPE)) }
+    /// Process trust label ACE (`SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE`)
+    public static var systemProcessTrustLabel: Self { .init(rawValue: BYTE(SYSTEM_PROCESS_TRUST_LABEL_ACE_TYPE)) }
+    /// Resource attribute ACE (`SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE`)
+    public static var systemResourceAttribute: Self { .init(rawValue: BYTE(SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE)) }
+    /// Central policy ID ACE (`SYSTEM_SCOPED_POLICY_ID_ACE_TYPE`)
+    public static var systemScopedPolicyId: Self { .init(rawValue: BYTE(SYSTEM_SCOPED_POLICY_ID_ACE_TYPE)) }
+
+}
+
+
+
+/// The flags of a Windows ACE
+public struct WindowsACEFlags: OptionSet, Sendable, Equatable, Hashable, CustomStringConvertible {
+
+    /// The native ACE flags value
+    @_alwaysEmitIntoClient
+    public let rawValue: BYTE
+
+    @inlinable
+    public var description: String {
+        let allWithNameAsArray = [
+            (.objectInherit, "objectInherit"), (.containerInherit, "containerInherit"),
+            (.noPropagateInherit, "noPropagateInherit"), (.inheritOnly, "inheritOnly"),
+            (.inherited, "inherited"), (.successfulAccess, "successfulAccess"), (.failedAccess, "failedAccess"),
+        ] as [(WindowsACEFlags, StaticString)]
+        let flagDescriptions = allWithNameAsArray
+            .compactMap { (flag, name) in
+                self.contains(flag) ? name.description : nil
+            }
+            .joined(separator: ", ")
+        return "0x\(String(rawValue, radix: 16)) [\(flagDescriptions)]"
+    }
+
+    /// Creates from the native ACE flags value
+    @inlinable
+    public init(rawValue: BYTE) {
+        self.rawValue = rawValue
+    }
+
+    /// `OBJECT_INHERIT_ACE`
+    public static let objectInherit: WindowsACEFlags = .init(rawValue: .init(OBJECT_INHERIT_ACE))
+    /// `CONTAINER_INHERIT_ACE`
+    public static let containerInherit: WindowsACEFlags = .init(rawValue: .init(CONTAINER_INHERIT_ACE))
+    /// `NO_PROPAGATE_INHERIT_ACE`
+    public static let noPropagateInherit: WindowsACEFlags = .init(rawValue: .init(NO_PROPAGATE_INHERIT_ACE))
+    /// `INHERIT_ONLY_ACE`
+    public static let inheritOnly: WindowsACEFlags = .init(rawValue: .init(INHERIT_ONLY_ACE))
+    /// `INHERITED_ACE`
+    public static let inherited: WindowsACEFlags = .init(rawValue: .init(INHERITED_ACE))
+    /// `SUCCESSFUL_ACCESS_ACE_FLAG`
+    public static let successfulAccess: WindowsACEFlags = .init(rawValue: .init(SUCCESSFUL_ACCESS_ACE_FLAG))
+    /// `FAILED_ACCESS_ACE_FLAG`
+    public static let failedAccess: WindowsACEFlags = .init(rawValue: .init(FAILED_ACCESS_ACE_FLAG))
+
+}
+
 #endif

@@ -417,4 +417,19 @@ extension WindowsRawAcl {
 // is not Sendable.
 extension WindowsRawAcl: @unchecked Sendable {}
 
+
+
+/// The type of a Windows ACL
+package enum WindowsACLType: Sendable, Equatable, Hashable, CustomStringConvertible {
+    case dacl
+    case sacl
+
+    package var description: String {
+        switch self {
+            case .dacl: "DACL"
+            case .sacl: "SACL"
+        }
+    }
+}
+
 #endif
