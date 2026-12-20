@@ -13,11 +13,11 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try #expect(handle.seek(to: 6) == 6)
-        try #expect(handle.seek(to: 2, from: .current) == 8)
-        try #expect(handle.seek(to: -2, from: .current) == 6)
-        try #expect(handle.seek(to: 0, from: .end) == 12)
-        try #expect(handle.seek(to: -6, from: .end) == 6)
+        try #expect(handle.seek(offset: 6) == 6)
+        try #expect(handle.seek(offset: 2, whence: .current) == 8)
+        try #expect(handle.seek(offset: -2, whence: .current) == 6)
+        try #expect(handle.seek(offset: 0, whence: .end) == 12)
+        try #expect(handle.seek(offset: -6, whence: .end) == 6)
 
         var buffer = Data(count: 6)
         _ = try handle.read(into: buffer.mutableBytes)
@@ -36,7 +36,7 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try #expect(handle.seek(to: 100) == 100)
+        try #expect(handle.seek(offset: 100) == 100)
         #expect(try handle.tell() == 100)
 
         var buffer = Data(count: 4)
@@ -56,10 +56,10 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try handle.seek(to: 3)
+        try handle.seek(offset: 3)
 
         let error = #expect(throws: LowLevelError.self) {
-            try handle.seek(to: -1)
+            try handle.seek(offset: -1)
         }
 
         #expect(error?.kind == .invalidInput)
@@ -70,7 +70,7 @@ extension UnsafeSystemHandleAPITests.IOTests {
         #endif
 
         let endError = #expect(throws: LowLevelError.self) {
-            try handle.seek(to: -20, from: .end)
+            try handle.seek(offset: -20, whence: .end)
         }
 
         #expect(endError?.kind == .invalidInput)
@@ -88,10 +88,10 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try handle.seek(to: 3)
+        try handle.seek(offset: 3)
 
         let error = #expect(throws: LowLevelError.self) {
-            try handle.seek(to: 0, from: .init(rawValue: 99))
+            try handle.seek(offset: 0, whence: .init(rawValue: 99))
         }
 
         #expect(error?.kind == .invalidInput)
@@ -122,9 +122,9 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try handle.seek(to: 6)
+        try handle.seek(offset: 6)
 
-        try #expect(handle.seek(to: offset, from: origin.platformSeekWhence) == expected)
+        try #expect(handle.seek(offset: offset, whence: origin.platformSeekWhence) == expected)
 
         try handle.close()
 
@@ -144,8 +144,8 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try #expect(handle.seek(to: 3, from: .nextData) == 3)
-        try #expect(handle.seek(to: 3, from: .nextHole) == 12)
+        try #expect(handle.seek(offset: 3, whence: .nextData) == 3)
+        try #expect(handle.seek(offset: 3, whence: .nextHole) == 12)
         #expect(try handle.tell() == 12)
 
         try handle.close()
@@ -160,10 +160,10 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try handle.seek(to: 3)
+        try handle.seek(offset: 3)
 
         let error = #expect(throws: LowLevelError.self) {
-            try handle.seek(to: 12, from: .nextData)
+            try handle.seek(offset: 12, whence: .nextData)
         }
 
         #expect(error?.systemCode == .noSuchDeviceOrAddress)

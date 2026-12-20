@@ -257,11 +257,12 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 /// A protocol for file handles that support seeking the file pointer.
 public protocol SeekableFileHandleProtocol: ~Copyable, ~Escapable, FileHandleProtocol {
 
-    /// Seeks the file pointer to a new position.
+    /// Moves the file pointer to the position `offset` bytes from `origin`.
     /// - Parameters:
-    ///   - offset: The offset to seek to.
-    ///   - origin: The relative starting point for the offset.
-    /// - Returns: The new position of the file pointer after seeking.
+    ///   - offset: The signed distance in bytes from `origin` to the new position. When `origin` is `.beginning`, it
+    ///     is the new position itself.
+    ///   - origin: The position that `offset` is measured from.
+    /// - Returns: The new position of the file pointer, relative to the beginning of the file.
     @discardableResult
     func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64
 
@@ -277,7 +278,7 @@ extension SeekableFileHandleProtocol where Self: ~Copyable & ~Escapable & System
     @discardableResult
     public func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64 {
         return try withUnsafeSystemHandle(operation: .seekHandle(originalPath: path)) { (handle) throws(LowLevelError) in
-            try handle.seek(to: offset, from: origin.platformSeekWhence)
+            try handle.seek(offset: offset, whence: origin.platformSeekWhence)
         }
     }
 

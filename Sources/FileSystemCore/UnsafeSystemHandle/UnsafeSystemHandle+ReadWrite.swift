@@ -5,7 +5,7 @@ import PlatformCLib
 
 extension UnsafeSystemHandle {
 
-    /// The native whence of ``seek(to:from:)``.
+    /// The native whence of ``seek(offset:whence:)``.
     ///
     /// The raw value goes to the system unchanged. On POSIX platforms it is the `whence` argument of `lseek`, and on
     /// Windows it is the `dwMoveMethod` argument of `SetFilePointerEx`. A value that the system doesn't support fails
@@ -89,12 +89,14 @@ extension UnsafeSystemHandle {
     }
 
 
-    /// Moves the file pointer of this handle as the whence directs.
-    /// - Parameter offset: The offset that the whence applies to.
-    /// - Parameter whence: How the system uses the offset. Defaults to `.beginning`.
+    /// Moves the file pointer of this handle as `whence` directs.
+    /// - Parameters:
+    ///   - offset: For `.beginning`, `.current` and `.end`, the signed distance from that point to the new position.
+    ///     For `.nextData` and `.nextHole`, the position that the search starts at.
+    ///   - whence: The native whence, which goes to the system unchanged. Defaults to `.beginning`.
     /// - Returns: The new offset of the file pointer from the beginning of the file.
     @discardableResult
-    public func seek(to offset: Int64, from whence: PlatformSeekWhence = .beginning) throws(LowLevelError) -> Int64 {
+    public func seek(offset: Int64, whence: PlatformSeekWhence = .beginning) throws(LowLevelError) -> Int64 {
 
         #if canImport(WinSDK)
 
@@ -131,7 +133,7 @@ extension UnsafeSystemHandle {
 
     /// Return the current offset of the file pointer of this handle.
     public func tell() throws(LowLevelError) -> Int64 {
-        return try self.seek(to: 0, from: .current)
+        return try self.seek(offset: 0, whence: .current)
     }
 
 

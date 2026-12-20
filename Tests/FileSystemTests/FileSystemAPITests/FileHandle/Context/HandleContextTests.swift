@@ -53,7 +53,7 @@ extension FileHandleAPITests.HandleContextTests {
         #expect(try context.systemHandle.info().size == 8)
 
         let error = #expect(throws: LowLevelError.self) {
-            _ = try context.systemHandle.seek(to: -1)
+            _ = try context.systemHandle.seek(offset: -1)
         }
         #expect(error?.kind == .invalidInput)
 

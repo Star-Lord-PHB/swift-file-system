@@ -119,7 +119,7 @@ extension UnsafeSystemHandleAPITests.LifecycleTests {
         let handle = try UnsafeSystemHandle.open(at: path)
         let duplicate = try handle.duplicate()
 
-        try handle.seek(to: 6)
+        try handle.seek(offset: 6)
 
         #expect(try duplicate.tell() == 6)
 

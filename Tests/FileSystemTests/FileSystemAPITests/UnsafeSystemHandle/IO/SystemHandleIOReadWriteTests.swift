@@ -39,7 +39,7 @@ extension UnsafeSystemHandleAPITests.IOTests {
 
         let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .readOnly))
 
-        try handle.seek(to: 0, from: .end)
+        try handle.seek(offset: 0, whence: .end)
 
         var buffer = Data(count: 4)
         let bytesRead = try handle.read(into: buffer.mutableBytes)
@@ -65,7 +65,7 @@ extension UnsafeSystemHandleAPITests.IOTests {
         try handle.write(contentsOf: head.bytes)
 
         #expect(try handle.tell() == 5)
-        try #expect(handle.seek(to: -1, from: .current) == 4)
+        try #expect(handle.seek(offset: -1, whence: .current) == 4)
 
         let tail = Data("ing in Swift".utf8)
 

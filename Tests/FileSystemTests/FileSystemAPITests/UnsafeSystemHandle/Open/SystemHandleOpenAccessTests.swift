@@ -88,7 +88,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
 
         #expect(try handle.tell() == 12)
 
-        try handle.seek(to: 0)
+        try handle.seek(offset: 0)
 
         var fullContents = Data(count: 12)
         _ = try handle.read(into: fullContents.mutableBytes)
@@ -119,7 +119,7 @@ extension UnsafeSystemHandleAPITests.OpenTests {
         // NOTE: Forced append-at-end must hold even after an explicit seek: POSIX through O_APPEND,
         // Windows through the appendOnly access mask, which holds FILE_APPEND_DATA without FILE_WRITE_DATA.
         // Multi-handle append interleaving is covered by the FileHandle Append suite.
-        try handle.seek(to: 0)
+        try handle.seek(offset: 0)
 
         let secondPayload = Data(" Again".utf8)
 

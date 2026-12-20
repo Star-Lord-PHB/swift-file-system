@@ -14,11 +14,12 @@ import SwiftFileSystem
 /// instead of relying on the native file system.
 public protocol AsyncMutatingSeekableFileHandleProtocol: ~Copyable, ~Escapable, AsyncFileHandleProtocol {
 
-    /// Seeks the file pointer to a new position.
+    /// Moves the file pointer to the position `offset` bytes from `origin`.
     /// - Parameters:
-    ///   - offset: The offset to seek to.
-    ///   - origin: The relative starting point for the offset.
-    /// - Returns: The new position of the file pointer after seeking.
+    ///   - offset: The signed distance in bytes from `origin` to the new position. When `origin` is `.beginning`, it
+    ///     is the new position itself.
+    ///   - origin: The position that `offset` is measured from.
+    /// - Returns: The new position of the file pointer, relative to the beginning of the file.
     @concurrent
     @discardableResult
     @_lifetime(self: copy self)
