@@ -12,9 +12,9 @@ extension UnsafeSystemHandleAPITests {
     /// native arguments of an open derive from the options.
     ///
     /// The native arguments are computed from the options, so they are observable without opening any file:
-    /// `openFlags` on POSIX platforms, and `desiredAccess` / `creationDisposition` / `flagsAndAttributes` /
-    /// `securityAttributes` plus the package `estimatedMappedWindowsAccess` on Windows. Behavioral counterparts that
-    /// do open files live in the `Open` and platform suites.
+    /// `openFlags` on POSIX platforms, and `desiredAccess` / `creationDisposition` / `flagsAndAttributes` plus the
+    /// package `estimatedMappedWindowsAccess` on Windows. Behavioral counterparts that do open files live in the
+    /// `Open` and platform suites.
     @Suite("OpenOptions")
     struct OpenOptionsTests {}
 

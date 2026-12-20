@@ -310,17 +310,6 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
 
     }
 
-
-    @Test(arguments: [false, true])
-    func `Security attributes have no descriptor, and closeOnExec controls inheritance`(closeOnExec: Bool) {
-
-        let attributes = Options(closeOnExec: closeOnExec).securityAttributes
-
-        #expect(attributes.lpSecurityDescriptor == nil)
-        #expect(attributes.bInheritHandle.boolValue == !closeOnExec)
-
-    }
-
 }
 
 #endif

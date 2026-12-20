@@ -15,8 +15,8 @@ extension UnsafeSystemHandle {
     /// - ``windowsShareMode`` sets what other opens of the item can do while the handle is open on Windows.
     ///
     /// On POSIX platforms the options make up the flags of `open` (``openFlags``). On Windows they make up the
-    /// arguments of `CreateFileW` (`desiredAccess`, `creationDisposition`, `flagsAndAttributes`, `securityAttributes`
-    /// and the share mode).
+    /// arguments of `CreateFileW` (`desiredAccess`, `creationDisposition`, `flagsAndAttributes`, the share mode, and
+    /// whether the handle is inheritable).
     ///
     /// Each option keeps only the native bits it covers, and drops the others. For example, `O_CREAT` given to
     /// ``PlatformOpenFlags`` is dropped, because ``Creation`` covers it.
@@ -804,17 +804,6 @@ extension UnsafeSystemHandle {
             } else {
                 flags.rawValue
             }
-        }
-
-        /// The `lpSecurityAttributes` argument of `CreateFileW`.
-        ///
-        /// It has no security descriptor. The handle is inheritable when ``closeOnExec`` is `false`.
-        public var securityAttributes: SECURITY_ATTRIBUTES {
-            var attrs = SECURITY_ATTRIBUTES()
-            attrs.nLength = DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size)
-            attrs.bInheritHandle = WindowsBool(!closeOnExec)
-            attrs.lpSecurityDescriptor = nil
-            return attrs
         }
 
         /// The access that the handle is expected to have.
