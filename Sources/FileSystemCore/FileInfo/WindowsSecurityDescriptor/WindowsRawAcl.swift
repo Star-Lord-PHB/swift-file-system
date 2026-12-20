@@ -37,13 +37,14 @@ public struct WindowsRawAcl: ~Copyable {
     /// Creates a new ACL by taking ownership of an existing ACL pointer.
     /// - Parameters:
     ///   - unsafeOwningAclPtr: A pointer to an existing ACL that will be owned by the new ``WindowsRawAcl`` instance.
-    ///   - allocator: The allocator used to allocate the memory of the ACL.
+    ///   - deallocator: A C function that frees the ACL, such as `{ LocalFree($0) }`. It is called once, when this
+    ///     instance no longer needs the ACL.
     /// 
-    /// - Warning: The pointer must point to the start of a standalone ACL allocated by `allocator` (not, for example, a
-    ///            DACL inside a security descriptor), and this instance must become its only owner: no other code may
+    /// - Warning: The pointer must point to the start of a standalone ACL that `deallocator` frees (not, for example,
+    ///            a DACL inside a security descriptor), and this instance must become its only owner: no other code may
     ///            read, modify or free it afterwards.
-    public init(unsafeOwningAclPtr: PACL, allocator: WindowsMemoryAllocatorType) {
-        self.init(pacl: .init(owningPointer: unsafeOwningAclPtr, allocator: allocator.mappedInternalAllocatorType))
+    public init(unsafeOwningAclPtr: PACL, deallocator: @convention(c) (UnsafeMutableRawPointer) -> Void) {
+        self.init(pacl: .init(owningPointer: unsafeOwningAclPtr, allocator: .custom(deallocator)))
     }
 
     /// Updates the ACL by adding new rules described in the given ``WindowsExplicitAccessArray``.
@@ -293,8 +294,8 @@ extension WindowsRawAcl {
 
         return try .init(
             fromPosixPermissions: permissions,
-            ownerSidPtr: userSidPtr == nil ? nil : .init(unownedResource: userSidPtr!),
-            groupSidPtr: primaryGroupSid == nil ? nil : .init(unownedResource: primaryGroupSid!),
+            ownerSidPtr: userSidPtr == nil ? nil : .init(unownedPointer: userSidPtr!),
+            groupSidPtr: primaryGroupSid == nil ? nil : .init(unownedPointer: primaryGroupSid!),
             forDir: forDir
         )
 
@@ -303,8 +304,8 @@ extension WindowsRawAcl {
 
     package init(
         fromPosixPermissions permissions: FilePermissions,
-        ownerSidPtr: UnsafeUnownedResource?,
-        groupSidPtr: UnsafeUnownedResource?,
+        ownerSidPtr: UnsafeUnownedRawPointer?,
+        groupSidPtr: UnsafeUnownedRawPointer?,
         forDir: Bool = false
     ) throws(LowLevelError) {
 
@@ -326,7 +327,7 @@ extension WindowsRawAcl {
             }
             entry.Trustee.TrusteeForm = TRUSTEE_IS_SID
             entry.Trustee.TrusteeType = TRUSTEE_IS_USER
-            entry.Trustee.ptstrName = ownerSidPtr?.unsafeResourcePtr.assumingMemoryBound(to: WCHAR.self)
+            entry.Trustee.ptstrName = ownerSidPtr?.unsafelyCastedMutableRawPtr.assumingMemoryBound(to: WCHAR.self)
             daclEntries.append(entry)
         }
 
@@ -339,7 +340,7 @@ extension WindowsRawAcl {
             }
             entry.Trustee.TrusteeForm = TRUSTEE_IS_SID
             entry.Trustee.TrusteeType = TRUSTEE_IS_GROUP
-            entry.Trustee.ptstrName = groupSidPtr?.unsafeResourcePtr.assumingMemoryBound(to: WCHAR.self)
+            entry.Trustee.ptstrName = groupSidPtr?.unsafelyCastedMutableRawPtr.assumingMemoryBound(to: WCHAR.self)
             daclEntries.append(entry)
         }
 
@@ -352,7 +353,7 @@ extension WindowsRawAcl {
             }
             entry.Trustee.TrusteeForm = TRUSTEE_IS_SID
             entry.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP
-            entry.Trustee.ptstrName = everyoneSidPtr.unsafeResourcePtr.assumingMemoryBound(to: WCHAR.self)
+            entry.Trustee.ptstrName = everyoneSidPtr.unsafelyCastedMutableRawPtr.assumingMemoryBound(to: WCHAR.self)
             daclEntries.append(entry)
         }
 

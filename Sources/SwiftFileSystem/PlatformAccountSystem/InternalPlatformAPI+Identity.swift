@@ -45,7 +45,7 @@ extension InternalPlatformAPI {
         }
         
         return .some(.init(
-            rawId: .init(unsafeOwningPSid: sidBuffer, freeingFunc: { $0.deallocate() }),
+            rawId: .init(unsafeOwningPSid: sidBuffer, deallocator: { $0.deallocate() }),
             platformKind: .init(rawValue: use)
         ))
         

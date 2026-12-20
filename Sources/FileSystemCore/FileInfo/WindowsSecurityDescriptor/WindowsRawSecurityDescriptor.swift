@@ -58,7 +58,8 @@ public struct WindowsRawSecurityDescriptor: ~Copyable {
     /// 
     /// - Parameters:
     ///   - sdPtr: A pointer to a SECURITY_DESCRIPTOR, whose ownership is transferred to this new instance.
-    ///   - allocator: The allocator used to manage the memory of the SECURITY_DESCRIPTOR.
+    ///   - deallocator: A C function that frees the SECURITY_DESCRIPTOR, such as `{ LocalFree($0) }`. It is called
+    ///     once, when this instance no longer needs the SECURITY_DESCRIPTOR.
     ///   - dacl: The DACL associated with the SECURITY_DESCRIPTOR pointer.
     ///   - sacl: The SACL associated with the SECURITY_DESCRIPTOR pointer.
     ///   - owner: The owner SID associated with the SECURITY_DESCRIPTOR pointer.
@@ -69,7 +70,7 @@ public struct WindowsRawSecurityDescriptor: ~Copyable {
     ///              its members itself, so the components must be left out.
     public init(
         unsafeOwningSdPtr sdPtr: PSECURITY_DESCRIPTOR,
-        allocator: WindowsMemoryAllocatorType,
+        deallocator: @convention(c) (UnsafeMutableRawPointer) -> Void,
         dacl: consuming WindowsRawAclState = .absent,
         sacl: consuming WindowsRawAclState = .absent,
         owner: WindowsSid? = nil,
@@ -78,7 +79,7 @@ public struct WindowsRawSecurityDescriptor: ~Copyable {
         self.init(
             psd: .init(
                 owningPointer: sdPtr.assumingMemoryBound(to: SECURITY_DESCRIPTOR.self),
-                allocator: allocator.mappedInternalAllocatorType
+                allocator: .custom(deallocator)
             ),
             dacl: dacl,
             sacl: sacl,
@@ -116,8 +117,8 @@ public struct WindowsRawSecurityDescriptor: ~Copyable {
         }
         Self.unsafeApplyAclState(dacl, to: psd.unsafelyCastedMutableRawPtr, type: .dacl)
         Self.unsafeApplyAclState(sacl, to: psd.unsafelyCastedMutableRawPtr, type: .sacl)
-        SetSecurityDescriptorOwner(psd.unsafelyCastedMutableRawPtr, owner?.psid.unsafeResourcePtr, false)
-        SetSecurityDescriptorGroup(psd.unsafelyCastedMutableRawPtr, group?.psid.unsafeResourcePtr, false)
+        SetSecurityDescriptorOwner(psd.unsafelyCastedMutableRawPtr, owner?.psid.unsafelyCastedMutableRawPtr, false)
+        SetSecurityDescriptorGroup(psd.unsafelyCastedMutableRawPtr, group?.psid.unsafelyCastedMutableRawPtr, false)
         self.init(psd: psd, dacl: dacl, sacl: sacl, owner: owner, group: group)
     }
 
@@ -217,13 +218,13 @@ public struct WindowsRawSecurityDescriptor: ~Copyable {
         }
 
         let sidPtr = switch _owner {
-            case .some(let sid): sid.psid.unsafeResourcePtr
+            case .some(let sid): sid.psid.unsafelyCastedMutableRawPtr
             case .none: nil as UnsafeMutableRawPointer?
         }
         precondition(_psd.pointee.Owner == sidPtr, "Owner SID pointer mismatch", file: file, line: line)
 
         let groupSidPtr = switch _group {
-            case .some(let sid): sid.psid.unsafeResourcePtr
+            case .some(let sid): sid.psid.unsafelyCastedMutableRawPtr
             case .none: nil as UnsafeMutableRawPointer?
         }
         precondition(_psd.pointee.Group == groupSidPtr, "Group SID pointer mismatch", file: file, line: line)
@@ -379,7 +380,7 @@ extension WindowsRawSecurityDescriptor {
         get { isSelfRelative ? view.owner?.detach() : _owner }
         set {
             ensureAbsolute()
-            SetSecurityDescriptorOwner(_psd.unsafeRawPtr, newValue?.psid.unsafeResourcePtr, false)
+            SetSecurityDescriptorOwner(_psd.unsafeRawPtr, newValue?.psid.unsafelyCastedMutableRawPtr, false)
             _owner = newValue
         }
     }
@@ -395,7 +396,7 @@ extension WindowsRawSecurityDescriptor {
         get { isSelfRelative ? view.group?.detach() : _group }
         set {
             ensureAbsolute()
-            SetSecurityDescriptorGroup(_psd.unsafeRawPtr, newValue?.psid.unsafeResourcePtr, false)
+            SetSecurityDescriptorGroup(_psd.unsafeRawPtr, newValue?.psid.unsafelyCastedMutableRawPtr, false)
             _group = newValue
         }
     }
@@ -458,8 +459,8 @@ extension WindowsRawSecurityDescriptor {
 
         let dacl = try WindowsRawAcl(
             fromPosixPermissions: posixPermissions, 
-            ownerSidPtr: userSidPtr != nil ? .init(unownedResource: userSidPtr!) : nil,
-            groupSidPtr: primaryGroupSid != nil ? .init(unownedResource: primaryGroupSid!) : nil,
+            ownerSidPtr: userSidPtr != nil ? .init(unownedPointer: userSidPtr!) : nil,
+            groupSidPtr: primaryGroupSid != nil ? .init(unownedPointer: primaryGroupSid!) : nil,
             forDir: forDir
         )
 
@@ -481,8 +482,8 @@ extension WindowsRawSecurityDescriptor {
             psd: securityDescriptorPtr,
             dacl: .acl(dacl),
             sacl: .absent,
-            owner: .init(psid: .init(owningResource: userSidBuffer)),
-            group: .init(psid: .init(owningResource: groupSidBuffer))
+            owner: .init(psid: userSidBuffer),
+            group: .init(psid: groupSidBuffer)
         )
 
     }

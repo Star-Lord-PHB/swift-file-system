@@ -41,7 +41,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclStateViewTests {
             MakeSelfRelativeSD(descriptorPointer, buffer, &size)
         }
 
-        return .init(unsafeOwningSdPtr: buffer, allocator: .swift)
+        return .init(unsafeOwningSdPtr: buffer, deallocator: { $0.deallocate() })
     }
 
 

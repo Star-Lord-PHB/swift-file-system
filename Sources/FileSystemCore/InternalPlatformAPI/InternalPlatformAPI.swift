@@ -12,7 +12,7 @@ package enum InternalPlatformAPI {
         var domainSize = 0 as DWORD
         var use = SID_NAME_USE(0)
 
-        LookupAccountSidW(nil, identity.rawId.psid.unsafeResourcePtr, nil, &nameSize, nil, &domainSize, nil)
+        LookupAccountSidW(nil, identity.rawId.psid.unsafelyCastedMutableRawPtr, nil, &nameSize, nil, &domainSize, nil)
         let error = GetLastError()
         guard error == ERROR_INSUFFICIENT_BUFFER else {
             if error == ERROR_NONE_MAPPED { return nil }
@@ -28,7 +28,7 @@ package enum InternalPlatformAPI {
 
         do {
             try execThrowingCFunction {
-                LookupAccountSidW(nil, identity.rawId.psid.unsafeResourcePtr, nameBuffer, &nameSize, domainBuffer, &domainSize, &use)
+                LookupAccountSidW(nil, identity.rawId.psid.unsafelyCastedMutableRawPtr, nameBuffer, &nameSize, domainBuffer, &domainSize, &use)
             }
         } catch let error where error.systemCode?.rawValue == DWORD(ERROR_NONE_MAPPED) {
             return nil
@@ -114,7 +114,7 @@ package enum InternalPlatformAPI {
         let copiedSidBuffer = UnsafeMutableRawPointer.allocate(byteCount: Int(sidSize), alignment: MemoryLayout<SID>.alignment)
         copiedSidBuffer.copyMemory(from: tokenUserPtr.pointee.User.Sid, byteCount: Int(sidSize))
 
-        return .init(rawId: .init(unsafeOwningPSid: copiedSidBuffer, freeingFunc: { $0.deallocate() }), platformKind: .user)
+        return .init(rawId: .init(unsafeOwningPSid: copiedSidBuffer, deallocator: { $0.deallocate() }), platformKind: .user)
 
         #else 
 
@@ -173,7 +173,7 @@ package enum InternalPlatformAPI {
 
         var authClientContext = nil as AUTHZ_CLIENT_CONTEXT_HANDLE?
         try execThrowingCFunction {
-            AuthzInitializeContextFromSid(0, identity.rawId.psid.unsafeResourcePtr, authResourceManager, nil, LUID(), nil, &authClientContext)
+            AuthzInitializeContextFromSid(0, identity.rawId.psid.unsafelyCastedMutableRawPtr, authResourceManager, nil, LUID(), nil, &authClientContext)
         }
         guard let authClientContext else {
             try LowLevelError.assertError(fallbackToUnknownError: true)
@@ -194,7 +194,7 @@ package enum InternalPlatformAPI {
 
         var authClientContext = nil as AUTHZ_CLIENT_CONTEXT_HANDLE?
         try execThrowingCFunction {
-            AuthzInitializeContextFromToken(0, processToken.handle.unsafeResourcePtr, authResourceManager, nil, LUID(), nil, &authClientContext)
+            AuthzInitializeContextFromToken(0, processToken.unsafeRawHandle, authResourceManager, nil, LUID(), nil, &authClientContext)
         }
         guard let authClientContext else {
             try LowLevelError.assertError(fallbackToUnknownError: true)

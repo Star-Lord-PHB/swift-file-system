@@ -36,7 +36,7 @@ extension InternalFS {
             path.withPlatformString { pathPtr in 
                 SetNamedSecurityInfoW(
                     .init(mutating: pathPtr), SE_FILE_OBJECT, flags.rawValue, 
-                    owner?.psid.unsafeResourcePtr, group?.psid.unsafeResourcePtr, 
+                    owner?.psid.unsafelyCastedMutableRawPtr, group?.psid.unsafelyCastedMutableRawPtr, 
                     dacl?.pacl.unsafelyCastedMutableRawPtr, sacl?.pacl.unsafelyCastedMutableRawPtr
                 )
             }

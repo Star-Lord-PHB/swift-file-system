@@ -56,7 +56,7 @@ extension WindowsAccessCheckerTests.EffectiveAccessMaskTests {
         defer { AuthzFreeResourceManager(resourceManager) }
 
         var context = nil as AUTHZ_CLIENT_CONTEXT_HANDLE?
-        if AuthzInitializeContextFromSid(0, identity.rawId.psid.unsafeResourcePtr, resourceManager, nil, LUID(), nil, &context) {
+        if AuthzInitializeContextFromSid(0, identity.rawId.psid.unsafelyCastedMutableRawPtr, resourceManager, nil, LUID(), nil, &context) {
             AuthzFreeContext(context)
             return
         }

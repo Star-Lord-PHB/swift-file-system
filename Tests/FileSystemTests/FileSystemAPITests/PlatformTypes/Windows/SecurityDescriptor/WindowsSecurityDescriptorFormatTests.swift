@@ -491,7 +491,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorFo
         group.withUnsafePSid { (buffer + groupOffset).copyMemory(from: $0, byteCount: groupSize) }
         compact.view.dacl.value?.withUnsafePACL { (buffer + daclOffset).copyMemory(from: $0, byteCount: daclSize) }
 
-        let descriptor = WindowsRawSecurityDescriptor(unsafeOwningSdPtr: buffer, allocator: .swift)
+        let descriptor = WindowsRawSecurityDescriptor(unsafeOwningSdPtr: buffer, deallocator: { $0.deallocate() })
 
         let duplicate = switch operation {
             case .copy: descriptor.copy()
@@ -561,7 +561,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorFo
         )
         source.withUnsafeSdPtr { buffer.copyMemory(from: $0, byteCount: Int(byteCount)) }
 
-        var descriptor = WindowsRawSecurityDescriptor(unsafeOwningSdPtr: buffer, allocator: .swift)
+        var descriptor = WindowsRawSecurityDescriptor(unsafeOwningSdPtr: buffer, deallocator: { $0.deallocate() })
 
         #expect(descriptor.control.contains(.selfRelative))
         #expect(descriptor.owner == WindowsSid.administrators)
@@ -592,7 +592,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorFo
 
         let descriptor = WindowsRawSecurityDescriptor(
             unsafeOwningSdPtr: buffer,
-            allocator: .swift,
+            deallocator: { $0.deallocate() },
             dacl: .acl(dacl),
             owner: owner
         )

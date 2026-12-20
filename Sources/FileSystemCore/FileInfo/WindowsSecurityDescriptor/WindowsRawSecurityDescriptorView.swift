@@ -132,8 +132,8 @@ extension WindowsRawSecurityDescriptor.View {
                 psd: .init(owningPointer: sdPtr!, allocator: .swift),
                 dacl: daclState,
                 sacl: saclState,
-                owner: ownerPtr.map { .init(psid: .init(owningResource: $0, freeingFunc: { $0.deallocate() })) },
-                group: groupPtr.map { .init(psid: .init(owningResource: $0, freeingFunc: { $0.deallocate() })) }
+                owner: ownerPtr.map { .init(psid: .init(owningPointer: $0, allocator: .swift)) },
+                group: groupPtr.map { .init(psid: .init(owningPointer: $0, allocator: .swift)) }
             )
 
         } catch {

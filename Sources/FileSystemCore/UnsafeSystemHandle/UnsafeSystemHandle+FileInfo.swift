@@ -397,7 +397,7 @@ extension UnsafeSystemHandle {
         try execThrowingCFunction { 
             SetSecurityInfo(
                 unsafeRawHandle, SE_FILE_OBJECT, flags.rawValue, 
-                owner?.psid.unsafeResourcePtr, group?.psid.unsafeResourcePtr, 
+                owner?.psid.unsafelyCastedMutableRawPtr, group?.psid.unsafelyCastedMutableRawPtr, 
                 dacl?.pacl.unsafelyCastedMutableRawPtr, sacl?.pacl.unsafelyCastedMutableRawPtr
             )
         } onError: { (code) throws(LowLevelError) in

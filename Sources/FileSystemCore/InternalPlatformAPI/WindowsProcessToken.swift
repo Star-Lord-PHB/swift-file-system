@@ -8,10 +8,14 @@ import CFileSystem
 /// impersonation token of the calling thread.
 package struct WindowsProcessToken: ~Copyable {
 
-    package let handle: UnsafeOwnedAutoResource
+    package let unsafeRawHandle: HANDLE
 
-    package init(handle: consuming UnsafeOwnedAutoResource) {
-        self.handle = handle
+    package init(owningRawHandle handle: HANDLE) {
+        self.unsafeRawHandle = handle
+    }
+
+    deinit {
+        CloseHandle(unsafeRawHandle)
     }
 
 
@@ -21,7 +25,7 @@ package struct WindowsProcessToken: ~Copyable {
     ) throws(LowLevelError) -> UnsafeOwnedAutoPointer<T> {
         var size = 0 as DWORD
         guard 
-            GetTokenInformation(handle.unsafeResourcePtr, tokenInfoClass, nil, 0, &size) == false, 
+            GetTokenInformation(unsafeRawHandle, tokenInfoClass, nil, 0, &size) == false, 
             GetLastError() == ERROR_INSUFFICIENT_BUFFER 
         else {
             try LowLevelError.assertError()
@@ -30,7 +34,7 @@ package struct WindowsProcessToken: ~Copyable {
             .swiftAllocate(byteCount: Int(size), alignment: MemoryLayout<T>.alignment)
             .assumingMemoryBound(to: T.self)
         try execThrowingCFunction {
-            GetTokenInformation(handle.unsafeResourcePtr, tokenInfoClass, infoPtr.unsafelyCastedMutableRawPtr, size, &size)
+            GetTokenInformation(unsafeRawHandle, tokenInfoClass, infoPtr.unsafelyCastedMutableRawPtr, size, &size)
         }
         return infoPtr
     }
@@ -64,7 +68,7 @@ extension WindowsProcessToken {
         guard let processToken else {
             try LowLevelError.assertError()
         }
-        return .init(handle: .init(owningResource: processToken, freeingFunc: { CloseHandle($0) }))
+        return .init(owningRawHandle: processToken)
     }
 
 
@@ -88,7 +92,7 @@ extension WindowsProcessToken {
                 try LowLevelError.assertError()
             }
 
-            return .init(handle: .init(owningResource: threadToken, freeingFunc: { CloseHandle($0) }))
+            return .init(owningRawHandle: threadToken)
 
         } catch where error.systemCode == .init(rawValue: DWORD(ERROR_NO_TOKEN)) {
             return nil
@@ -128,12 +132,12 @@ extension WindowsProcessToken {
     package func duplicate(impersonationLevel: SECURITY_IMPERSONATION_LEVEL) throws(LowLevelError) -> Self {
         var duplicatedToken = nil as HANDLE?
         try execThrowingCFunction {
-            DuplicateToken(handle.unsafeResourcePtr, impersonationLevel, &duplicatedToken)
+            DuplicateToken(unsafeRawHandle, impersonationLevel, &duplicatedToken)
         }
         guard let duplicatedToken else {
             try LowLevelError.assertError()
         }
-        return .init(handle: .init(owningResource: duplicatedToken, freeingFunc: { CloseHandle($0) }))
+        return .init(owningRawHandle: duplicatedToken)
     }
 
 }

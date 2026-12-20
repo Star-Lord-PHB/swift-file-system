@@ -39,7 +39,7 @@ extension InternalFS {
         
         try execThrowingCFunction {
             AccessCheck(
-                sd.psd.unsafelyCastedMutableRawPtr, impersonationToken.handle.unsafeResourcePtr, mappedDesiredAccess,
+                sd.psd.unsafelyCastedMutableRawPtr, impersonationToken.unsafeRawHandle, mappedDesiredAccess,
                 &fileGenericMapping, &privilegeSet, &privilegeSetLength, &grantedAccess, &accessStatus
             )
         }

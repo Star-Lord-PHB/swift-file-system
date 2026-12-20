@@ -7,9 +7,9 @@ import PlatformCLib
 /// A wrapper for a Windows SID.
 public struct WindowsSid: @unchecked Sendable {
 
-    private class Storage {
-        var psid: UnsafeOwnedAutoResource
-        init(psid: consuming UnsafeOwnedAutoResource) {
+    private final class Storage {
+        let psid: UnsafeOwnedRawAutoPointer
+        init(psid: consuming UnsafeOwnedRawAutoPointer) {
             self.psid = psid
         }
     }
@@ -25,10 +25,11 @@ public struct WindowsSid: @unchecked Sendable {
         }
     }
 
-    package var psid: UnsafeUnownedResource {
+    package var psid: UnsafeUnownedRawPointer {
         @_lifetime(borrow self)
         get {
-            _overrideLifetime(self.storage.psid.unownedView(), borrowing: self)
+            // `storage` owns the SID and lives as long as `self`.
+            _overrideLifetime(UnsafeUnownedRawPointer(unownedPointer: storage.psid.unsafeRawPtr), borrowing: self)
         }
     }
 
@@ -47,9 +48,9 @@ public struct WindowsSid: @unchecked Sendable {
         self.view.subAuthorities
     }
 
-    package init(psid: consuming UnsafeOwnedAutoResource) {
+    package init(psid: consuming UnsafeOwnedRawAutoPointer) {
         self.storage = .init(psid: psid)
-        precondition(IsValidSid(storage.psid.unsafeResourcePtr), "Invalid SID pointer")
+        precondition(IsValidSid(storage.psid.unsafelyCastedMutableRawPtr), "Invalid SID pointer")
     }
 
     /// Converts from a string represented SID.
@@ -66,7 +67,7 @@ public struct WindowsSid: @unchecked Sendable {
             return nil
         }
         // The conversion also accepts more than 15 sub-authorities, and returns an invalid SID for them.
-        guard IsValidSid(sidPtr.unsafeResourcePtr) else {
+        guard IsValidSid(sidPtr.unsafelyCastedMutableRawPtr) else {
             return nil
         }
         self.init(psid: sidPtr)
@@ -91,21 +92,22 @@ public struct WindowsSid: @unchecked Sendable {
         for (index, subAuthority) in subAuthorities.enumerated() {
             GetSidSubAuthority(psid, DWORD(index))!.pointee = subAuthority
         }
-        self.init(psid: .init(owningResource: psid, freeingFunc: { $0.deallocate() }))
+        self.init(psid: .init(owningPointer: psid, allocator: .swift))
     }
 
-    /// Creates a new instance from an existing pointer to a SID.
+    /// Creates a new instance by taking ownership of an existing pointer to a SID.
     /// 
     /// - Parameters:
     ///   - psid: A pointer to a SID, whose ownership is transferred to this new instance.
-    ///   - freeingFunc: A function for freeing the SID.
-    public init(unsafeOwningPSid psid: PSID, freeingFunc: @escaping (PSID) -> Void) {
-        self.init(psid: .init(owningResource: psid, freeingFunc: freeingFunc))
+    ///   - deallocator: A C function that frees the SID, such as `{ LocalFree($0) }`. It is called once, when the
+    ///     last copy of this instance is destroyed, on whichever thread that happens.
+    public init(unsafeOwningPSid psid: PSID, deallocator: @convention(c) (UnsafeMutableRawPointer) -> Void) {
+        self.init(psid: .init(owningPointer: psid, allocator: .custom(deallocator)))
     }
 
     /// Converts to a string represented SID.
     public var string: String {
-        return try! Self.string(fromPSid: storage.psid)
+        return try! Self.string(fromPSid: psid)
     }
 
     /// Access the underlying SID pointer in a closure.
@@ -114,25 +116,25 @@ public struct WindowsSid: @unchecked Sendable {
     /// - Warning: Do not return or store the pointer outside the closure. The SID must stay valid, which is checked
     ///            after the closure returns or throws.
     public func withUnsafePSid<R: ~Copyable, E: Error>(_ body: (PSID) throws(E) -> R) throws(E) -> R {
-        defer { precondition(IsValidSid(storage.psid.unsafeResourcePtr), "SID pointer corrupted") }
-        return try body(storage.psid.unsafeResourcePtr)
+        defer { precondition(IsValidSid(storage.psid.unsafelyCastedMutableRawPtr), "SID pointer corrupted") }
+        return try body(storage.psid.unsafelyCastedMutableRawPtr)
     }
 
 
     /// An unowned view of a Windows SID.
     public struct View: ~Escapable {
 
-        let psid: UnsafeUnownedResource
+        let psid: UnsafeUnownedRawPointer
 
         @_lifetime(copy psid)
-        init(psid: UnsafeUnownedResource) {
+        init(psid: UnsafeUnownedRawPointer) {
             self.psid = psid
-            precondition(IsValidSid(psid.unsafeResourcePtr), "Invalid SID pointer")
+            precondition(IsValidSid(psid.unsafelyCastedMutableRawPtr), "Invalid SID pointer")
         }
 
         /// Creates a view of a SID that is already known to be valid, without checking it again.
         @_lifetime(copy psid)
-        fileprivate init(uncheckedPSid psid: UnsafeUnownedResource) {
+        fileprivate init(uncheckedPSid psid: UnsafeUnownedRawPointer) {
             self.psid = psid
         }
 
@@ -144,12 +146,12 @@ public struct WindowsSid: @unchecked Sendable {
         /// The identifier authority of the SID.
         public var identifierAuthority: IdentifierAuthority {
             // These functions only compute the address of the field, and never return nil for a valid SID.
-            .init(rawValue: GetSidIdentifierAuthority(psid.unsafeResourcePtr)!.pointee)
+            .init(rawValue: GetSidIdentifierAuthority(psid.unsafelyCastedMutableRawPtr)!.pointee)
         }
 
         /// The number of sub-authorities in the SID.
         public var subAuthorityCount: Int {
-            Int(GetSidSubAuthorityCount(psid.unsafeResourcePtr)!.pointee)
+            Int(GetSidSubAuthorityCount(psid.unsafelyCastedMutableRawPtr)!.pointee)
         }
 
         /// The sub-authorities of the SID, copied out of it.
@@ -163,18 +165,18 @@ public struct WindowsSid: @unchecked Sendable {
         /// - Warning: Do not return or store the pointer outside the closure. The SID must stay valid, which is checked
         ///            after the closure returns or throws.
         public func withUnsafePSid<R: ~Copyable, E: Error>(_ body: (PSID) throws(E) -> R) throws(E) -> R {
-            defer { precondition(IsValidSid(psid.unsafeResourcePtr), "SID pointer corrupted") }
-            return try body(psid.unsafeResourcePtr)
+            defer { precondition(IsValidSid(psid.unsafelyCastedMutableRawPtr), "SID pointer corrupted") }
+            return try body(psid.unsafelyCastedMutableRawPtr)
         }
         
         /// Copies the unowned view into a standalone ``WindowsSid``.
         public func detach() -> WindowsSid {
-            let len = GetLengthSid(psid.unsafeResourcePtr)
+            let len = GetLengthSid(psid.unsafelyCastedMutableRawPtr)
             let newPsid = UnsafeMutableRawPointer.allocate(byteCount: Int(len), alignment: MemoryLayout<SID>.alignment)
-            guard CopySid(len, newPsid, psid.unsafeResourcePtr) else {
+            guard CopySid(len, newPsid, psid.unsafelyCastedMutableRawPtr) else {
                 preconditionFailure("Failed to copy the SID: \(LowLevelError.fromLastError()!)")
             }
-            return .init(unsafeOwningPSid: newPsid, freeingFunc: { $0.deallocate() })
+            return .init(psid: .init(owningPointer: newPsid, allocator: .swift))
         }
 
     }
@@ -280,7 +282,7 @@ public struct WindowsSid: @unchecked Sendable {
             let count = sid.subAuthorityCount
             precondition(count <= 15, "A valid SID has at most 15 sub-authorities")
             // Read as raw memory, because Windows accepts a SID at any address and the values may not be aligned.
-            let first = UnsafeRawPointer(GetSidSubAuthority(sid.psid.unsafeResourcePtr, 0)!)
+            let first = UnsafeRawPointer(GetSidSubAuthority(sid.psid.unsafelyCastedMutableRawPtr, 0)!)
             self.storage = .init { index in
                 index < count
                     ? first.loadUnaligned(fromByteOffset: index * MemoryLayout<DWORD>.stride, as: DWORD.self)
@@ -313,13 +315,13 @@ public struct WindowsSid: @unchecked Sendable {
 extension WindowsSid: Equatable, Hashable {
 
     public static func == (lhs: WindowsSid, rhs: WindowsSid) -> Bool {
-        return EqualSid(lhs.psid.unsafeResourcePtr, rhs.psid.unsafeResourcePtr)
+        return EqualSid(lhs.psid.unsafelyCastedMutableRawPtr, rhs.psid.unsafelyCastedMutableRawPtr)
     }
 
 
     public func hash(into hasher: inout Hasher) {
-        let length = GetLengthSid(psid.unsafeResourcePtr)
-        let bufferPtr = UnsafeRawBufferPointer(start: psid.unsafeResourcePtr, count: Int(length))
+        let length = GetLengthSid(psid.unsafelyCastedMutableRawPtr)
+        let bufferPtr = UnsafeRawBufferPointer(start: psid.unsafeRawPtr, count: Int(length))
         hasher.combine(bytes: bufferPtr)
     }
 
@@ -330,13 +332,13 @@ extension WindowsSid: Equatable, Hashable {
 extension WindowsSid.View {
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        return EqualSid(lhs.psid.unsafeResourcePtr, rhs.psid.unsafeResourcePtr)
+        return EqualSid(lhs.psid.unsafelyCastedMutableRawPtr, rhs.psid.unsafelyCastedMutableRawPtr)
     }
 
 
     public func hash(into hasher: inout Hasher) {
-        let length = GetLengthSid(psid.unsafeResourcePtr)
-        let bufferPtr = UnsafeRawBufferPointer(start: psid.unsafeResourcePtr, count: Int(length))
+        let length = GetLengthSid(psid.unsafelyCastedMutableRawPtr)
+        let bufferPtr = UnsafeRawBufferPointer(start: psid.unsafeRawPtr, count: Int(length))
         hasher.combine(bytes: bufferPtr)
     }
 
@@ -392,16 +394,16 @@ extension WindowsSid {
     public static var creatorGroup: WindowsSid          { try! createWellKnownSid(type: WinCreatorGroupSid) }
 
 
-    package static func createWellKnownSid(type: WELL_KNOWN_SID_TYPE, domainSid: UnsafeUnownedResource? = nil) throws(LowLevelError) -> Self {
+    package static func createWellKnownSid(type: WELL_KNOWN_SID_TYPE, domainSid: UnsafeUnownedRawPointer? = nil) throws(LowLevelError) -> Self {
 
         // 256 bytes should be enough for any well-known SID
         var buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 256, alignment: MemoryLayout<SID>.alignment)
         var size = DWORD(buffer.count)
         do {
             try execThrowingCFunction {
-                CreateWellKnownSid(type, domainSid?.unsafeResourcePtr, buffer.baseAddress!, &size)
+                CreateWellKnownSid(type, domainSid?.unsafelyCastedMutableRawPtr, buffer.baseAddress!, &size)
             }
-            return .init(psid: .init(owningResource: buffer.baseAddress!, freeingFunc: { $0.deallocate() }))
+            return .init(psid: .init(owningPointer: buffer.baseAddress!, allocator: .swift))
         } catch let error where error.systemCode == .insufficientBuffer {
             // ignore this error and retry
         }
@@ -409,9 +411,9 @@ extension WindowsSid {
         buffer.deallocate()
         buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<SID>.alignment)
         try execThrowingCFunction {
-            CreateWellKnownSid(type, domainSid?.unsafeResourcePtr, buffer.baseAddress!, &size)
+            CreateWellKnownSid(type, domainSid?.unsafelyCastedMutableRawPtr, buffer.baseAddress!, &size)
         }
-        return .init(psid: .init(owningResource: buffer.baseAddress!, freeingFunc: { $0.deallocate() }))
+        return .init(psid: .init(owningPointer: buffer.baseAddress!, allocator: .swift))
 
     }
 
@@ -421,11 +423,11 @@ extension WindowsSid {
 
 extension WindowsSid {
 
-    package static func string(fromPSid sidPtr: UnsafeUnownedResource) throws(LowLevelError) -> String {
+    package static func string(fromPSid sidPtr: UnsafeUnownedRawPointer) throws(LowLevelError) -> String {
 
         var sidStrPtr = nil as LPWSTR?
         try execThrowingCFunction {
-            ConvertSidToStringSidW(sidPtr.unsafeResourcePtr, &sidStrPtr)
+            ConvertSidToStringSidW(sidPtr.unsafelyCastedMutableRawPtr, &sidStrPtr)
         }
         guard let sidStrPtr else {
             try LowLevelError.assertError()
@@ -437,12 +439,7 @@ extension WindowsSid {
     }
 
 
-    package static func string(fromPSid sidPtr: borrowing UnsafeOwnedAutoResource) throws(LowLevelError) -> String {
-        return try string(fromPSid: sidPtr.unownedView())
-    }
-
-
-    package static func psid(fromString sidStr: String) throws(LowLevelError) -> UnsafeOwnedAutoResource {
+    package static func psid(fromString sidStr: String) throws(LowLevelError) -> UnsafeOwnedRawAutoPointer {
 
         // Windows reads the string up to the first null character, so the rest would be dropped without an error.
         guard !sidStr.utf16.contains(0) else {
@@ -460,7 +457,7 @@ extension WindowsSid {
             try LowLevelError.assertError()
         }
 
-        return .init(owningResource: sidPtr, freeingFunc: { LocalFree($0) })
+        return .init(owningPointer: sidPtr, allocator: .localAlloc)
 
     }
 
@@ -481,7 +478,7 @@ extension WindowsSid.View {
 
         guard let ownerSidPtr else { return nil }
         
-        return .init(psid: .init(unownedResource: ownerSidPtr))
+        return .init(psid: .init(unownedPointer: ownerSidPtr))
 
     }
 
@@ -497,7 +494,7 @@ extension WindowsSid.View {
 
         guard let groupSidPtr else { return nil }
         
-        return .init(psid: .init(unownedResource: groupSidPtr))
+        return .init(psid: .init(unownedPointer: groupSidPtr))
 
     }
 

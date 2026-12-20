@@ -92,7 +92,7 @@ extension InternalFS {
 
         return try withUnsafeTemporaryAllocationRetrying(of: WCHAR.self, initialCapacity: Int(MAX_PATH)) { buffer throws(LowLevelError) in
             var size = DWORD(buffer.count)
-            guard GetUserProfileDirectoryW(tokenHandle.handle.unsafeResourcePtr, buffer.baseAddress, &size) else {
+            guard GetUserProfileDirectoryW(tokenHandle.unsafeRawHandle, buffer.baseAddress, &size) else {
                 guard GetLastError() == ERROR_INSUFFICIENT_BUFFER else {
                     try LowLevelError.assertError(fallbackToUnknownError: true)
                 }

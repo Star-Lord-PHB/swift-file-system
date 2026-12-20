@@ -225,7 +225,7 @@ extension FileSystemAPITests.CopyTests.ExistingDirAccessTests {
         )
         let ownedDescriptor = WindowsRawSecurityDescriptor(
             unsafeOwningSdPtr: try #require(descriptor, sourceLocation: sourceLocation),
-            allocator: .localAlloc
+            deallocator: { LocalFree($0) }
         )
         return try Support.parseWindowsSecurityDescriptor(ownedDescriptor, sourceLocation: sourceLocation)
     }

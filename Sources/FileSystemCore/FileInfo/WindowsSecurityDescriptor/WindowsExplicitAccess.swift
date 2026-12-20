@@ -9,13 +9,6 @@ public struct WindowsExplicitAccess: @unchecked Sendable {
     private var ea: EXPLICIT_ACCESSW
     private var sid: WindowsSid
 
-    init(ea: EXPLICIT_ACCESSW, sidFreeingFunc: @escaping (PSID) -> Void) {
-        self.ea = ea
-        self.sid = .init(unsafeOwningPSid: ea.Trustee.ptstrName, freeingFunc: sidFreeingFunc)
-        precondition(AccessMode(rawValue: self.ea.grfAccessMode.rawValue) != nil, "Invalid access mode value: \(self.ea.grfAccessMode)")
-        precondition(TrusteeType(rawValue: self.ea.Trustee.TrusteeType.rawValue) != nil, "Invalid trustee type value: \(self.ea.Trustee.TrusteeType)")
-    }
-
     /// Creates a new WindowsExplicitAccess with the given components.
     /// 
     /// - Parameters:
@@ -33,7 +26,7 @@ public struct WindowsExplicitAccess: @unchecked Sendable {
         self.ea.grfAccessPermissions = permission.rawValue
         self.ea.grfAccessMode = accessMode.rawAccessMode
         self.ea.grfInheritance = inheritance.rawValue
-        BuildTrusteeWithSidW(&self.ea.Trustee, trustee.sid.psid.unsafeResourcePtr)
+        BuildTrusteeWithSidW(&self.ea.Trustee, trustee.sid.psid.unsafelyCastedMutableRawPtr)
         self.ea.Trustee.TrusteeType = trustee.type.rawTrusteeType
         self.sid = trustee.sid
     }
@@ -85,7 +78,7 @@ public struct WindowsExplicitAccess: @unchecked Sendable {
         get { .init(sid: sid, type: .init(rawValue: ea.Trustee.TrusteeType.rawValue)!) }
         set { 
             ea.Trustee.TrusteeType = newValue.type.rawTrusteeType
-            ea.Trustee.ptstrName = newValue.sid.psid.unsafeResourcePtr.assumingMemoryBound(to: WCHAR.self)
+            ea.Trustee.ptstrName = newValue.sid.psid.unsafelyCastedMutableRawPtr.assumingMemoryBound(to: WCHAR.self)
             sid = newValue.sid
         }
     }
@@ -242,7 +235,7 @@ public struct WindowsExplicitAccessArray: ExpressibleByArrayLiteral, @unchecked 
             self.entries[index].grfAccessMode = newValue.accessMode.rawAccessMode
             self.entries[index].grfInheritance = newValue.inheritance.rawValue
             self.entries[index].Trustee.TrusteeType = newValue.trustee.type.rawTrusteeType
-            self.entries[index].Trustee.ptstrName = newValue.trustee.sid.psid.unsafeResourcePtr.assumingMemoryBound(to: WCHAR.self)
+            self.entries[index].Trustee.ptstrName = newValue.trustee.sid.psid.unsafelyCastedMutableRawPtr.assumingMemoryBound(to: WCHAR.self)
             self.sids[index] = newValue.trustee.sid
         }
     }

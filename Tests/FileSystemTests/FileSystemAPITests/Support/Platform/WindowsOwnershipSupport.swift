@@ -153,7 +153,7 @@ extension FileSystemTestSupport {
 
         return WindowsSid(
             unsafeOwningPSid: copiedSid,
-            freeingFunc: { $0.deallocate() }
+            deallocator: { $0.deallocate() }
         )
     }
 

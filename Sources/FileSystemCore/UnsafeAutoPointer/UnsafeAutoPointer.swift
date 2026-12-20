@@ -25,44 +25,6 @@ package enum MemoryAllocatorType {
 
 
 
-#if canImport(WinSDK)
-
-/// Type of memory allocator used on Windows
-public enum WindowsMemoryAllocatorType {
-
-    /// Allocate with `GlobalAlloc`
-    case globalAlloc
-    /// Allocate with `LocalAlloc`
-    case localAlloc
-    /// Allocate with Swift's UnsafeMutablePointer.allocate
-    case swift
-    /// Allocate with Posix `malloc`
-    case malloc
-    /// Allocate with some special allocator, and deallocate with the given deallocator closure
-    case custom(_ deallocator: @convention(c) (UnsafeMutableRawPointer) -> Void)
-
-    /// Deallocate the given pointer based on the allocator type
-    /// - Parameter pointer: The pointer to deallocate
-    public func dealloc(pointer: UnsafeMutableRawPointer) {
-        self.mappedInternalAllocatorType.dealloc(pointer: pointer)
-    }
-
-    package var mappedInternalAllocatorType: MemoryAllocatorType {
-        switch self {
-            case .globalAlloc:  .globalAlloc
-            case .localAlloc:   .localAlloc
-            case .swift:        .swift
-            case .malloc:       .malloc
-            case .custom(let deallocator): .custom(deallocator)
-        }
-    }
-
-}
-
-#endif
-
-
-
 package struct UnsafeOwnedAutoPointer<Pointee: ~Copyable>: ~Copyable {
 
     package let unsafeRawPtr: UnsafePointer<Pointee>

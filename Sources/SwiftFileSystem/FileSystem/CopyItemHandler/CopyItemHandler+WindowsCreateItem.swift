@@ -109,7 +109,7 @@ extension CopyItemHandler {
                 nil,
                 isDir,
                 flags,
-                currentProcessToken.handle.unsafeResourcePtr,
+                currentProcessToken.unsafeRawHandle,
                 &genericMapping
             )
         }
@@ -118,7 +118,7 @@ extension CopyItemHandler {
 
         return .init(
             unsafeOwningSdPtr: defaultSD, 
-            allocator: .custom { ptr in
+            deallocator: { ptr in
                 // DestroyPrivateObjectSecurity requires a pointer to pointer.
                 var tmpPtr = ptr as PSECURITY_DESCRIPTOR?
                 DestroyPrivateObjectSecurity(&tmpPtr)

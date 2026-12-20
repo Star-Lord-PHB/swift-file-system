@@ -157,7 +157,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsAclTraversalTests {
             (UnsafeMutableRawPointer(aclPointer) + MemoryLayout<ACL>.size + entries.count)
                 .copyMemory(from: entries.baseAddress!, byteCount: entries.count)
         }
-        let acl = WindowsRawAcl(unsafeOwningAclPtr: aclPointer, allocator: .swift)
+        let acl = WindowsRawAcl(unsafeOwningAclPtr: aclPointer, deallocator: { $0.deallocate() })
 
         let aceBytes = Self.iteratedAceBytes(of: acl)
 

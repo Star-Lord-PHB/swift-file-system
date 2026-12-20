@@ -169,7 +169,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
         ] + body
         let pointer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<ACL>.alignment)
         bytes.withUnsafeBytes { pointer.copyMemory(from: $0.baseAddress!, byteCount: size) }
-        return WindowsRawAcl(unsafeOwningAclPtr: pointer.assumingMemoryBound(to: ACL.self), allocator: .swift)
+        return WindowsRawAcl(unsafeOwningAclPtr: pointer.assumingMemoryBound(to: ACL.self), deallocator: { $0.deallocate() })
     }
 
 

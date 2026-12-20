@@ -53,23 +53,6 @@ package struct UnsafeOwnedRawAutoPointer: ~Copyable {
         return UnsafeOwnedRawAutoPointer(owningPointer: ptr, allocator: .swift)
     }
 
-    package static func mallocAllocate(byteCount: Int) -> UnsafeOwnedRawAutoPointer {
-        let ptr = malloc(byteCount)!
-        return UnsafeOwnedRawAutoPointer(owningPointer: ptr, allocator: .malloc)
-    }
-
-    #if canImport(WinSDK)
-    package static func globalAllocAllocate(byteCount: Int) -> UnsafeOwnedRawAutoPointer {
-        let ptr = GlobalAlloc(UINT(GMEM_FIXED), SIZE_T(byteCount))
-        return UnsafeOwnedRawAutoPointer(owningPointer: ptr!, allocator: .globalAlloc)  
-    }
-
-    package static func localAllocAllocate(byteCount: Int) -> UnsafeOwnedRawAutoPointer {
-        let ptr = LocalAlloc(UINT(LMEM_FIXED), SIZE_T(byteCount))
-        return UnsafeOwnedRawAutoPointer(owningPointer: ptr!, allocator: .localAlloc)  
-    }
-    #endif
-
     @_lifetime(borrow self)
     package func unownedView() -> UnsafeUnownedRawPointer {
         return .init(unownedPointer: unsafeRawPtr)
@@ -177,23 +160,6 @@ package struct UnsafeOwnedMutableRawAutoPointer: ~Copyable {
         return .init(owningPointer: ptr, allocator: .swift)
     }
 
-    package static func mallocAllocate(byteCount: Int) -> UnsafeOwnedMutableRawAutoPointer {
-        let ptr = malloc(byteCount)!
-        return .init(owningPointer: ptr, allocator: .malloc)
-    }
-
-    #if canImport(WinSDK)
-    package static func globalAllocAllocate(byteCount: Int) -> UnsafeOwnedMutableRawAutoPointer {
-        let ptr = GlobalAlloc(UINT(GMEM_FIXED), SIZE_T(byteCount))
-        return .init(owningPointer: ptr!, allocator: .globalAlloc)  
-    }
-
-    package static func localAllocAllocate(byteCount: Int) -> UnsafeOwnedMutableRawAutoPointer {
-        let ptr = LocalAlloc(UINT(LMEM_FIXED), SIZE_T(byteCount))
-        return .init(owningPointer: ptr!, allocator: .localAlloc)  
-    }
-    #endif
-
     @_lifetime(borrow self)
     package func unownedView() -> UnsafeUnownedMutableRawPointer {
         return .init(unownedPointer: unsafeRawPtr)
@@ -300,22 +266,5 @@ package struct UnsafeOwnedMutableRawBufferPointer: ~Copyable {
         let ptr = UnsafeMutableRawBufferPointer.allocate(byteCount: byteCount, alignment: alignment)
         return .init(owningBuffer: ptr, allocator: .swift)
     }
-
-    package static func mallocAllocate(byteCount: Int) -> UnsafeOwnedMutableRawBufferPointer {
-        let ptr = malloc(byteCount)!
-        return .init(owningBuffer: .init(start: ptr, count: byteCount), allocator: .malloc)
-    }
-
-    #if canImport(WinSDK)
-    package static func globalAllocAllocate(byteCount: Int) -> UnsafeOwnedMutableRawBufferPointer {
-        let ptr = GlobalAlloc(UINT(GMEM_FIXED), SIZE_T(byteCount))!
-        return .init(owningBuffer: .init(start: ptr, count: byteCount), allocator: .globalAlloc)  
-    }
-
-    package static func localAllocAllocate(byteCount: Int) -> UnsafeOwnedMutableRawBufferPointer {
-        let ptr = LocalAlloc(UINT(LMEM_FIXED), SIZE_T(byteCount))!
-        return .init(owningBuffer: .init(start: ptr, count: byteCount), allocator: .localAlloc)  
-    }
-    #endif
 
 }

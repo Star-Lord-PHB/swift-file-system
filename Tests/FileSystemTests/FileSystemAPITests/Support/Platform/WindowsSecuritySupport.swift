@@ -194,7 +194,7 @@ extension FileSystemTestSupport {
         try #require(converted, "Invalid SDDL \(sddl)", sourceLocation: sourceLocation)
         return WindowsRawSecurityDescriptor(
             unsafeOwningSdPtr: try #require(descriptorPointer, sourceLocation: sourceLocation),
-            allocator: .localAlloc
+            deallocator: { LocalFree($0) }
         )
     }
 

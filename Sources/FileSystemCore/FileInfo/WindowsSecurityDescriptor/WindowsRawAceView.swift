@@ -123,8 +123,8 @@ public struct WindowsRawAceView: ~Escapable {
             // The SID must lie entirely within the ACE: first its fixed header (needed to read the
             // sub-authority count), then its full length.
             precondition(sidOffset + Int(GetSidLengthRequired(0)) <= size, "Malformed ACE: no room for the SID")
-            let sid = WindowsSid.View(psid: .init(unownedResource: pace.unsafelyCastedMutableRawPtr + sidOffset))
-            precondition(sidOffset + Int(GetLengthSid(sid.psid.unsafeResourcePtr)) <= size, "Malformed ACE: SID exceeds the ACE")
+            let sid = WindowsSid.View(psid: .init(unownedPointer: pace.unsafelyCastedMutableRawPtr + sidOffset))
+            precondition(sidOffset + Int(GetLengthSid(sid.psid.unsafelyCastedMutableRawPtr)) <= size, "Malformed ACE: SID exceeds the ACE")
 
             let mask = WindowsAccessMask(rawValue: pace.unsafeRawPtr.load(fromByteOffset: maskOffset, as: ACCESS_MASK.self))
 

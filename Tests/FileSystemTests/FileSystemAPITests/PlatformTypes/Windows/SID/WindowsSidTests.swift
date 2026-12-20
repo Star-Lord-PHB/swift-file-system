@@ -17,36 +17,6 @@ extension PlatformTypesAPITests.WindowsSecurityTests {
 
 extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSidTests {
 
-    /// Counts how often a SID handed to `init(unsafeOwningPSid:freeingFunc:)` is released.
-    private final class SidFreeCounter {
-
-        private(set) var count = 0
-
-        func recordFree() {
-            count += 1
-        }
-
-    }
-
-
-    /// Copies `sid` into a freshly allocated buffer owned by the returned value, reporting
-    /// every release to `counter`.
-    private static func makeOwnedCopy(
-        of sid: WindowsSid,
-        reportingFreesTo counter: SidFreeCounter
-    ) -> WindowsSid {
-        let length = sid.withUnsafePSid { GetLengthSid($0) }
-        let copy = UnsafeMutableRawPointer.allocate(
-            byteCount: Int(length),
-            alignment: MemoryLayout<DWORD>.alignment
-        )
-        _ = sid.withUnsafePSid { CopySid(length, copy, $0) }
-        return WindowsSid(unsafeOwningPSid: copy) { pointer in
-            counter.recordFree()
-            pointer.deallocate()
-        }
-    }
-
     @Test(
         arguments: [
             "S-1-1-0",
@@ -195,18 +165,35 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSidTests {
 
 
     @Test
-    func `Owning initializer frees the SID through its freeing function`() {
+    func `Owning initializer frees the SID through its deallocator`() throws {
 
-        let counter = SidFreeCounter()
+        // The deallocator cannot capture a counter, so the counter sits in the same buffer, right before
+        // the SID. The deallocator only counts, and the buffer is freed here.
+        let source = WindowsSid.everyone
+        let length = source.withUnsafePSid { GetLengthSid($0) }
+        let buffer = UnsafeMutableRawPointer.allocate(
+            byteCount: MemoryLayout<Int>.stride + Int(length),
+            alignment: MemoryLayout<Int>.alignment
+        )
+        defer { buffer.deallocate() }
+        buffer.storeBytes(of: 0, as: Int.self)
+        let psid = buffer + MemoryLayout<Int>.stride
+        let copied = source.withUnsafePSid { CopySid(length, psid, $0) }
+        try #require(copied)
 
         do {
-            let sid = Self.makeOwnedCopy(of: .everyone, reportingFreesTo: counter)
+            let sid = WindowsSid(unsafeOwningPSid: psid) { pointer in
+                let freeCount = pointer - MemoryLayout<Int>.stride
+                freeCount.storeBytes(of: freeCount.load(as: Int.self) + 1, as: Int.self)
+            }
 
-            #expect(sid == WindowsSid.everyone)
-            #expect(counter.count == 0)
+            #expect(sid == source)
+            let freesWhileOwned = buffer.load(as: Int.self)
+            #expect(freesWhileOwned == 0)
         }
 
-        #expect(counter.count == 1)
+        let freesAfter = buffer.load(as: Int.self)
+        #expect(freesAfter == 1)
 
     }
 
