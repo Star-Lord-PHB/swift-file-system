@@ -66,14 +66,13 @@ extension UnsafeSystemHandle {
 
         #else 
 
-        let handle = path.withPlatformString { strPtr in
-            PlatformCLib.open(strPtr, openOptions.openFlags, (creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]).rawValue)
-        }
-        guard handle >= 0 else {
-            try LowLevelError.assertError()
-        }
-
-        return .init(owningRawHandle: handle)
+        return try posixOpen(
+            at: path,
+            access: openOptions.posixAccessMode,
+            flags: openOptions.posixOpenFlags,
+            closeOnExec: openOptions.closeOnExec,
+            creationPermissions: creationPermissions ?? [.ownerReadWrite, .groupRead, .otherRead]
+        )
 
         #endif 
 
@@ -138,38 +137,26 @@ extension UnsafeSystemHandle {
         // can append but not write data is opened with `FILE_WRITE_DATA` as well, and reduced to its own access after
         // the truncation. Writes through it then still go to the end of the file.
         let truncatesExisting = openOptions.creation == .never(truncate: true)
-        var desiredAccess = openOptions.desiredAccess
+        var access = WindowsAccessMask(rawValue: openOptions.desiredAccess)
         var reducedAccess = nil as WindowsAccessMask?
-        if truncatesExisting && desiredAccess & DWORD(MAXIMUM_ALLOWED) == 0 {
+        if truncatesExisting && access.rawValue & DWORD(MAXIMUM_ALLOWED) == 0 {
             let mappedAccess = openOptions.estimatedMappedWindowsAccess
             if mappedAccess.contains(.appendData) && !mappedAccess.contains(.writeData) {
-                desiredAccess |= WindowsAccessMask.writeData.rawValue
+                access.insert(.writeData)
                 reducedAccess = mappedAccess
             }
         }
 
-        var securityAttributes = openOptions.securityAttributes
-        securityAttributes.lpSecurityDescriptor = UnsafeMutableRawPointer(securityDescriptor?.psd.unsafelyCastedMutableRawPtr)
-        if reducedAccess != nil {
+        let handle = try win32CreateFile(
+            at: path,
+            access: access,
+            creation: truncatesExisting ? .openExisting : .init(rawValue: openOptions.creationDisposition),
+            flags: .init(rawValue: openOptions.flagsAndAttributes),
             // Only the reduced handle may be inherited, never the one that can write anywhere in the file.
-            securityAttributes.bInheritHandle = false
-        }
-
-        let rawHandle = path.withPlatformString { cStr in
-            CreateFileW(
-                cStr, 
-                desiredAccess, 
-                openOptions.windowsShareMode.rawValue, 
-                &securityAttributes, 
-                truncatesExisting ? DWORD(OPEN_EXISTING) : openOptions.creationDisposition,
-                openOptions.flagsAndAttributes,
-                nil
-            )
-        }
-        guard let rawHandle, rawHandle != INVALID_HANDLE_VALUE else {
-            try LowLevelError.assertError()
-        }
-        let handle = UnsafeSystemHandle(owningRawHandle: rawHandle)
+            inheritable: reducedAccess == nil && !openOptions.closeOnExec,
+            shareMode: openOptions.windowsShareMode,
+            creationPermissions: securityDescriptor
+        )
 
         if truncatesExisting {
             try handle.setAllocationSizeToZero()
@@ -185,43 +172,19 @@ extension UnsafeSystemHandle {
     #endif 
 
 
-    /// Open a directory handle at the specified path.
-    /// - Parameter path: The path to the directory to open.
-    /// - Returns: An ``UnsafeSystemHandle`` representing the opened directory handle.
-    /// 
-    /// On Posix, this method can only be used to open a directory, and will fail if the item is not a directory.
-    /// 
-    /// On Windows, this method can open a directory or a file.
-    /// 
-    /// Symbolic links are always resolved to the target for this method.
+    /// Opens a handle to the directory at a path.
+    ///
+    /// - Parameter path: The path of the directory.
+    ///
+    /// - Returns: The opened handle.
+    ///
+    /// It opens the item as ``open(at:openOptions:creationPermissions:)`` does, with read access and the flags
+    /// ``OpenOptions/PlatformOpenFlags/Posix/directory`` and ``OpenOptions/PlatformOpenFlags/Windows/backupSemantics``.
+    /// A symbolic link is followed.
+    ///
+    /// On POSIX platforms the open fails if the item isn't a directory. On Windows it opens a file as well.
     public static func openDir(at path: FilePath) throws(LowLevelError) -> UnsafeSystemHandle {
-
-        #if canImport(WinSDK)
-
-        let openFlags = DWORD(FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS)
-
-        let handle = path.withPlatformString { cStr in
-            CreateFileW(cStr, GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING), openFlags, nil)
-        }
-        guard let handle, handle != INVALID_HANDLE_VALUE else {
-            try LowLevelError.assertError()
-        }
-
-        return .init(owningRawHandle: handle)
-
-        #else
-
-        let handle = path.withPlatformString { cStr in
-            PlatformCLib.open(cStr, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-        }
-        guard handle >= 0 else {
-            try LowLevelError.assertError()
-        }
-
-        return .init(owningRawHandle: handle)
-        
-        #endif 
-
+        return try open(at: path, openOptions: .init(flags: [.posix.directory, .windows.backupSemantics]))
     }
 
 }
@@ -251,14 +214,7 @@ extension UnsafeUnownedSystemHandle {
 
         #else
 
-        let newHandle = openat(unsafeRawHandle, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-        guard newHandle >= 0 else {
-            try LowLevelError.assertError()
-        }
-
-        // This new handle is completely independent of the original one, so we can safely send it
-        nonisolated(unsafe) let reOpenHandle = UnsafeSystemHandle(owningRawHandle: newHandle)
-        return reOpenHandle
+        return try UnsafeSystemHandle.posixOpen(at: ".", relativeTo: self, access: .readOnly, flags: .directory)
 
         #endif
 

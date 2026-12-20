@@ -355,9 +355,8 @@ extension UnsafeSystemHandle {
         ///
         /// `CreateFileW` itself accepts `CREATE_ALWAYS` with ``PlatformOpenFlags/symlinkItself``, although its
         /// documentation says they can't be used together. It then overwrites a file symbolic link itself, which
-        /// becomes an empty file. The open functions of ``UnsafeSystemHandle`` therefore fail with
-        /// ``PlatformErrorKind/unsupported`` for `createIfMissing(truncate: true)` with
-        /// ``PlatformOpenFlags/symlinkItself`` on Windows.
+        /// becomes an empty file. An open with `createIfMissing(truncate: true)` and
+        /// ``PlatformOpenFlags/symlinkItself`` therefore fails with ``PlatformErrorKind/unsupported`` on Windows.
         ///
         /// On Linux and Android, the `O_PATH` access of ``PosixAccess/path`` and ``PosixAccess/executeOnly`` ignores
         /// the creation. The open then never creates or truncates a file.
