@@ -63,18 +63,23 @@ extension UnsafeSystemHandle {
                 self.rawValue = rawValue & Self.coveredFlags
             }
 
+            #if !canImport(WinSDK)
+            /// Creates an access from an access mode.
+            ///
+            /// - Parameters:
+            ///   - accessMode: The access mode.
+            ///   - append: Whether writes go to the end of the file.
+            package init(_ accessMode: PosixAccessMode, append: Bool = false) {
+                self.init(rawValue: accessMode.rawValue | (append ? PosixOpenFlags.append.rawValue : 0))
+            }
+            #endif
+
             /// The native flags that this type covers on the current platform.
             package static var coveredFlags: Int32 {
                 #if canImport(WinSDK)
                 0
-                #elseif os(Linux) || os(Android)
-                O_ACCMODE | O_APPEND | O_PATH
-                #elseif os(FreeBSD)
-                O_ACCMODE | O_APPEND | O_PATH | O_EXEC
-                #elseif canImport(Darwin)
-                O_ACCMODE | O_APPEND | O_EXEC
                 #else
-                O_ACCMODE | O_APPEND
+                PosixAccessMode.coveredFlags | PosixOpenFlags.append.rawValue
                 #endif
             }
 
@@ -89,16 +94,12 @@ extension UnsafeSystemHandle {
                     #if canImport(WinSDK)
                     false
                     #else
-                    self.rawValue & O_APPEND != 0
+                    PosixOpenFlags(rawValue: self.rawValue).contains(.append)
                     #endif
                 }
                 set {
                     #if !canImport(WinSDK)
-                    if newValue {
-                        self = .init(rawValue: self.rawValue | O_APPEND)
-                    } else {
-                        self = .init(rawValue: self.rawValue & (~O_APPEND))
-                    }
+                    self = .init(PosixAccessMode(rawValue: self.rawValue), append: newValue)
                     #endif
                 }
             }
@@ -110,7 +111,7 @@ extension UnsafeSystemHandle {
                 #if canImport(WinSDK)
                 .init(rawValue: 0)
                 #else
-                .init(rawValue: O_RDONLY)
+                .init(.readOnly)
                 #endif
             }
 
@@ -121,7 +122,7 @@ extension UnsafeSystemHandle {
                 #if canImport(WinSDK)
                 .init(rawValue: 0)
                 #else
-                .init(rawValue: O_WRONLY)
+                .init(.writeOnly)
                 #endif
             }
 
@@ -132,7 +133,7 @@ extension UnsafeSystemHandle {
                 #if canImport(WinSDK)
                 .init(rawValue: 0)
                 #else
-                .init(rawValue: O_RDWR)
+                .init(.readWrite)
                 #endif
             }
 
@@ -144,7 +145,7 @@ extension UnsafeSystemHandle {
                 #if canImport(WinSDK)
                 .init(rawValue: 0)
                 #else
-                .init(rawValue: O_WRONLY | O_APPEND)
+                .init(.writeOnly, append: true)
                 #endif
             }
 
@@ -162,9 +163,9 @@ extension UnsafeSystemHandle {
                 #if canImport(WinSDK)
                 .init(rawValue: 0)
                 #elseif os(Linux) || os(Android) || os(FreeBSD)
-                .init(rawValue: O_PATH)
+                .init(.path)
                 #else
-                .init(rawValue: O_RDONLY)
+                .init(.readOnly)
                 #endif
             }
 
@@ -182,11 +183,11 @@ extension UnsafeSystemHandle {
                 #if canImport(WinSDK)
                 .init(rawValue: 0)
                 #elseif canImport(Darwin) || os(FreeBSD)
-                .init(rawValue: O_EXEC)
+                .init(.executeOnly)
                 #elseif os(Linux) || os(Android)
-                .init(rawValue: O_PATH)
+                .init(.path)
                 #else
-                .init(rawValue: O_RDONLY)
+                .init(.readOnly)
                 #endif
             }
 
@@ -418,27 +419,27 @@ extension UnsafeSystemHandle {
 
             #if canImport(WinSDK)
 
-            /// The `dwCreationDisposition` argument of `CreateFileW` for this option.
-            package var win32Disposition: DWORD {
+            /// The creation disposition of `CreateFileW` for this option.
+            package var win32CreationDisposition: Win32CreationDisposition {
                 switch self {
-                    case .never(truncate: false):           DWORD(OPEN_EXISTING)
-                    case .never(truncate: true):            DWORD(TRUNCATE_EXISTING)
-                    case .createIfMissing(truncate: false): DWORD(OPEN_ALWAYS)
-                    case .createIfMissing(truncate: true):  DWORD(CREATE_ALWAYS)
-                    case .assertMissing:                    DWORD(CREATE_NEW)
+                    case .never(truncate: false):           .openExisting
+                    case .never(truncate: true):            .truncateExisting
+                    case .createIfMissing(truncate: false): .openAlways
+                    case .createIfMissing(truncate: true):  .createAlways
+                    case .assertMissing:                    .createNew
                 }
             }
 
             #else
 
             /// The flags of `open` for this option.
-            package var posixFlags: Int32 {
+            package var posixOpenFlags: PosixOpenFlags {
                 switch self {
-                    case .never(truncate: false):           0
-                    case .never(truncate: true):            O_TRUNC
-                    case .createIfMissing(truncate: false): O_CREAT
-                    case .createIfMissing(truncate: true):  O_CREAT | O_TRUNC
-                    case .assertMissing:                    O_CREAT | O_EXCL
+                    case .never(truncate: false):           []
+                    case .never(truncate: true):            .truncate
+                    case .createIfMissing(truncate: false): .create
+                    case .createIfMissing(truncate: true):  [.create, .truncate]
+                    case .assertMissing:                    [.create, .exclusiveCreate]
                 }
             }
 
@@ -485,12 +486,29 @@ extension UnsafeSystemHandle {
             /// The flags that it keeps aren't checked.
             public init(rawValue: RawValue) {
                 #if canImport(WinSDK)
-                let mask = ~0 as DWORD
+                self.rawValue = rawValue
                 #else
-                let mask = ~(PosixAccess.coveredFlags | O_CREAT | O_EXCL | O_TRUNC | O_CLOEXEC)
+                self.rawValue = PosixOpenFlags(rawValue: rawValue & ~PosixAccess.coveredFlags)
+                    .subtracting([.create, .exclusiveCreate, .truncate])
+                    .rawValue
                 #endif
-                self.rawValue = rawValue & mask
             }
+
+            #if canImport(WinSDK)
+            /// Creates flags from native flags and attributes.
+            ///
+            /// - Parameter flags: The native flags and attributes.
+            package init(_ flags: Win32CreateFileFlags) {
+                self.init(rawValue: flags.rawValue)
+            }
+            #else
+            /// Creates flags from native flags.
+            ///
+            /// - Parameter flags: The native flags. Flags that ``PosixAccess`` and ``Creation`` cover are dropped.
+            package init(_ flags: PosixOpenFlags) {
+                self.init(rawValue: flags.rawValue)
+            }
+            #endif
 
             /// Opens a symbolic link at the final path component itself, instead of the item it points to.
             ///
@@ -509,11 +527,11 @@ extension UnsafeSystemHandle {
             /// - Seealso: ``PlatformOpenFlags/Posix/noFollow``
             public static var symlinkItself: PlatformOpenFlags {
                 #if canImport(WinSDK)
-                .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT))
+                .init(.openReparsePoint)
                 #elseif canImport(Darwin)
-                .init(rawValue: O_SYMLINK)
+                .init(.symlink)
                 #else
-                .init(rawValue: O_NOFOLLOW)
+                .init(.noFollow)
                 #endif
             }
 
@@ -535,7 +553,7 @@ extension UnsafeSystemHandle {
                 /// - Seealso: ``PlatformOpenFlags/symlinkItself``
                 public static var noFollow: PlatformOpenFlags {
                     #if !canImport(WinSDK)
-                    .init(rawValue: O_NOFOLLOW)
+                    .init(.noFollow)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -546,7 +564,7 @@ extension UnsafeSystemHandle {
                 /// Mapped to `O_NONBLOCK`, and 0 on Windows.
                 public static var nonBlocking: PlatformOpenFlags {
                     #if !canImport(WinSDK)
-                    .init(rawValue: O_NONBLOCK)
+                    .init(.nonBlocking)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -557,7 +575,7 @@ extension UnsafeSystemHandle {
                 /// Mapped to `O_NOCTTY`, and 0 on Windows.
                 public static var noCtty: PlatformOpenFlags {
                     #if !canImport(WinSDK)
-                    .init(rawValue: O_NOCTTY)
+                    .init(.noCtty)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -569,7 +587,7 @@ extension UnsafeSystemHandle {
                 /// Depending on the platform and kernel version, the open then fails or creates a regular file.
                 public static var directory: PlatformOpenFlags {
                     #if !canImport(WinSDK)
-                    .init(rawValue: O_DIRECTORY)
+                    .init(.directory)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -584,7 +602,7 @@ extension UnsafeSystemHandle {
                 /// ``PlatformOpenFlags/symlinkItself`` uses on Apple platforms.
                 public static var symlink: PlatformOpenFlags {
                     #if canImport(Darwin)
-                    .init(rawValue: O_SYMLINK)
+                    .init(.symlink)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -599,7 +617,7 @@ extension UnsafeSystemHandle {
                 /// ``PlatformOpenFlags/symlinkItself`` uses on Windows.
                 public static var openReparsePoint: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT))
+                    .init(.openReparsePoint)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -613,7 +631,7 @@ extension UnsafeSystemHandle {
                 ///   overlapped I/O on it.
                 public static var overlappedIO: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_FLAG_OVERLAPPED))
+                    .init(.overlappedIO)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -625,7 +643,7 @@ extension UnsafeSystemHandle {
                 /// backup and restore privileges, it also skips the security checks of the open.
                 public static var backupSemantics: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_FLAG_BACKUP_SEMANTICS))
+                    .init(.backupSemantics)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -641,7 +659,7 @@ extension UnsafeSystemHandle {
                 /// A directory that isn't empty when the handle of the open is closed stays, and no error is reported.
                 public static var deleteOnClose: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_FLAG_DELETE_ON_CLOSE))
+                    .init(.deleteOnClose)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -653,7 +671,7 @@ extension UnsafeSystemHandle {
                 /// write to the file.
                 public static var attributeReadOnly: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_ATTRIBUTE_READONLY))
+                    .init(.attributeReadOnly)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -665,7 +683,7 @@ extension UnsafeSystemHandle {
                 /// needs it, as ``Creation`` describes.
                 public static var attributeHidden: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_ATTRIBUTE_HIDDEN))
+                    .init(.attributeHidden)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -677,7 +695,7 @@ extension UnsafeSystemHandle {
                 /// needs it, as ``Creation`` describes.
                 public static var attributeSystem: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_ATTRIBUTE_SYSTEM))
+                    .init(.attributeSystem)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -688,7 +706,7 @@ extension UnsafeSystemHandle {
                 /// Mapped to `FILE_ATTRIBUTE_TEMPORARY`, and 0 on other platforms.
                 public static var attributeTemporary: PlatformOpenFlags {
                     #if canImport(WinSDK)
-                    .init(rawValue: DWORD(FILE_ATTRIBUTE_TEMPORARY))
+                    .init(.attributeTemporary)
                     #else
                     .init(rawValue: 0)
                     #endif
@@ -771,7 +789,7 @@ extension UnsafeSystemHandle {
         ///
         /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
         public var creationDisposition: DWORD {
-            creation.win32Disposition
+            creation.win32CreationDisposition.rawValue
         }
 
         /// The `dwFlagsAndAttributes` argument of `CreateFileW`.
@@ -828,11 +846,18 @@ extension UnsafeSystemHandle {
         ///
         /// It combines ``access``, ``creation`` and ``flags``, plus `O_CLOEXEC` when ``closeOnExec`` is `true`.
         public var openFlags: Int32 {
-            var openFlags = access.rawValue | creation.posixFlags | flags.rawValue
-            if closeOnExec {
-                openFlags |= O_CLOEXEC
-            }
-            return openFlags
+            UnsafeSystemHandle.oflag(access: posixAccessMode, flags: posixOpenFlags, closeOnExec: closeOnExec)
+        }
+
+        /// The access mode in ``openFlags``, from ``access``.
+        package var posixAccessMode: PosixAccessMode {
+            .init(rawValue: access.rawValue)
+        }
+
+        /// The flags in ``openFlags`` other than the access mode and `O_CLOEXEC`: `O_APPEND` from ``access``, and
+        /// ``creation`` and ``flags``.
+        package var posixOpenFlags: PosixOpenFlags {
+            [.init(rawValue: access.rawValue), creation.posixOpenFlags, .init(rawValue: flags.rawValue)]
         }
 
         #endif

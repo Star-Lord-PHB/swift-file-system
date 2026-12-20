@@ -309,8 +309,9 @@ extension UnsafeSystemHandle {
     }
 
 
-    /// The flags argument of `open` and `openat` in the native open functions.
-    private static func oflag(access: PosixAccessMode, flags: PosixOpenFlags, closeOnExec: Bool) -> CInt {
+    /// The flags argument of `open` and `openat`: the access mode and the flags, plus `O_CLOEXEC` when `closeOnExec` is
+    /// `true`.
+    static func oflag(access: PosixAccessMode, flags: PosixOpenFlags, closeOnExec: Bool) -> CInt {
         return access.rawValue | flags.rawValue | (closeOnExec ? O_CLOEXEC : 0)
     }
 

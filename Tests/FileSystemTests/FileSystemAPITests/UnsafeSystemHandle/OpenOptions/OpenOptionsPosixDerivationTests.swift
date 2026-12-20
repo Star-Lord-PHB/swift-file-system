@@ -99,6 +99,22 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
 
 
     @Test(arguments: [
+        (.readOnly, false, O_RDONLY),
+        (.writeOnly, true, O_WRONLY | O_APPEND),
+        (.readWrite, true, O_RDWR | O_APPEND),
+    ] as [(UnsafeSystemHandle.PosixAccessMode, Bool, CInt)])
+    func `POSIX access from an access mode adds O_APPEND for append`(
+        accessMode: UnsafeSystemHandle.PosixAccessMode,
+        append: Bool,
+        expected: CInt
+    ) {
+
+        #expect(Options.PosixAccess(accessMode, append: append).rawValue == expected)
+
+    }
+
+
+    @Test(arguments: [
         (.readOnly, .readOnly),
         (.writeOnly, .writeOnly),
         (.readWrite, .readWrite),
@@ -184,7 +200,7 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
         expected: CInt
     ) {
 
-        #expect(creation.posixFlags == expected)
+        #expect(creation.posixOpenFlags.rawValue == expected)
 
     }
 
@@ -255,6 +271,21 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
         #elseif canImport(Darwin)
         #expect(Options.PlatformOpenFlags(rawValue: O_EXEC | others).rawValue == others)
         #endif
+
+    }
+
+
+    // Flags made from native flags drop the same bits as `init(rawValue:)`: those of the access mode, O_APPEND and
+    // the creation.
+    @Test
+    func `Flags from native flags drop the bits that access and creation cover`() {
+
+        let native = [
+            .directory, .noFollow, .create, .exclusiveCreate, .truncate, .append,
+        ] as UnsafeSystemHandle.PosixOpenFlags
+
+        #expect(Options.PlatformOpenFlags(native).rawValue == O_DIRECTORY | O_NOFOLLOW)
+        #expect(Options.PlatformOpenFlags(.create).rawValue == 0)
 
     }
 

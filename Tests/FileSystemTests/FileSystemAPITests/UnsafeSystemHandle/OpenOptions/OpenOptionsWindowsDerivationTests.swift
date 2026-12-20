@@ -230,6 +230,15 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
     }
 
 
+    @Test
+    func `Flags from native flags and attributes keep every bit`() {
+
+        #expect(Options.PlatformOpenFlags(.backupSemantics).rawValue == DWORD(FILE_FLAG_BACKUP_SEMANTICS))
+        #expect(Options.PlatformOpenFlags(.init(rawValue: ~0)).rawValue == ~0 as DWORD)
+
+    }
+
+
     // NOTE: POSIX and Darwin members are 0 on Windows so that cross-platform code can write them without conditional
     // compilation. Being 0, they are contained in any set.
     @Test
