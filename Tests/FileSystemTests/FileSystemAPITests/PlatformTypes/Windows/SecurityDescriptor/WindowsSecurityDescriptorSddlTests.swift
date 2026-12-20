@@ -851,11 +851,11 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorSd
             (.sacl, .absent),
             (.sacl, .null),
             (.sacl, .acl),
-        ] as [(WindowsACLType, WindowsACLStateCase)]
+        ] as [(WindowsACLType, WindowsRawAclState.Case)]
     )
     func `Converting back keeps an absent, a NULL and an empty ACL`(
         _ aclType: WindowsACLType,
-        _ stateCase: WindowsACLStateCase
+        _ stateCase: WindowsRawAclState.Case
     ) throws {
 
         let state = switch stateCase {

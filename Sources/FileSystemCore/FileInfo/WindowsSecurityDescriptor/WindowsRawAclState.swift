@@ -16,7 +16,7 @@ public enum WindowsRawAclState: ~Copyable, Sendable {
     case acl(WindowsRawAcl)
 
     /// The case of the ACL state, without the associated value.
-    public var `case`: WindowsACLStateCase {
+    public var `case`: Case {
         return switch self {
             case .absent:  .absent
             case .null:    .null
@@ -161,6 +161,31 @@ public enum WindowsRawAclState: ~Copyable, Sendable {
 
 extension WindowsRawAclState {
 
+    /// The case of an ACL state, without the associated value.
+    public enum Case: Sendable, Equatable, Hashable, CustomStringConvertible {
+        /// The ACL is not specified
+        case absent
+        /// The ACL is specified but is NULL, granting everyone full access for a DACL
+        case null
+        /// The ACL is specified and is present
+        case acl
+
+        @inlinable
+        public var description: String {
+            switch self {
+                case .absent:  "absent"
+                case .null:    "null"
+                case .acl:     "acl"
+            }
+        }
+    }
+
+}
+
+
+
+extension WindowsRawAclState {
+
     /// An unowned view of a Windows ACL slot (DACL or SACL) as stored in a security descriptor
     public enum View: ~Escapable, Sendable {
 
@@ -172,7 +197,7 @@ extension WindowsRawAclState {
         case acl(WindowsRawAcl.View)
 
         /// The case of the ACL state, without the associated value.
-        public var `case`: WindowsACLStateCase {
+        public var `case`: Case {
             return switch self {
                 case .absent:  .absent
                 case .null:    .null
@@ -252,25 +277,5 @@ extension WindowsRawAclState.View {
 
 }
 
-
-
-/// The case of a Windows ACL state in a security descriptor, without the associated value.
-public enum WindowsACLStateCase: Sendable, Equatable, Hashable, CustomStringConvertible {
-    /// The ACL is not specified
-    case absent
-    /// The ACL is specified but is NULL, granting everyone full access
-    case null
-    /// The ACL is specified and is present
-    case acl
-
-    @inlinable
-    public var description: String {
-        switch self {
-            case .absent:  "absent"
-            case .null:    "null"
-            case .acl:     "acl"
-        }
-    }
-}
 
 #endif

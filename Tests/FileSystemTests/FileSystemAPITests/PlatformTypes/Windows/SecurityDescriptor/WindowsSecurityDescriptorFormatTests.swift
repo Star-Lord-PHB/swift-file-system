@@ -129,7 +129,7 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorFo
     }
 
 
-    private static func makeAclState(_ stateCase: WindowsACLStateCase) -> WindowsRawAclState {
+    private static func makeAclState(_ stateCase: WindowsRawAclState.Case) -> WindowsRawAclState {
         switch stateCase {
             case .absent: .absent
             case .null: .null
@@ -165,8 +165,8 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorFo
     }
 
 
-    @Test(arguments: [.absent, .null, .acl] as [WindowsACLStateCase])
-    func `A self-relative descriptor reports each ACL state`(stateCase: WindowsACLStateCase) {
+    @Test(arguments: [.absent, .null, .acl] as [WindowsRawAclState.Case])
+    func `A self-relative descriptor reports each ACL state`(stateCase: WindowsRawAclState.Case) {
 
         let descriptor = WindowsRawSecurityDescriptor(
             dacl: Self.makeAclState(stateCase),
@@ -429,8 +429,8 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityDescriptorFo
     }
 
 
-    @Test(arguments: Format.allCases, [.absent, .null, .acl] as [WindowsACLStateCase])
-    func `Copies keep each ACL state`(source: Format, stateCase: WindowsACLStateCase) {
+    @Test(arguments: Format.allCases, [.absent, .null, .acl] as [WindowsRawAclState.Case])
+    func `Copies keep each ACL state`(source: Format, stateCase: WindowsRawAclState.Case) {
 
         let absolute = WindowsRawSecurityDescriptor(
             dacl: Self.makeAclState(stateCase),
