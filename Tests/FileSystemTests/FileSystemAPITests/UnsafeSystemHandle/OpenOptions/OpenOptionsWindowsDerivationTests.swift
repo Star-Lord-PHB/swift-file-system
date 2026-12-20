@@ -106,8 +106,8 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
         let attributesOnly = Options(access: .windows(.writeAttributes))
         let readWithSecurity = Options(access: .init(posix: .readOnly, windows: [.genericRead, .writeDAC, .writeOwner]))
 
-        #expect(attributesOnly.desiredAccess == DWORD(FILE_WRITE_ATTRIBUTES))
-        #expect(readWithSecurity.desiredAccess == genericRead | DWORD(WRITE_DAC | WRITE_OWNER))
+        #expect(attributesOnly.desiredAccess.rawValue == DWORD(FILE_WRITE_ATTRIBUTES))
+        #expect(readWithSecurity.desiredAccess.rawValue == genericRead | DWORD(WRITE_DAC | WRITE_OWNER))
 
     }
 
@@ -124,7 +124,7 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
         creation: UnsafeSystemHandle.OpenOptions.Creation
     ) {
 
-        #expect(Options(access: access, creation: creation).desiredAccess == access.rawValue)
+        #expect(Options(access: access, creation: creation).desiredAccess.rawValue == access.rawValue)
 
     }
 
@@ -184,7 +184,7 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
         expected: DWORD
     ) {
 
-        #expect(Options(creation: creation).creationDisposition == expected)
+        #expect(Options(creation: creation).creationDisposition.rawValue == expected)
 
     }
 
@@ -277,7 +277,7 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
         expected: DWORD
     ) {
 
-        #expect(Options(flags: flags).flagsAndAttributes == expected)
+        #expect(Options(flags: flags).flagsAndAttributes.rawValue == expected)
 
     }
 
@@ -294,9 +294,9 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.WindowsDerivationTests {
 
         let options = Options()
 
-        #expect(options.desiredAccess == genericRead)
-        #expect(options.creationDisposition == DWORD(OPEN_EXISTING))
-        #expect(options.flagsAndAttributes == fileAttributeNormal)
+        #expect(options.desiredAccess.rawValue == genericRead)
+        #expect(options.creationDisposition.rawValue == DWORD(OPEN_EXISTING))
+        #expect(options.flagsAndAttributes.rawValue == fileAttributeNormal)
 
     }
 

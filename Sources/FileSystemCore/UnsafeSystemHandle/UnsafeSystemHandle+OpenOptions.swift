@@ -771,38 +771,36 @@ extension UnsafeSystemHandle {
 
         /// The `dwDesiredAccess` argument of `CreateFileW`.
         ///
-        /// It is the raw value of ``access``.
-        public var desiredAccess: DWORD {
-            access.rawValue
+        /// It is the Windows access of ``access`` (``PlatformAccess/windows``).
+        public var desiredAccess: WindowsAccessMask {
+            access.windows
         }
 
         /// The `dwCreationDisposition` argument of `CreateFileW`, from ``creation``.
         ///
-        /// For `never(truncate: true)` it is `TRUNCATE_EXISTING`. `CreateFileW` accepts it only when
-        /// ``desiredAccess`` has the `GENERIC_WRITE` bit itself. Other access that can write, such as
-        /// ``WindowsAccessMask/mappedGenericWrite`` or `MAXIMUM_ALLOWED`, doesn't count. ``desiredAccess`` doesn't
-        /// add the bit. Of the presets of ``PlatformAccess``, only ``PlatformAccess/writeOnly`` and
-        /// ``PlatformAccess/readWrite`` have it.
+        /// For `never(truncate: true)` it is ``Win32CreationDisposition/truncateExisting``, which needs the
+        /// `GENERIC_WRITE` bit itself in ``desiredAccess``. ``desiredAccess`` doesn't add the bit. Of the presets of
+        /// ``PlatformAccess``, only ``PlatformAccess/writeOnly`` and ``PlatformAccess/readWrite`` have it.
         ///
         /// - Seealso: [CreateFileW function][createfilew]
         ///
         /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
-        public var creationDisposition: DWORD {
-            creation.win32CreationDisposition.rawValue
+        public var creationDisposition: Win32CreationDisposition {
+            creation.win32CreationDisposition
         }
 
         /// The `dwFlagsAndAttributes` argument of `CreateFileW`.
         ///
         /// It is ``flags``, with `FILE_ATTRIBUTE_NORMAL` added when ``flags`` has no attribute.
-        public var flagsAndAttributes: DWORD {
+        public var flagsAndAttributes: Win32CreateFileFlags {
             // The attributes are the low 16 bits of the argument. The higher bits hold the `FILE_FLAG_*` flags and the
             // security quality of service, even where their values match those of attributes such as
             // `FILE_ATTRIBUTE_VIRTUAL`.
             let attributeBits = 0xFFFF as DWORD
             return if flags.rawValue & attributeBits == 0 {
-                flags.rawValue | DWORD(bitPattern: FILE_ATTRIBUTE_NORMAL)
+                .init(rawValue: flags.rawValue | DWORD(bitPattern: FILE_ATTRIBUTE_NORMAL))
             } else {
-                flags.rawValue
+                .init(rawValue: flags.rawValue)
             }
         }
 
@@ -819,7 +817,7 @@ extension UnsafeSystemHandle {
                 GenericExecute: FILE_GENERIC_EXECUTE,
                 GenericAll: FILE_ALL_ACCESS
             )
-            var mappedAccess = desiredAccess
+            var mappedAccess = desiredAccess.rawValue
             MapGenericMask(&mappedAccess, &fileGenericMapping)
             var access = WindowsAccessMask(rawValue: mappedAccess).union([.readAttributes, .synchronize])
             if flags.contains(.windows.deleteOnClose) {

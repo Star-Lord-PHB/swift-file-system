@@ -137,7 +137,7 @@ extension UnsafeSystemHandle {
         // can append but not write data is opened with `FILE_WRITE_DATA` as well, and reduced to its own access after
         // the truncation. Writes through it then still go to the end of the file.
         let truncatesExisting = openOptions.creation == .never(truncate: true)
-        var access = WindowsAccessMask(rawValue: openOptions.desiredAccess)
+        var access = openOptions.desiredAccess
         var reducedAccess = nil as WindowsAccessMask?
         if truncatesExisting && access.rawValue & DWORD(MAXIMUM_ALLOWED) == 0 {
             let mappedAccess = openOptions.estimatedMappedWindowsAccess
@@ -150,8 +150,8 @@ extension UnsafeSystemHandle {
         let handle = try win32CreateFile(
             at: path,
             access: access,
-            creation: truncatesExisting ? .openExisting : .init(rawValue: openOptions.creationDisposition),
-            flags: .init(rawValue: openOptions.flagsAndAttributes),
+            creation: truncatesExisting ? .openExisting : openOptions.creationDisposition,
+            flags: openOptions.flagsAndAttributes,
             // Only the reduced handle may be inherited, never the one that can write anywhere in the file.
             inheritable: reducedAccess == nil && !openOptions.closeOnExec,
             shareMode: openOptions.windowsShareMode,
