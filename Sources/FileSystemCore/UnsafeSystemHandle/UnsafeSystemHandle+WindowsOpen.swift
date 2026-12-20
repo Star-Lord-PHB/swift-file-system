@@ -159,43 +159,6 @@ extension UnsafeSystemHandle {
     }
 
 
-    /// What other opens of an item can do while a handle from `CreateFileW` is open.
-    ///
-    /// It is the `dwShareMode` argument of `CreateFileW`. It is available only on Windows.
-    ///
-    /// - Seealso: [CreateFileW function][createfilew]
-    ///
-    /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
-    public struct Win32ShareMode: Sendable, OptionSet, Hashable {
-
-        /// The native share mode.
-        public let rawValue: DWORD
-
-        /// Creates a share mode from a native one.
-        ///
-        /// - Parameter rawValue: The native share mode. It isn't checked.
-        public init(rawValue: DWORD) {
-            self.rawValue = rawValue
-        }
-
-        /// Lets other opens read the item.
-        ///
-        /// Mapped to `FILE_SHARE_READ`.
-        public static let read: Self = .init(rawValue: DWORD(FILE_SHARE_READ))
-
-        /// Lets other opens write to the item.
-        ///
-        /// Mapped to `FILE_SHARE_WRITE`.
-        public static let write: Self = .init(rawValue: DWORD(FILE_SHARE_WRITE))
-
-        /// Lets other opens delete or rename the item.
-        ///
-        /// Mapped to `FILE_SHARE_DELETE`.
-        public static let delete: Self = .init(rawValue: DWORD(FILE_SHARE_DELETE))
-
-    }
-
-
     /// Opens a handle to the item at a path with `CreateFileW`.
     ///
     /// - Parameters:
@@ -233,7 +196,7 @@ extension UnsafeSystemHandle {
         creation: Win32CreationDisposition = .openExisting,
         flags: Win32CreateFileFlags = [],
         inheritable: Bool = false,
-        shareMode: Win32ShareMode = [.read, .write, .delete],
+        shareMode: WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> UnsafeSystemHandle {
 
@@ -284,7 +247,7 @@ extension UnsafeSystemHandle {
         creation: Win32CreationDisposition = .openExisting,
         flags: Win32CreateFileFlags = [],
         inheritable: Bool = false,
-        shareMode: Win32ShareMode = [.read, .write, .delete],
+        shareMode: WindowsShareMode = [.read, .write, .delete],
         creationPermissions: borrowing WindowsRawSecurityDescriptor
     ) throws(LowLevelError) -> UnsafeSystemHandle {
         return try win32CreateFile(
@@ -351,7 +314,7 @@ extension UnsafeSystemHandle {
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
+        shareMode: UnsafeSystemHandle.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         nonisolated(unsafe) let handle = try path.withPlatformStringTypedThrow { relativeName throws(LowLevelError) in
@@ -373,7 +336,7 @@ extension UnsafeSystemHandle {
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
+        shareMode: UnsafeSystemHandle.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         
@@ -442,7 +405,7 @@ extension UnsafeSystemHandle {
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
+        shareMode: UnsafeSystemHandle.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         return try self.unownedHandle().reOpen(
@@ -468,7 +431,7 @@ extension UnsafeUnownedSystemHandle {
         openOptions: WindowsNtOpenFlags = [],
         attributes: PlatformFileAttributes = .windows(.isNormal),
         creation: UnsafeSystemHandle.OpenOptions.Creation = .never(),
-        shareMode: UnsafeSystemHandle.OpenOptions.WindowsShareMode = [.read, .write, .delete],
+        shareMode: UnsafeSystemHandle.WindowsShareMode = [.read, .write, .delete],
         creationPermissions: WindowsRawSecurityDescriptor.View? = nil
     ) throws(LowLevelError) -> sending UnsafeSystemHandle {
         return try UnsafeSystemHandle.ntCreateFileWrapped(

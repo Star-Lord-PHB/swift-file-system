@@ -277,13 +277,24 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
 
 
     @Test
-    func `Windows share mode members are 0, so an empty set contains them`() {
+    func `Windows share mode members are 0`() {
 
-        let shareMode = [.read, .write, .delete] as Options.WindowsShareMode
-        let none = [] as Options.WindowsShareMode
+        let options = Options(windowsShareMode: [.read, .write, .delete])
 
-        #expect(shareMode.rawValue == 0)
-        #expect(none.contains(.delete))
+        #expect(options.windowsShareMode.rawValue == 0)
+
+    }
+
+
+    // The share mode has no effect here, so a native share mode is dropped too, and options that differ only in
+    // their share mode are equal.
+    @Test
+    func `Windows share mode drops native bits, so options that differ only in it are equal`() {
+
+        let options = Options(windowsShareMode: .init(rawValue: 0x7))
+
+        #expect(options.windowsShareMode.rawValue == 0)
+        #expect(options == Options(windowsShareMode: []))
 
     }
 

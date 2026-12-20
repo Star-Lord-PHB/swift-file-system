@@ -8,7 +8,7 @@ import PlatformCLib
 
 private typealias Disposition = UnsafeSystemHandle.Win32CreationDisposition
 private typealias Flags = UnsafeSystemHandle.Win32CreateFileFlags
-private typealias ShareMode = UnsafeSystemHandle.Win32ShareMode
+private typealias ShareMode = UnsafeSystemHandle.WindowsShareMode
 
 
 
@@ -102,11 +102,22 @@ extension UnsafeSystemHandleAPITests.WindowsTests.Win32CreateFileTests {
         (.delete, DWORD(FILE_SHARE_DELETE)),
     ] as [(ShareMode, DWORD)])
     func `Share mode members wrap their native flags`(
-        shareMode: UnsafeSystemHandle.Win32ShareMode,
+        shareMode: UnsafeSystemHandle.WindowsShareMode,
         expected: DWORD
     ) {
 
         #expect(shareMode.rawValue == expected)
+
+    }
+
+
+    // NOTE: ~0 sets every bit, including those that no member has.
+    @Test
+    func `Share mode, flags and creation disposition keep native values without a member`() {
+
+        #expect(ShareMode(rawValue: ~0).rawValue == ~0 as DWORD)
+        #expect(Flags(rawValue: ~0).rawValue == ~0 as DWORD)
+        #expect(Disposition(rawValue: ~0).rawValue == ~0 as DWORD)
 
     }
 

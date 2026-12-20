@@ -698,69 +698,6 @@ extension UnsafeSystemHandle {
         }
 
 
-        /// What other opens of the item can do while the handle is open on Windows.
-        ///
-        /// It is the `dwShareMode` argument of `CreateFileW`. Every member is 0 on other platforms, where the share
-        /// mode has no effect. Because the members are 0 there, `contains(_:)` is always `true` for them.
-        ///
-        /// - Seealso: [CreateFileW function][createfilew]
-        ///
-        /// [createfilew]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
-        public struct WindowsShareMode: OptionSet, Sendable, Hashable {
-
-            #if canImport(WinSDK)
-            /// The type of the native share mode on the current platform.
-            public typealias RawValue = DWORD
-            #else
-            /// The type of the native share mode on the current platform.
-            public typealias RawValue = CInt
-            #endif
-
-            /// The native share mode.
-            public var rawValue: RawValue
-            /// Creates a share mode from native flags.
-            ///
-            /// - Parameter rawValue: The native share mode.
-            public init(rawValue: RawValue) {
-                self.rawValue = rawValue
-            }
-
-            /// Lets other opens read the file.
-            ///
-            /// Mapped to `FILE_SHARE_READ`, and 0 on other platforms.
-            public static var read: WindowsShareMode {
-                #if canImport(WinSDK)
-                .init(rawValue: DWORD(FILE_SHARE_READ))
-                #else
-                .init(rawValue: 0)
-                #endif
-            }
-
-            /// Lets other opens write to the file.
-            ///
-            /// Mapped to `FILE_SHARE_WRITE`, and 0 on other platforms.
-            public static var write: WindowsShareMode {
-                #if canImport(WinSDK)
-                .init(rawValue: DWORD(FILE_SHARE_WRITE))
-                #else
-                .init(rawValue: 0)
-                #endif
-            }
-
-            /// Lets other opens delete or rename the file.
-            ///
-            /// Mapped to `FILE_SHARE_DELETE`, and 0 on other platforms.
-            public static var delete: WindowsShareMode {
-                #if canImport(WinSDK)
-                .init(rawValue: DWORD(FILE_SHARE_DELETE))
-                #else
-                .init(rawValue: 0)
-                #endif
-            }
-
-        }
-
-
         /// The access of the open.
         ///
         /// The default is ``PlatformAccess/readOnly``.
