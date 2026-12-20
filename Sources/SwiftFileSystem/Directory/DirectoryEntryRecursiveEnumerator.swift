@@ -175,9 +175,11 @@ package struct DirectoryEntryRecursiveEnumerator: ~Copyable {
             // A subdirectory is opened by its name relative to its parent, without following a symbolic
             // link: it is entered because its entry was listed as a directory, and a link that has replaced it
             // since then fails to open instead of being followed out of the tree.
-            return try self.stackTopDirHandle!.openDescendant(
+            return try UnsafeSystemHandle.posixOpen(
                 at: .init(root: nil, components: dirName),
-                options: .init(access: .readOnly, flags: [.posix.directory, .posix.noFollow])
+                relativeTo: self.stackTopDirHandle!,
+                access: .readOnly,
+                flags: [.directory, .noFollow]
             )
         } else {
             // The root is opened by its path, so a link at the root is followed

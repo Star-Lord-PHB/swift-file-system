@@ -7,57 +7,45 @@ import PlatformCLib
 #if !canImport(WinSDK)
 extension CopyItemHandler {
 
+    /// The native flags of `UnsafeSystemHandle.OpenOptions.PlatformOpenFlags.symlinkItself`. They are `O_SYMLINK`
+    /// on Apple platforms and `O_NOFOLLOW` on other POSIX platforms.
+    static var symlinkItselfFlags: UnsafeSystemHandle.PosixOpenFlags {
+        .init(rawValue: UnsafeSystemHandle.OpenOptions.PlatformOpenFlags.symlinkItself.rawValue)
+    }
+
+
+    /// Opens the item at `resolvedItemName` without following a symbolic link (``symlinkItselfFlags``).
     static func openHandle(
         forItemAt resolvedItemName: ResolvedItemName,
-        access: UnsafeSystemHandle.OpenOptions.PlatformAccess,
-        followSymlink: Bool = false,
-        flags: UnsafeSystemHandle.OpenOptions.PlatformOpenFlags = []
+        access: UnsafeSystemHandle.PosixAccessMode,
+        flags: UnsafeSystemHandle.PosixOpenFlags = []
     ) throws(LowLevelError) -> UnsafeSystemHandle {
-
-        let openOptions = UnsafeSystemHandle.OpenOptions(
+        return try UnsafeSystemHandle.posixOpen(
+            at: resolvedItemName.path,
+            relativeTo: resolvedItemName.dirHandle,
             access: access,
-            flags: [flags, followSymlink ? [] : .symlinkItself]
+            flags: [flags, symlinkItselfFlags]
         )
-
-        switch resolvedItemName {
-            case .fullPath(let path):
-                return try UnsafeSystemHandle.open(at: path, openOptions: openOptions)
-            case .dirRelative(let name, let parentDirHandle):
-                return try parentDirHandle.openDescendant(at: .init(root: nil, components: name), options: openOptions)
-        }
-
     }
 
 
     /// Opens a directory handle without requiring read access (if possible on the platform)
     /// 
-    /// - Darwin and FreeBSD: `O_SEARCH`, requiring execute permission
-    /// - Linux: `O_PATH`, requiring no permission, but does not allow writing metadata directly
+    /// - Apple platforms and FreeBSD: `O_SEARCH`, requiring execute permission
+    /// - Linux and Android: `O_PATH`, requiring no permission, but does not allow writing metadata directly
     /// - OpenBSD: `O_RDONLY`, requiring read permission (does not provide O_SEARCH or O_PATH)
     static func openDirSearchHandle(forItemAt resolvedItemName: ResolvedItemName) throws(LowLevelError) -> UnsafeSystemHandle {
 
+        // On Apple platforms `O_SEARCH` is `O_EXEC | O_DIRECTORY`, and on FreeBSD it is `O_EXEC`.
         #if canImport(Darwin) || os(FreeBSD)
-        let flags = O_SEARCH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let access = UnsafeSystemHandle.PosixAccessMode.executeOnly
         #elseif os(Linux) || os(Android)
-        let flags = O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let access = UnsafeSystemHandle.PosixAccessMode.path
         #else
-        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let access = UnsafeSystemHandle.PosixAccessMode.readOnly
         #endif
 
-        let handle = switch resolvedItemName {
-            case .fullPath(let path):
-                path.withPlatformString { pathPtr in
-                    open(pathPtr, flags)
-                }
-            case .dirRelative(let name, let parentDirHandle):
-                name.withPlatformString { pathPtr in
-                    openat(parentDirHandle.unsafeRawHandle, pathPtr, flags)
-                }
-        }
-
-        guard handle >= 0 else { try LowLevelError.assertError() }
-
-        return .init(owningRawHandle: handle)
+        return try openHandle(forItemAt: resolvedItemName, access: access, flags: .directory)
 
     }
 

@@ -199,7 +199,7 @@ extension InternalFS {
                 }
             } catch let originalError where originalError.kind == .unsupported {
                 #if os(Linux) || os(Android)
-                let handle = try UnsafeSystemHandle.open(at: path, openOptions: .init(access: .minimal, flags: .symlinkItself))
+                let handle = try UnsafeSystemHandle.posixOpen(at: path, access: .path, flags: .noFollow)
                 if try handle.type() == .symlink { throw originalError }
                 do {
                     try execThrowingCFunction {
@@ -231,7 +231,12 @@ extension InternalFS {
             }
         } catch let originalError where originalError.kind == .unsupported {
             #if os(Linux) || os(Android)
-            let handle = try dirHandle.openDescendant(at: relativePath, options: .init(access: .minimal, flags: followSymlink ? [] : .symlinkItself))
+            let handle = try UnsafeSystemHandle.posixOpen(
+                at: relativePath,
+                relativeTo: dirHandle,
+                access: .path,
+                flags: followSymlink ? [] : .noFollow
+            )
             if try handle.type() == .symlink { throw originalError }
             do {
                 try execThrowingCFunction {

@@ -11,18 +11,14 @@ extension CopyItemHandler {
         permissions: FilePermissions?
     ) throws(LowLevelError) -> TmpItemResult<UnsafeSystemHandle> {
 
-        let openOptions = UnsafeSystemHandle.OpenOptions(
-            access: .writeOnly,
-            creation: .assertMissing,
-            flags: .symlinkItself
-        )
-
         return try withTmpItemName(baseOn: resolvedItemName) { tmpPath, parentDirHandle throws(LowLevelError) in
-            if let parentDirHandle {
-                return try parentDirHandle.openDescendant(at: tmpPath, options: openOptions, creationPermissions: permissions)
-            } else {
-                return try UnsafeSystemHandle.open(at: tmpPath, openOptions: openOptions, creationPermissions: permissions)
-            }
+            try UnsafeSystemHandle.posixOpen(
+                at: tmpPath,
+                relativeTo: parentDirHandle,
+                access: .writeOnly,
+                flags: [.create, .exclusiveCreate, symlinkItselfFlags],
+                creationPermissions: permissions ?? [.ownerReadWrite, .groupRead, .otherRead]
+            )
         }
 
     }

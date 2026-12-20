@@ -112,9 +112,10 @@ extension CopyItemHandler {
 
         if !replace {
             do {
-                let _ = try UnsafeSystemHandle.open(
-                    at: dstPath, 
-                    openOptions: .init(access: .readOnly, creation: .assertMissing, flags: .symlinkItself)
+                let _ = try UnsafeSystemHandle.posixOpen(
+                    at: dstPath,
+                    access: .readOnly,
+                    flags: [.create, .exclusiveCreate, symlinkItselfFlags]
                 )
             } catch {
                 return .failure(error)
@@ -227,9 +228,11 @@ extension CopyItemHandler {
         #endif
 
         do {
-            let _ = try dirHandle.openDescendant(
-                at: dstName, 
-                options: .init(access: .readOnly, creation: .assertMissing, flags: .symlinkItself)
+            let _ = try UnsafeSystemHandle.posixOpen(
+                at: dstName,
+                relativeTo: dirHandle,
+                access: .readOnly,
+                flags: [.create, .exclusiveCreate, symlinkItselfFlags]
             )
         } catch {
             return .failure(error)

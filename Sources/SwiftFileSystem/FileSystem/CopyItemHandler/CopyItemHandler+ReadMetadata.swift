@@ -301,8 +301,8 @@ extension CopyItemHandler {
         if options.metadataCopyOptions.contains(.attributes), basicInfo.type == .regular || basicInfo.type == .directory {
             do {
                 let flags: LinuxInodeFlags
-                if let dirHandle = resolvedItemName.dirHandle {
-                    let handle = try dirHandle.openDescendant(at: resolvedItemName.path, options: .init(access: .readOnly, flags: .symlinkItself))
+                if resolvedItemName.dirHandle != nil {
+                    let handle = try Self.openHandle(forItemAt: resolvedItemName, access: .readOnly)
                     flags = try handle.inodeFlags()
                     try handle.close()
                 } else {

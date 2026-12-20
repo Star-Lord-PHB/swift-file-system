@@ -725,7 +725,7 @@ extension CopyItemHandler {
                     } else {
                         srcHandle = .owned(try Self.openHandle(
                             forItemAt: resolveItemName(dirName, relativeTo: .src(srcHandleState.parentHandle)),
-                            access: .readOnly, followSymlink: false, flags: [.posix.directory]
+                            access: .readOnly, flags: .directory
                         ))
                     }
                 }
@@ -761,9 +761,10 @@ extension CopyItemHandler {
 
         #else
 
-        let dstReOpenedHandle = try? state.dstHandle.openDescendant(
-            at: ".", 
-            options: .init(access: .readOnly, flags: [.symlinkItself, .posix.directory])
+        let dstReOpenedHandle = try? Self.openHandle(
+            forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
+            access: .readOnly,
+            flags: .directory
         )
 
         if dstReOpenedHandle != nil {
