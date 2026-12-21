@@ -76,7 +76,7 @@ The API documentation of each module is hosted on the Swift Package Index:
 Add this package to the dependencies of your SPM project:
 
 ```swift
-.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.4.0"))
+.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.5.0"))
 ```
 
 Add the module you need to your target's dependencies:
