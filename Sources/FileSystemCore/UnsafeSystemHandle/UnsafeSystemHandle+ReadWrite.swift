@@ -62,7 +62,7 @@ extension UnsafeSystemHandle {
         }
 
         #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
-        /// Seek to the start of the next data region at or after the offset (`SEEK_DATA`).
+        /// Seek to the first byte at or after the offset that is data (`SEEK_DATA`).
         ///
         /// On macOS, HFS+ volumes fail this seek with ``PlatformErrorKind/unsupported``.
         public static var nextData: Self {
@@ -74,7 +74,7 @@ extension UnsafeSystemHandle {
             #endif
         }
 
-        /// Seek to the start of the next hole at or after the offset (`SEEK_HOLE`).
+        /// Seek to the first byte at or after the offset that is in a hole (`SEEK_HOLE`).
         ///
         /// On macOS, HFS+ volumes fail this seek with ``PlatformErrorKind/unsupported``.
         public static var nextHole: Self {
