@@ -217,27 +217,27 @@ extension RecursiveCopyResult {
         }
 
         /// The set that holds ``ItemOperation/getSrcMetadata``
-        public static let getSrcMetadata: Self = .init(rawValue: 1 << 0)
+        public static var getSrcMetadata: Self { .init(rawValue: 1 << 0) }
         /// The set that holds ``ItemOperation/copyContents``
-        public static let copyContents: Self = .init(rawValue: 1 << 1)
+        public static var copyContents: Self { .init(rawValue: 1 << 1) }
         /// The set that holds ``ItemOperation/copyMetadata``
-        public static let copyMetadata: Self = .init(rawValue: 1 << 2)
+        public static var copyMetadata: Self { .init(rawValue: 1 << 2) }
         /// The set that holds ``ItemOperation/copyTimes``
-        public static let copyTimes: Self = .init(rawValue: 1 << 3)
+        public static var copyTimes: Self { .init(rawValue: 1 << 3) }
         /// The set that holds ``ItemOperation/copyPermissions``
-        public static let copyPermissions: Self = .init(rawValue: 1 << 4)
+        public static var copyPermissions: Self { .init(rawValue: 1 << 4) }
         /// The set that holds ``ItemOperation/copyOwnership``
-        public static let copyOwnership: Self = .init(rawValue: 1 << 5)
+        public static var copyOwnership: Self { .init(rawValue: 1 << 5) }
         /// The set that holds ``ItemOperation/copyAttributes``
-        public static let copyAttributes: Self = .init(rawValue: 1 << 6)
+        public static var copyAttributes: Self { .init(rawValue: 1 << 6) }
         /// The set that holds ``ItemOperation/copyExtendedAttributes``
-        public static let copyExtendedAttributes: Self = .init(rawValue: 1 << 7)
+        public static var copyExtendedAttributes: Self { .init(rawValue: 1 << 7) }
         /// The set that holds ``ItemOperation/copyDarwinACL``
-        public static let copyDarwinACL: Self = .init(rawValue: 1 << 8)
+        public static var copyDarwinACL: Self { .init(rawValue: 1 << 8) }
         /// The set that holds ``ItemOperation/copyAlternateDataStreams``
-        public static let copyAlternateDataStreams: Self = .init(rawValue: 1 << 9)
+        public static var copyAlternateDataStreams: Self { .init(rawValue: 1 << 9) }
         /// The set that holds ``ItemOperation/releaseResources``
-        public static let releaseResources: Self = .init(rawValue: 1 << 10)
+        public static var releaseResources: Self { .init(rawValue: 1 << 10) }
 
         /// The steps that copy the metadata of an item
         ///

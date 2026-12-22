@@ -75,7 +75,7 @@ extension ByteBuffer: RangeReplaceableCollection {
 
         }
 
-        self.count = newCountRequired
+        self._count = newCountRequired
 
         guard newElementsCount > 0 else { return }
 
@@ -94,7 +94,7 @@ extension ByteBuffer: RangeReplaceableCollection {
     public mutating func append(_ newElement: Byte) {
         self._ensureEnoughLogicalCapacityAndRebaseIfNeeded(for: count + 1)
         storage[endOffsetInStorage] = newElement
-        count += 1
+        _count += 1
     }
 
 }

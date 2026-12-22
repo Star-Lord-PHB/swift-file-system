@@ -15,11 +15,13 @@ public struct AsyncFileSystem: AsyncFileSystemProtocol {
     public let executor: AsyncFileSystemExecutor
     let fileSystem: FileSystem
 
-    #if os(watchOS)
-    package static let defaultMultiStepExecTimeSlice: MonotonicDuration = .milliseconds(5)
-    #else
-    package static let defaultMultiStepExecTimeSlice: MonotonicDuration = .milliseconds(10)
-    #endif
+    package static var defaultMultiStepExecTimeSlice: MonotonicDuration {
+        #if os(watchOS)
+        .milliseconds(5)
+        #else
+        .milliseconds(10)
+        #endif
+    }
 
 
     public init(executor: AsyncFileSystemExecutor = .defaultExecutor) {

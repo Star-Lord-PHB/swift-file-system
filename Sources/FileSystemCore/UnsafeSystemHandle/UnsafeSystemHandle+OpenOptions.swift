@@ -302,15 +302,15 @@ extension UnsafeSystemHandle {
             /// Read access.
             ///
             /// It is `O_RDONLY` on POSIX platforms and `GENERIC_READ` on Windows.
-            public static let readOnly: Self = .init(posix: .readOnly, windows: .genericRead)
+            public static var readOnly: Self { .init(posix: .readOnly, windows: .genericRead) }
             /// Write access.
             ///
             /// It is `O_WRONLY` on POSIX platforms and `GENERIC_WRITE` on Windows.
-            public static let writeOnly: Self = .init(posix: .writeOnly, windows: .genericWrite)
+            public static var writeOnly: Self { .init(posix: .writeOnly, windows: .genericWrite) }
             /// Read and write access.
             ///
             /// It is `O_RDWR` on POSIX platforms and `GENERIC_READ | GENERIC_WRITE` on Windows.
-            public static let readWrite: Self = .init(posix: .readWrite, windows: [.genericRead, .genericWrite])
+            public static var readWrite: Self { .init(posix: .readWrite, windows: [.genericRead, .genericWrite]) }
             /// Write access where writes go to the end of the file.
             ///
             /// On POSIX platforms it is ``PosixAccess/appendOnly`` (`O_WRONLY | O_APPEND`). On Apple platforms a write
@@ -319,7 +319,7 @@ extension UnsafeSystemHandle {
             /// On Windows it is the write access of `GENERIC_WRITE` without `FILE_WRITE_DATA`. For local files, Windows
             /// then writes at the end of the file every time, even when a write gives an offset. The handle also can't
             /// set the size of the file.
-            public static let appendOnly: Self = .init(posix: .appendOnly, windows: .mappedGenericWrite.subtracting(.writeData))
+            public static var appendOnly: Self { .init(posix: .appendOnly, windows: .mappedGenericWrite.subtracting(.writeData)) }
             /// As little access as the platform allows.
             ///
             /// It is ``PosixAccess/path`` on POSIX platforms, and the notes on it apply. On Apple platforms that is a
@@ -327,7 +327,7 @@ extension UnsafeSystemHandle {
             ///
             /// On Windows it asks for no access. The handle then has only the access that `CreateFileW` adds, such as
             /// `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`. The open doesn't need permission to read the data of the item.
-            public static let minimal: Self = .init(posix: .path, windows: [])
+            public static var minimal: Self { .init(posix: .path, windows: []) }
 
         }
 

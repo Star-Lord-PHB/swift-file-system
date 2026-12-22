@@ -115,18 +115,18 @@ extension WindowsExplicitAccess {
         }
 
         /// `NO_INHERITANCE`
-        public static let noInheritance: Inheritance = .init(rawValue: DWORD(NO_INHERITANCE))
+        public static var noInheritance: Inheritance { .init(rawValue: DWORD(NO_INHERITANCE)) }
         /// `SUB_OBJECTS_ONLY_INHERIT`
-        public static let subFiles: Inheritance = .init(rawValue: DWORD(SUB_OBJECTS_ONLY_INHERIT))
+        public static var subFiles: Inheritance { .init(rawValue: DWORD(SUB_OBJECTS_ONLY_INHERIT)) }
         /// `SUB_CONTAINERS_ONLY_INHERIT`
-        public static let subContainers: Inheritance = .init(rawValue: DWORD(SUB_CONTAINERS_ONLY_INHERIT))
+        public static var subContainers: Inheritance { .init(rawValue: DWORD(SUB_CONTAINERS_ONLY_INHERIT)) }
         /// `INHERIT_NO_PROPAGATE`
-        public static let noPropagate: Inheritance = .init(rawValue: DWORD(INHERIT_NO_PROPAGATE))
+        public static var noPropagate: Inheritance { .init(rawValue: DWORD(INHERIT_NO_PROPAGATE)) }
         /// `INHERIT_ONLY`
-        public static let inheritOnly: Inheritance = .init(rawValue: DWORD(INHERIT_ONLY))
+        public static var inheritOnly: Inheritance { .init(rawValue: DWORD(INHERIT_ONLY)) }
 
         /// `SUB_CONTAINERS_AND_OBJECTS_INHERIT`
-        public static let allSubItems: Inheritance = .init(rawValue: DWORD(SUB_CONTAINERS_AND_OBJECTS_INHERIT))
+        public static var allSubItems: Inheritance { .init(rawValue: DWORD(SUB_CONTAINERS_AND_OBJECTS_INHERIT)) }
 
     }
 

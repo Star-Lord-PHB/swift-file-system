@@ -257,7 +257,6 @@ public struct WindowsACEType: Sendable, RawRepresentable, Hashable {
 public struct WindowsACEFlags: OptionSet, Sendable, Equatable, Hashable, CustomStringConvertible {
 
     /// The native ACE flags value
-    @_alwaysEmitIntoClient
     public let rawValue: BYTE
 
     @inlinable
@@ -282,19 +281,19 @@ public struct WindowsACEFlags: OptionSet, Sendable, Equatable, Hashable, CustomS
     }
 
     /// `OBJECT_INHERIT_ACE`
-    public static let objectInherit: WindowsACEFlags = .init(rawValue: .init(OBJECT_INHERIT_ACE))
+    public static var objectInherit: WindowsACEFlags { .init(rawValue: .init(OBJECT_INHERIT_ACE)) }
     /// `CONTAINER_INHERIT_ACE`
-    public static let containerInherit: WindowsACEFlags = .init(rawValue: .init(CONTAINER_INHERIT_ACE))
+    public static var containerInherit: WindowsACEFlags { .init(rawValue: .init(CONTAINER_INHERIT_ACE)) }
     /// `NO_PROPAGATE_INHERIT_ACE`
-    public static let noPropagateInherit: WindowsACEFlags = .init(rawValue: .init(NO_PROPAGATE_INHERIT_ACE))
+    public static var noPropagateInherit: WindowsACEFlags { .init(rawValue: .init(NO_PROPAGATE_INHERIT_ACE)) }
     /// `INHERIT_ONLY_ACE`
-    public static let inheritOnly: WindowsACEFlags = .init(rawValue: .init(INHERIT_ONLY_ACE))
+    public static var inheritOnly: WindowsACEFlags { .init(rawValue: .init(INHERIT_ONLY_ACE)) }
     /// `INHERITED_ACE`
-    public static let inherited: WindowsACEFlags = .init(rawValue: .init(INHERITED_ACE))
+    public static var inherited: WindowsACEFlags { .init(rawValue: .init(INHERITED_ACE)) }
     /// `SUCCESSFUL_ACCESS_ACE_FLAG`
-    public static let successfulAccess: WindowsACEFlags = .init(rawValue: .init(SUCCESSFUL_ACCESS_ACE_FLAG))
+    public static var successfulAccess: WindowsACEFlags { .init(rawValue: .init(SUCCESSFUL_ACCESS_ACE_FLAG)) }
     /// `FAILED_ACCESS_ACE_FLAG`
-    public static let failedAccess: WindowsACEFlags = .init(rawValue: .init(FAILED_ACCESS_ACE_FLAG))
+    public static var failedAccess: WindowsACEFlags { .init(rawValue: .init(FAILED_ACCESS_ACE_FLAG)) }
 
 }
 

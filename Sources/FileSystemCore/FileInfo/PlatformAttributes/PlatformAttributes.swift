@@ -9,7 +9,7 @@ protocol PlatformFileAttributesProtocol: Sendable, ExpressibleByArrayLiteral {}
 extension PlatformFileAttributesProtocol {
 
     @usableFromInline static var _allWithNameAsArray: [(Self, StaticString)]? { nil }
-    @usableFromInline static var _all: Self { [] }
+    static var _all: Self { [] }
 
     @usableFromInline
     var _isReadOnly: Bool? {
@@ -200,7 +200,7 @@ public struct PlatformFileAttributes: PlatformFileAttributesProtocol, SetAlgebra
     }
 
 
-    @inlinable public static var all: Self { _all }
+    public static var all: Self { _all }
 
 }
 

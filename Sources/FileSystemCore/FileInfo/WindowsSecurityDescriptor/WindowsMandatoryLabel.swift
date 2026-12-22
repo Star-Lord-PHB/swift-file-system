@@ -16,19 +16,19 @@ public struct WindowsIntegrityLevel: RawRepresentable, Sendable, Hashable {
     }
 
     /// `SECURITY_MANDATORY_UNTRUSTED_RID`
-    public static let untrusted: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_UNTRUSTED_RID))
+    public static var untrusted: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_UNTRUSTED_RID)) }
     /// `SECURITY_MANDATORY_LOW_RID`
-    public static let low: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_LOW_RID))
+    public static var low: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_LOW_RID)) }
     /// `SECURITY_MANDATORY_MEDIUM_RID`
-    public static let medium: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_MEDIUM_RID))
+    public static var medium: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_MEDIUM_RID)) }
     /// `SECURITY_MANDATORY_MEDIUM_PLUS_RID`
-    public static let mediumPlus: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_MEDIUM_RID) + 0x100)
+    public static var mediumPlus: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_MEDIUM_RID) + 0x100) }
     /// `SECURITY_MANDATORY_HIGH_RID`
-    public static let high: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_HIGH_RID))
+    public static var high: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_HIGH_RID)) }
     /// `SECURITY_MANDATORY_SYSTEM_RID`
-    public static let system: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_SYSTEM_RID))
+    public static var system: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_SYSTEM_RID)) }
     /// `SECURITY_MANDATORY_PROTECTED_PROCESS_RID`
-    public static let protectedProcess: Self = .init(rawValue: DWORD(SECURITY_MANDATORY_PROTECTED_PROCESS_RID))
+    public static var protectedProcess: Self { .init(rawValue: DWORD(SECURITY_MANDATORY_PROTECTED_PROCESS_RID)) }
 
 }
 
@@ -69,11 +69,11 @@ public struct WindowsMandatoryLabel: Sendable, Hashable {
             self.rawValue = rawValue
         }
         /// `SYSTEM_MANDATORY_LABEL_NO_WRITE_UP`
-        public static let noWriteUp: Self = .init(rawValue: ACCESS_MASK(SYSTEM_MANDATORY_LABEL_NO_WRITE_UP))
+        public static var noWriteUp: Self { .init(rawValue: ACCESS_MASK(SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)) }
         /// `SYSTEM_MANDATORY_LABEL_NO_READ_UP`
-        public static let noReadUp: Self = .init(rawValue: ACCESS_MASK(SYSTEM_MANDATORY_LABEL_NO_READ_UP))
+        public static var noReadUp: Self { .init(rawValue: ACCESS_MASK(SYSTEM_MANDATORY_LABEL_NO_READ_UP)) }
         /// `SYSTEM_MANDATORY_LABEL_NO_EXECUTE_UP`
-        public static let noExecuteUp: Self = .init(rawValue: ACCESS_MASK(SYSTEM_MANDATORY_LABEL_NO_EXECUTE_UP))
+        public static var noExecuteUp: Self { .init(rawValue: ACCESS_MASK(SYSTEM_MANDATORY_LABEL_NO_EXECUTE_UP)) }
     }
 
 }

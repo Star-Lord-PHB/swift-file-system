@@ -18,25 +18,25 @@ public struct WindowsSecurityInfoMembers: Sendable, OptionSet {
         self.init(rawValue: flags.rawValue)
     }
     /// Owner of the file
-    public static let owner: Self = .init(.owner)
+    public static var owner: Self { .init(.owner) }
     /// Group of the file
-    public static let group: Self = .init(.group)
+    public static var group: Self { .init(.group) }
     /// DACL of the file
-    public static let dacl: Self = .init(.dacl)
+    public static var dacl: Self { .init(.dacl) }
     /// Audit entries in the SACL of the file
     ///
     /// Querying them requires `SeSecurityPrivilege`.
-    public static let auditEntries: Self = .init(.auditEntries)
+    public static var auditEntries: Self { .init(.auditEntries) }
     /// Mandatory label in the SACL of the file
-    public static let mandatoryLabel: Self = .init(.mandatoryLabel)
+    public static var mandatoryLabel: Self { .init(.mandatoryLabel) }
     /// Resource attributes in the SACL of the file
-    public static let resourceAttributes: Self = .init(.resourceAttributes)
+    public static var resourceAttributes: Self { .init(.resourceAttributes) }
     /// Scoped policy ID in the SACL of the file
-    public static let scopedPolicyId: Self = .init(.scopedPolicyId)
+    public static var scopedPolicyId: Self { .init(.scopedPolicyId) }
     /// Process trust label in the SACL of the file
-    public static let processTrustLabel: Self = .init(.processTrustLabel)
+    public static var processTrustLabel: Self { .init(.processTrustLabel) }
     /// Access filters in the SACL of the file
-    public static let accessFilters: Self = .init(.accessFilters)
+    public static var accessFilters: Self { .init(.accessFilters) }
     /// All members of the security descriptor
     public static var all: Self { [.allExceptAuditEntries, .auditEntries] }
     /// All members of the security descriptor except the audit entries, i.e. all members that `READ_CONTROL`
@@ -63,31 +63,31 @@ package struct WindowsSecurityInfoFlags: Sendable, OptionSet {
         self.rawValue = rawValue
     }
     /// `OWNER_SECURITY_INFORMATION`
-    package static let owner: Self = .init(rawValue: DWORD(OWNER_SECURITY_INFORMATION))
+    package static var owner: Self { .init(rawValue: DWORD(OWNER_SECURITY_INFORMATION)) }
     /// `GROUP_SECURITY_INFORMATION`
-    package static let group: Self = .init(rawValue: DWORD(GROUP_SECURITY_INFORMATION))
+    package static var group: Self { .init(rawValue: DWORD(GROUP_SECURITY_INFORMATION)) }
     /// `DACL_SECURITY_INFORMATION`
-    package static let dacl: Self = .init(rawValue: DWORD(DACL_SECURITY_INFORMATION))
+    package static var dacl: Self { .init(rawValue: DWORD(DACL_SECURITY_INFORMATION)) }
     /// `SACL_SECURITY_INFORMATION`
-    package static let auditEntries: Self = .init(rawValue: DWORD(SACL_SECURITY_INFORMATION))
+    package static var auditEntries: Self { .init(rawValue: DWORD(SACL_SECURITY_INFORMATION)) }
     /// `LABEL_SECURITY_INFORMATION`
-    package static let mandatoryLabel: Self = .init(rawValue: DWORD(LABEL_SECURITY_INFORMATION))
+    package static var mandatoryLabel: Self { .init(rawValue: DWORD(LABEL_SECURITY_INFORMATION)) }
     /// `ATTRIBUTE_SECURITY_INFORMATION`
-    package static let resourceAttributes: Self = .init(rawValue: DWORD(ATTRIBUTE_SECURITY_INFORMATION))
+    package static var resourceAttributes: Self { .init(rawValue: DWORD(ATTRIBUTE_SECURITY_INFORMATION)) }
     /// `SCOPE_SECURITY_INFORMATION`
-    package static let scopedPolicyId: Self = .init(rawValue: DWORD(SCOPE_SECURITY_INFORMATION))
+    package static var scopedPolicyId: Self { .init(rawValue: DWORD(SCOPE_SECURITY_INFORMATION)) }
     /// `PROCESS_TRUST_LABEL_SECURITY_INFORMATION`
-    package static let processTrustLabel: Self = .init(rawValue: DWORD(PROCESS_TRUST_LABEL_SECURITY_INFORMATION))
+    package static var processTrustLabel: Self { .init(rawValue: DWORD(PROCESS_TRUST_LABEL_SECURITY_INFORMATION)) }
     /// `ACCESS_FILTER_SECURITY_INFORMATION`
-    package static let accessFilters: Self = .init(rawValue: DWORD(ACCESS_FILTER_SECURITY_INFORMATION))
+    package static var accessFilters: Self { .init(rawValue: DWORD(ACCESS_FILTER_SECURITY_INFORMATION)) }
     /// `PROTECTED_DACL_SECURITY_INFORMATION`
-    package static let protectedDacl: Self = .init(rawValue: DWORD(PROTECTED_DACL_SECURITY_INFORMATION))
+    package static var protectedDacl: Self { .init(rawValue: DWORD(PROTECTED_DACL_SECURITY_INFORMATION)) }
     /// `UNPROTECTED_DACL_SECURITY_INFORMATION`
-    package static let unprotectedDacl: Self = .init(rawValue: DWORD(UNPROTECTED_DACL_SECURITY_INFORMATION))
+    package static var unprotectedDacl: Self { .init(rawValue: DWORD(UNPROTECTED_DACL_SECURITY_INFORMATION)) }
     /// `PROTECTED_SACL_SECURITY_INFORMATION`
-    package static let protectedSacl: Self = .init(rawValue: DWORD(PROTECTED_SACL_SECURITY_INFORMATION))
+    package static var protectedSacl: Self { .init(rawValue: DWORD(PROTECTED_SACL_SECURITY_INFORMATION)) }
     /// `UNPROTECTED_SACL_SECURITY_INFORMATION`
-    package static let unprotectedSacl: Self = .init(rawValue: DWORD(UNPROTECTED_SACL_SECURITY_INFORMATION))
+    package static var unprotectedSacl: Self { .init(rawValue: DWORD(UNPROTECTED_SACL_SECURITY_INFORMATION)) }
 
     /// The access a handle needs for querying these members with `GetSecurityInfo` or `GetKernelObjectSecurity`
     package var accessRequiredToQuery: WindowsAccessMask {

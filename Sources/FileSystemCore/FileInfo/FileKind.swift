@@ -84,21 +84,21 @@ extension FileKind {
 
 
         /// A regular file.
-        public static let regular: Self = .init(.regular)
+        public static var regular: Self { .init(.regular) }
         /// A directory.
-        public static let directory: Self = .init(.directory)
+        public static var directory: Self { .init(.directory) }
         /// A symbolic link.
-        public static let symlink: Self = .init(.symlink)
+        public static var symlink: Self { .init(.symlink) }
         /// A Unix domain socket.
-        public static let socket: Self = .init(.socket)
+        public static var socket: Self { .init(.socket) }
         /// A block device.
-        public static let block: Self = .init(.block)
+        public static var block: Self { .init(.block) }
         /// A character device.
-        public static let character: Self = .init(.character)
+        public static var character: Self { .init(.character) }
         /// A FIFO, also called a named pipe.
-        public static let fifo: Self = .init(.fifo)
+        public static var fifo: Self { .init(.fifo) }
         /// An unknown type of file, or one that none of the other constants describes.
-        public static let unknown: Self = .init(.unknown)
+        public static var unknown: Self { .init(.unknown) }
 
     }
 
@@ -272,21 +272,21 @@ public struct WindowsReparseTag: RawRepresentable, Sendable, Hashable {
     }
 
     /// `IO_REPARSE_TAG_SYMLINK`, a symbolic link
-    @inlinable public static var symlink: Self { .init(rawValue: 0xA000_000C) }
+    public static var symlink: Self { .init(rawValue: 0xA000_000C) }
     /// `IO_REPARSE_TAG_MOUNT_POINT`, a junction or a volume mount point
-    @inlinable public static var mountPoint: Self { .init(rawValue: 0xA000_0003) }
+    public static var mountPoint: Self { .init(rawValue: 0xA000_0003) }
     /// `IO_REPARSE_TAG_APPEXECLINK`, an app execution alias
-    @inlinable public static var appExecLink: Self { .init(rawValue: 0x8000_001B) }
+    public static var appExecLink: Self { .init(rawValue: 0x8000_001B) }
     /// `IO_REPARSE_TAG_AF_UNIX`, a Unix domain socket
-    @inlinable public static var afUnix: Self { .init(rawValue: 0x8000_0023) }
+    public static var afUnix: Self { .init(rawValue: 0x8000_0023) }
     /// `IO_REPARSE_TAG_LX_FIFO`, a FIFO of the Windows Subsystem for Linux (WSL)
-    @inlinable public static var lxFifo: Self { .init(rawValue: 0x8000_0024) }
+    public static var lxFifo: Self { .init(rawValue: 0x8000_0024) }
     /// `IO_REPARSE_TAG_LX_CHR`, a character device of WSL
-    @inlinable public static var lxChr: Self { .init(rawValue: 0x8000_0025) }
+    public static var lxChr: Self { .init(rawValue: 0x8000_0025) }
     /// `IO_REPARSE_TAG_LX_BLK`, a block device of WSL
-    @inlinable public static var lxBlk: Self { .init(rawValue: 0x8000_0026) }
+    public static var lxBlk: Self { .init(rawValue: 0x8000_0026) }
     /// `IO_REPARSE_TAG_LX_SYMLINK`, a symbolic link of WSL, which Windows does not follow
-    @inlinable public static var lxSymlink: Self { .init(rawValue: 0xA000_001D) }
+    public static var lxSymlink: Self { .init(rawValue: 0xA000_001D) }
 
     /// Whether a file with this tag stands for another named entity, such as the target of a link. This is the bit of the
     /// tag that `IsReparseTagNameSurrogate` tests.

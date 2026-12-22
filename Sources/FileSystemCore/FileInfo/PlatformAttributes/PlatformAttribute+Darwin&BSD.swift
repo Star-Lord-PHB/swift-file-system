@@ -24,40 +24,40 @@ extension PlatformFileAttributes {
         #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
+        public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
+        public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
 
         #else
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: nil) }
+        public static var noDump: Self { .init(unsafeRawValue: nil) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: nil) }
+        public static var isArchived: Self { .init(unsafeRawValue: nil) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
 
         #endif
 
@@ -84,11 +84,11 @@ extension PlatformFileAttributes {
         #if canImport(Darwin)
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
+        public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
@@ -96,40 +96,40 @@ extension PlatformFileAttributes {
         /// On a FAT or SMB volume, it is reported for a file whose DOS archive bit is clear.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
+        public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
 
         /// `UF_HIDDEN`
-        @inlinable public static var isHidden: Self { .init(unsafeRawValue: .init(UF_HIDDEN)) }
+        public static var isHidden: Self { .init(unsafeRawValue: .init(UF_HIDDEN)) }
         /// `UF_OPAQUE`
-        @inlinable public static var isOpaque: Self { .init(unsafeRawValue: .init(UF_OPAQUE)) }
+        public static var isOpaque: Self { .init(unsafeRawValue: .init(UF_OPAQUE)) }
         /// `SF_NOUNLINK`
-        @inlinable public static var systemNoUnlink: Self { .init(unsafeRawValue: .init(SF_NOUNLINK)) }
+        public static var systemNoUnlink: Self { .init(unsafeRawValue: .init(SF_NOUNLINK)) }
 
         /// `UF_COMPRESSED`
-        @inlinable public static var isCompressed: Self { .init(unsafeRawValue: .init(UF_COMPRESSED)) }
+        public static var isCompressed: Self { .init(unsafeRawValue: .init(UF_COMPRESSED)) }
         /// `UF_TRACKED`
-        @inlinable public static var isTracked: Self { .init(unsafeRawValue: .init(UF_TRACKED)) }
+        public static var isTracked: Self { .init(unsafeRawValue: .init(UF_TRACKED)) }
         /// `UF_DATAVAULT`
-        @inlinable public static var isDataVault: Self { .init(unsafeRawValue: .init(UF_DATAVAULT)) }
+        public static var isDataVault: Self { .init(unsafeRawValue: .init(UF_DATAVAULT)) }
         /// `SF_RESTRICTED`
-        @inlinable public static var isRestricted: Self { .init(unsafeRawValue: .init(SF_RESTRICTED)) }
+        public static var isRestricted: Self { .init(unsafeRawValue: .init(SF_RESTRICTED)) }
         /// `SF_FIRMLINK`
-        @inlinable public static var isFirmLink: Self { .init(unsafeRawValue: .init(SF_FIRMLINK)) }
+        public static var isFirmLink: Self { .init(unsafeRawValue: .init(SF_FIRMLINK)) }
         /// `SF_DATALESS`
-        @inlinable public static var isDataLess: Self { .init(unsafeRawValue: .init(SF_DATALESS)) }
+        public static var isDataLess: Self { .init(unsafeRawValue: .init(SF_DATALESS)) }
 
         #else
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: nil) }
+        public static var noDump: Self { .init(unsafeRawValue: nil) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
@@ -137,31 +137,31 @@ extension PlatformFileAttributes {
         /// On a FAT or SMB volume, it is reported for a file whose DOS archive bit is clear.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: nil) }
+        public static var isArchived: Self { .init(unsafeRawValue: nil) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
 
         /// `UF_HIDDEN`
-        @inlinable public static var isHidden: Self { .init(unsafeRawValue: nil) }
+        public static var isHidden: Self { .init(unsafeRawValue: nil) }
         /// `UF_OPAQUE`
-        @inlinable public static var isOpaque: Self { .init(unsafeRawValue: nil) }
+        public static var isOpaque: Self { .init(unsafeRawValue: nil) }
         /// `SF_NOUNLINK`
-        @inlinable public static var systemNoUnlink: Self { .init(unsafeRawValue: nil) }
+        public static var systemNoUnlink: Self { .init(unsafeRawValue: nil) }
 
         /// `UF_COMPRESSED`
-        @inlinable public static var isCompressed: Self { .init(unsafeRawValue: nil) }
+        public static var isCompressed: Self { .init(unsafeRawValue: nil) }
         /// `UF_TRACKED`
-        @inlinable public static var isTracked: Self { .init(unsafeRawValue: nil) }
+        public static var isTracked: Self { .init(unsafeRawValue: nil) }
         /// `UF_DATAVAULT`
-        @inlinable public static var isDataVault: Self { .init(unsafeRawValue: nil) }
+        public static var isDataVault: Self { .init(unsafeRawValue: nil) }
         /// `SF_RESTRICTED`
-        @inlinable public static var isRestricted: Self { .init(unsafeRawValue: nil) }
+        public static var isRestricted: Self { .init(unsafeRawValue: nil) }
         /// `SF_FIRMLINK`
-        @inlinable public static var isFirmLink: Self { .init(unsafeRawValue: nil) }
+        public static var isFirmLink: Self { .init(unsafeRawValue: nil) }
         /// `SF_DATALESS`
-        @inlinable public static var isDataLess: Self { .init(unsafeRawValue: nil) }
+        public static var isDataLess: Self { .init(unsafeRawValue: nil) }
 
         #endif
 
@@ -188,11 +188,11 @@ extension PlatformFileAttributes {
         #if os(FreeBSD)
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
+        public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
@@ -200,42 +200,42 @@ extension PlatformFileAttributes {
         /// FreeBSD has deprecated it.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
+        public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
 
         /// `UF_HIDDEN`
-        @inlinable public static var isHidden: Self { .init(unsafeRawValue: .init(UF_HIDDEN)) }
+        public static var isHidden: Self { .init(unsafeRawValue: .init(UF_HIDDEN)) }
         /// `UF_OPAQUE`
-        @inlinable public static var isOpaque: Self { .init(unsafeRawValue: .init(UF_OPAQUE)) }
+        public static var isOpaque: Self { .init(unsafeRawValue: .init(UF_OPAQUE)) }
         /// `SF_NOUNLINK`
-        @inlinable public static var systemNoUnlink: Self { .init(unsafeRawValue: .init(SF_NOUNLINK)) }
+        public static var systemNoUnlink: Self { .init(unsafeRawValue: .init(SF_NOUNLINK)) }
 
         /// `UF_NOUNLINK`
-        @inlinable public static var userNoUnlink: Self { .init(unsafeRawValue: .init(UF_NOUNLINK)) }
+        public static var userNoUnlink: Self { .init(unsafeRawValue: .init(UF_NOUNLINK)) }
         /// `UF_OFFLINE`
-        @inlinable public static var isOffline: Self { .init(unsafeRawValue: .init(UF_OFFLINE)) }
+        public static var isOffline: Self { .init(unsafeRawValue: .init(UF_OFFLINE)) }
         /// `UF_READONLY`
-        @inlinable public static var isReadOnly: Self { .init(unsafeRawValue: .init(UF_READONLY)) }
+        public static var isReadOnly: Self { .init(unsafeRawValue: .init(UF_READONLY)) }
         /// `UF_REPARSE`
-        @inlinable public static var isReparse: Self { .init(unsafeRawValue: .init(UF_REPARSE)) }
+        public static var isReparse: Self { .init(unsafeRawValue: .init(UF_REPARSE)) }
         /// `UF_SPARSE`
-        @inlinable public static var isSparse: Self { .init(unsafeRawValue: .init(UF_SPARSE)) }
+        public static var isSparse: Self { .init(unsafeRawValue: .init(UF_SPARSE)) }
         /// `UF_SYSTEM`
-        @inlinable public static var isSystem: Self { .init(unsafeRawValue: .init(UF_SYSTEM)) }
+        public static var isSystem: Self { .init(unsafeRawValue: .init(UF_SYSTEM)) }
         /// `SF_SNAPSHOT`
-        @inlinable public static var isSnapshot: Self { .init(unsafeRawValue: .init(SF_SNAPSHOT)) }
+        public static var isSnapshot: Self { .init(unsafeRawValue: .init(SF_SNAPSHOT)) }
 
         #else
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: nil) }
+        public static var noDump: Self { .init(unsafeRawValue: nil) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
@@ -243,33 +243,33 @@ extension PlatformFileAttributes {
         /// FreeBSD has deprecated it.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: nil) }
+        public static var isArchived: Self { .init(unsafeRawValue: nil) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
 
         /// `UF_HIDDEN`
-        @inlinable public static var isHidden: Self { .init(unsafeRawValue: nil) }
+        public static var isHidden: Self { .init(unsafeRawValue: nil) }
         /// `UF_OPAQUE`
-        @inlinable public static var isOpaque: Self { .init(unsafeRawValue: nil) }
+        public static var isOpaque: Self { .init(unsafeRawValue: nil) }
         /// `SF_NOUNLINK`
-        @inlinable public static var systemNoUnlink: Self { .init(unsafeRawValue: nil) }
+        public static var systemNoUnlink: Self { .init(unsafeRawValue: nil) }
 
         /// `UF_NOUNLINK`
-        @inlinable public static var userNoUnlink: Self { .init(unsafeRawValue: nil) }
+        public static var userNoUnlink: Self { .init(unsafeRawValue: nil) }
         /// `UF_OFFLINE`
-        @inlinable public static var isOffline: Self { .init(unsafeRawValue: nil) }
+        public static var isOffline: Self { .init(unsafeRawValue: nil) }
         /// `UF_READONLY`
-        @inlinable public static var isReadOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isReadOnly: Self { .init(unsafeRawValue: nil) }
         /// `UF_REPARSE`
-        @inlinable public static var isReparse: Self { .init(unsafeRawValue: nil) }
+        public static var isReparse: Self { .init(unsafeRawValue: nil) }
         /// `UF_SPARSE`
-        @inlinable public static var isSparse: Self { .init(unsafeRawValue: nil) }
+        public static var isSparse: Self { .init(unsafeRawValue: nil) }
         /// `UF_SYSTEM`
-        @inlinable public static var isSystem: Self { .init(unsafeRawValue: nil) }
+        public static var isSystem: Self { .init(unsafeRawValue: nil) }
         /// `SF_SNAPSHOT`
-        @inlinable public static var isSnapshot: Self { .init(unsafeRawValue: nil) }
+        public static var isSnapshot: Self { .init(unsafeRawValue: nil) }
 
         #endif
 
@@ -296,40 +296,40 @@ extension PlatformFileAttributes {
         #if os(OpenBSD)
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
+        public static var noDump: Self { .init(unsafeRawValue: .init(UF_NODUMP)) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: .init(UF_IMMUTABLE)) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: .init(UF_APPEND)) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
+        public static var isArchived: Self { .init(unsafeRawValue: .init(SF_ARCHIVED)) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: .init(SF_IMMUTABLE)) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: .init(SF_APPEND)) }
 
         #else
 
         /// `UF_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: nil) }
+        public static var noDump: Self { .init(unsafeRawValue: nil) }
         /// `UF_IMMUTABLE`
-        @inlinable public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isUserImmutable: Self { .init(unsafeRawValue: nil) }
         /// `UF_APPEND`
-        @inlinable public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isUserAppendOnly: Self { .init(unsafeRawValue: nil) }
         /// `SF_ARCHIVED`
         ///
         /// The item has been archived. Only the super-user can change it.
         ///
         /// - Attention: This flag means the opposite of ``PlatformFileAttributes/Windows/isArchive``.
-        @inlinable public static var isArchived: Self { .init(unsafeRawValue: nil) }
+        public static var isArchived: Self { .init(unsafeRawValue: nil) }
         /// `SF_IMMUTABLE`
-        @inlinable public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemImmutable: Self { .init(unsafeRawValue: nil) }
         /// `SF_APPEND`
-        @inlinable public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isSystemAppendOnly: Self { .init(unsafeRawValue: nil) }
 
         #endif
 
@@ -499,23 +499,25 @@ extension PlatformFileAttributes {
         #endif
     }
 
-    #if canImport(Darwin)
-    @usableFromInline static let _all: Self = .darwin([
-        .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly,
-        .isHidden, .isOpaque, .systemNoUnlink, .isCompressed, .isTracked, .isDataVault, .isRestricted, .isFirmLink,
-        .isDataLess
-    ])
-    #elseif os(FreeBSD)
-    @usableFromInline static let _all: Self = .freebsd([
-        .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly,
-        .isHidden, .isOpaque, .systemNoUnlink, .userNoUnlink, .isOffline, .isReadOnly, .isReparse, .isSparse,
-        .isSystem, .isSnapshot
-    ])
-    #elseif os(OpenBSD)
-    @usableFromInline static let _all: Self = .openbsd([
-        .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly
-    ])
-    #endif
+    static var _all: Self {
+        #if canImport(Darwin)
+        .darwin([
+            .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly,
+            .isHidden, .isOpaque, .systemNoUnlink, .isCompressed, .isTracked, .isDataVault, .isRestricted, .isFirmLink,
+            .isDataLess
+        ])
+        #elseif os(FreeBSD)
+        .freebsd([
+            .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly,
+            .isHidden, .isOpaque, .systemNoUnlink, .userNoUnlink, .isOffline, .isReadOnly, .isReparse, .isSparse,
+            .isSystem, .isSnapshot
+        ])
+        #elseif os(OpenBSD)
+        .openbsd([
+            .noDump, .isUserImmutable, .isUserAppendOnly, .isArchived, .isSystemImmutable, .isSystemAppendOnly
+        ])
+        #endif
+    }
 
 }
 

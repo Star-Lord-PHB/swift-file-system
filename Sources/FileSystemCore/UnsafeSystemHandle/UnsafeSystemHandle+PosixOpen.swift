@@ -56,17 +56,17 @@ extension UnsafeSystemHandle {
         /// Read access.
         ///
         /// Mapped to `O_RDONLY`.
-        public static let readOnly: Self = .init(rawValue: O_RDONLY)
+        public static var readOnly: Self { .init(rawValue: O_RDONLY) }
 
         /// Write access.
         ///
         /// Mapped to `O_WRONLY`.
-        public static let writeOnly: Self = .init(rawValue: O_WRONLY)
+        public static var writeOnly: Self { .init(rawValue: O_WRONLY) }
 
         /// Read and write access.
         ///
         /// Mapped to `O_RDWR`.
-        public static let readWrite: Self = .init(rawValue: O_RDWR)
+        public static var readWrite: Self { .init(rawValue: O_RDWR) }
 
         #if canImport(Darwin) || os(FreeBSD)
         /// Access for executing a file or searching a directory.
@@ -74,7 +74,7 @@ extension UnsafeSystemHandle {
         /// Mapped to `O_EXEC`, on Apple platforms and FreeBSD only. On Apple platforms, together with
         /// ``PosixOpenFlags/directory`` it makes `O_SEARCH`. Opening a directory without ``PosixOpenFlags/directory``
         /// fails there.
-        public static let executeOnly: Self = .init(rawValue: O_EXEC)
+        public static var executeOnly: Self { .init(rawValue: O_EXEC) }
         #endif
 
         #if os(Linux) || os(Android) || os(FreeBSD)
@@ -85,7 +85,7 @@ extension UnsafeSystemHandle {
         /// - Seealso: [open(2)][linux-open]
         ///
         /// [linux-open]: https://man7.org/linux/man-pages/man2/open.2.html
-        public static let path: Self = .init(rawValue: O_PATH)
+        public static var path: Self { .init(rawValue: O_PATH) }
         #endif
 
     }
@@ -123,56 +123,56 @@ extension UnsafeSystemHandle {
         /// Creates a file if there is none.
         ///
         /// Mapped to `O_CREAT`.
-        public static let create: Self = .init(rawValue: O_CREAT)
+        public static var create: Self { .init(rawValue: O_CREAT) }
 
         /// With ``create``, fails the open if the item already exists.
         ///
         /// Mapped to `O_EXCL`.
-        public static let exclusiveCreate: Self = .init(rawValue: O_EXCL)
+        public static var exclusiveCreate: Self { .init(rawValue: O_EXCL) }
 
         /// Truncates an existing file to zero length.
         ///
         /// Mapped to `O_TRUNC`. With ``PosixAccessMode/readOnly`` it still truncates the file on Apple platforms and
         /// Linux, although POSIX leaves the result undefined.
-        public static let truncate: Self = .init(rawValue: O_TRUNC)
+        public static var truncate: Self { .init(rawValue: O_TRUNC) }
 
         /// Writes go to the end of the file.
         ///
         /// Mapped to `O_APPEND`. On Linux and Android a write at a given offset (`pwrite`) also goes to the end. On
         /// Apple platforms it goes to that offset.
-        public static let append: Self = .init(rawValue: O_APPEND)
+        public static var append: Self { .init(rawValue: O_APPEND) }
 
         /// Opens the item in non-blocking mode.
         ///
         /// Mapped to `O_NONBLOCK`.
-        public static let nonBlocking: Self = .init(rawValue: O_NONBLOCK)
+        public static var nonBlocking: Self { .init(rawValue: O_NONBLOCK) }
 
         /// Fails the open if the final path component is a symbolic link.
         ///
         /// Mapped to `O_NOFOLLOW`. On Linux and Android, with the `path` access mode it opens the link itself instead.
-        public static let noFollow: Self = .init(rawValue: O_NOFOLLOW)
+        public static var noFollow: Self { .init(rawValue: O_NOFOLLOW) }
 
         /// Fails the open if the item isn't a directory.
         ///
         /// Mapped to `O_DIRECTORY`. Don't use it with ``create``. Depending on the platform and kernel version, the
         /// open then fails or creates a regular file.
-        public static let directory: Self = .init(rawValue: O_DIRECTORY)
+        public static var directory: Self { .init(rawValue: O_DIRECTORY) }
 
         /// Keeps an opened terminal from becoming the controlling terminal of the process.
         ///
         /// Mapped to `O_NOCTTY`.
-        public static let noCtty: Self = .init(rawValue: O_NOCTTY)
+        public static var noCtty: Self { .init(rawValue: O_NOCTTY) }
 
         /// Makes each write complete only after the data and the metadata of the file reach the storage device.
         ///
         /// Mapped to `O_SYNC`.
-        public static let sync: Self = .init(rawValue: O_SYNC)
+        public static var sync: Self { .init(rawValue: O_SYNC) }
 
         /// Makes each write complete only after the data, and the metadata needed to read it back, reach the
         /// storage device.
         ///
         /// Mapped to `O_DSYNC`.
-        public static let dataSync: Self = .init(rawValue: O_DSYNC)
+        public static var dataSync: Self { .init(rawValue: O_DSYNC) }
 
         #if canImport(Darwin)
         /// Opens a symbolic link at the final path component itself.
@@ -180,12 +180,12 @@ extension UnsafeSystemHandle {
         /// Mapped to `O_SYMLINK`, on Apple platforms only. The link opens with any access mode except
         /// ``PosixAccessMode/executeOnly``. The data of the link can't be read or written through the handle. With
         /// ``noFollow``, the open fails on a link.
-        public static let symlink: Self = .init(rawValue: O_SYMLINK)
+        public static var symlink: Self { .init(rawValue: O_SYMLINK) }
 
         /// Opens the item for monitoring its changes, such as with `kqueue`.
         ///
         /// Mapped to `O_EVTONLY`, on Apple platforms only. The handle still has the access of its access mode.
-        public static let eventOnly: Self = .init(rawValue: O_EVTONLY)
+        public static var eventOnly: Self { .init(rawValue: O_EVTONLY) }
         #endif
 
     }

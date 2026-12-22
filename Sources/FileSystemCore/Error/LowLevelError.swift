@@ -5,7 +5,7 @@ import PlatformCLib
 public struct LowLevelError: Error {
 
     /// The system error code representing success.
-    public static let successCode: PlatformInteropTypes.ErrorCode = SystemErrorCode.success.rawValue
+    public static var successCode: PlatformInteropTypes.ErrorCode { SystemErrorCode.success.rawValue }
 
     /// The system error code associated with this error, if any.
     public let systemCode: SystemErrorCode?

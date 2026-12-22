@@ -6,8 +6,10 @@ public struct ByteBuffer {
 
     @usableFromInline var storage: Storage
 
-    @_alwaysEmitIntoClient public internal(set) var count: Int
+    @usableFromInline var _count: Int
     @usableFromInline var startOffsetInStorage: Int
+
+    @inlinable public var count: Int { _count }
 
     @inlinable var endOffsetInStorage: Int { startOffsetInStorage + count }
     @inlinable var rangeInStorage: Range<Int> { startOffsetInStorage ..< endOffsetInStorage }
@@ -16,7 +18,7 @@ public struct ByteBuffer {
     @inlinable 
     public init() {
         self.storage = Storage(capacity: 0)
-        self.count = 0
+        self._count = 0
         self.startOffsetInStorage = 0
     }
 
@@ -25,7 +27,7 @@ public struct ByteBuffer {
     public init(repeating value: Byte, count: Int) {
         precondition(count >= 0, "count must be non-negative")
         self.storage = Storage(repeating: value, count: count)
-        self.count = count
+        self._count = count
         self.startOffsetInStorage = 0
     }
 
@@ -34,7 +36,7 @@ public struct ByteBuffer {
     public init(count: Int) {
         precondition(count >= 0, "count must be non-negative")
         self.storage = Storage(capacity: count, zeroed: true)
-        self.count = count
+        self._count = count
         self.startOffsetInStorage = 0
     }
 
@@ -43,7 +45,7 @@ public struct ByteBuffer {
     public init(capacity: Int) {
         precondition(capacity >= 0, "capacity must be non-negative")
         self.storage = Storage(capacity: capacity)
-        self.count = 0
+        self._count = 0
         self.startOffsetInStorage = 0
     }
 
@@ -52,11 +54,11 @@ public struct ByteBuffer {
     public init(_ byteBuffer: ByteBuffer) {
         if byteBuffer.isEmpty {
             self.storage = Storage(capacity: 0)
-            self.count = 0
+            self._count = 0
             self.startOffsetInStorage = 0
         } else {
             self.storage = byteBuffer.storage
-            self.count = byteBuffer.count
+            self._count = byteBuffer.count
             self.startOffsetInStorage = byteBuffer.startOffsetInStorage
         }
     }
@@ -66,11 +68,11 @@ public struct ByteBuffer {
     public init(_ byteBufferSlice: Slice<ByteBuffer>) {
         if byteBufferSlice.isEmpty {
             self.storage = Storage(capacity: 0)
-            self.count = 0
+            self._count = 0
             self.startOffsetInStorage = 0
         } else {
             self.storage = byteBufferSlice.base.storage
-            self.count = byteBufferSlice.count
+            self._count = byteBufferSlice.count
             self.startOffsetInStorage = byteBufferSlice.base.startOffsetInStorage + byteBufferSlice.startIndex
         }
     }
@@ -79,7 +81,7 @@ public struct ByteBuffer {
     @inlinable
     public init<S: Sequence>(_ elements: S) where S.Element == Byte {
         self.storage = Storage(capacity: 0)
-        self.count = 0
+        self._count = 0
         self.startOffsetInStorage = 0
         self.append(contentsOf: elements)
     }

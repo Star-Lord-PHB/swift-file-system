@@ -69,7 +69,7 @@ extension ByteBuffer {
         let buffer = storage.buffer
         var outputSpan = OutputRawSpan(buffer: buffer, initializedCount: 0)
         try outputSpanInitializer(&outputSpan)
-        self.count = outputSpan.finalize(for: buffer)
+        self._count = outputSpan.finalize(for: buffer)
         self.startOffsetInStorage = 0
     }
 
@@ -80,7 +80,7 @@ extension ByteBuffer {
         let buffer = storage.buffer.assumingMemoryBound(to: Byte.self)
         var outputSpan = OutputSpan<Byte>(buffer: buffer, initializedCount: 0)
         try outputSpanInitializer(&outputSpan)
-        self.count = outputSpan.finalize(for: buffer)
+        self._count = outputSpan.finalize(for: buffer)
         self.startOffsetInStorage = 0
     }
 
@@ -99,7 +99,7 @@ extension ByteBuffer {
         var outputSpan = OutputRawSpan(buffer: buffer, initializedCount: 0)
         try outputSpanInitializer(&outputSpan)
 
-        self.count += outputSpan.finalize(for: buffer)
+        self._count += outputSpan.finalize(for: buffer)
 
     }
 
@@ -118,7 +118,7 @@ extension ByteBuffer {
         var outputSpan = OutputSpan<Byte>(buffer: buffer, initializedCount: 0)
         try outputSpanInitializer(&outputSpan)
 
-        self.count += outputSpan.finalize(for: buffer)
+        self._count += outputSpan.finalize(for: buffer)
 
     }
 

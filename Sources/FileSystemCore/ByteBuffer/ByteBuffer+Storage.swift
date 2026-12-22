@@ -15,7 +15,8 @@ extension ByteBuffer {
     @usableFromInline
     final class Storage {
         
-        @_alwaysEmitIntoClient fileprivate(set) var buffer: UnsafeMutableRawBufferPointer = .init(start: nil, count: 0)
+        @usableFromInline var _buffer: UnsafeMutableRawBufferPointer = .init(start: nil, count: 0)
+        @inlinable var buffer: UnsafeMutableRawBufferPointer { _buffer }
         
         @inlinable var capacity: Int { buffer.count }
         @inlinable var baseAddress: UnsafeMutableRawPointer? { buffer.baseAddress }
@@ -25,7 +26,7 @@ extension ByteBuffer {
         init(capacity: Int) {
             assertValidCapacity(capacity)
             if capacity > 0 {
-                buffer = .init(start: malloc(capacity), count: capacity)
+                _buffer = .init(start: malloc(capacity), count: capacity)
             }
         }
         
@@ -35,9 +36,9 @@ extension ByteBuffer {
             assertValidCapacity(capacity)
             if capacity > 0 {
                 if zeroed {
-                    buffer = .init(start: calloc(capacity, MemoryLayout<Byte>.size), count: capacity)
+                    _buffer = .init(start: calloc(capacity, MemoryLayout<Byte>.size), count: capacity)
                 } else {
-                    buffer = .init(start: malloc(capacity), count: capacity)
+                    _buffer = .init(start: malloc(capacity), count: capacity)
                 }
             }
         }
@@ -47,7 +48,7 @@ extension ByteBuffer {
         init(repeating value: Byte, count: Int) {
             assertValidCapacity(count)
             if count > 0 {
-                buffer = .init(start: malloc(count)!.initializeMemory(as: Byte.self, repeating: value, count: count), count: count)
+                _buffer = .init(start: malloc(count)!.initializeMemory(as: Byte.self, repeating: value, count: count), count: count)
             }
         }
 
@@ -58,9 +59,9 @@ extension ByteBuffer {
             let recommendedCapacity = Self.recommendedCapacity(forAtLeast: byteCount)
             if recommendedCapacity > 0 {
                 if zeroed {
-                    buffer = .init(start: calloc(recommendedCapacity, MemoryLayout<Byte>.size), count: recommendedCapacity)
+                    _buffer = .init(start: calloc(recommendedCapacity, MemoryLayout<Byte>.size), count: recommendedCapacity)
                 } else {
-                    buffer = .init(start: malloc(recommendedCapacity), count: recommendedCapacity)
+                    _buffer = .init(start: malloc(recommendedCapacity), count: recommendedCapacity)
                 }
             }
         }
@@ -81,7 +82,7 @@ extension ByteBuffer {
             }
             set {
                 assertValidIndex(index)
-                buffer[index] = newValue
+                _buffer[index] = newValue
             }
         }
         
@@ -102,10 +103,10 @@ extension ByteBuffer {
 
         @inlinable
         func swapBuffer(_ newBuffer: UnsafeMutableRawBufferPointer) {
-            if let baseAddress = buffer.baseAddress {
+            if let baseAddress = _buffer.baseAddress {
                 PlatformCLib.free(baseAddress)
             }
-            buffer = newBuffer
+            _buffer = newBuffer
         }
         
         

@@ -33,13 +33,13 @@ public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
     ///
     /// - Seealso: [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>)
     /// - Seealso: [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>)
-    public static let permissions: MetadataCopyOptions = .init(rawValue: 1 << 0)
+    public static var permissions: MetadataCopyOptions { .init(rawValue: 1 << 0) }
     /// Whether to copy the access time of the source file
-    private static let accessTime: MetadataCopyOptions = .init(rawValue: 1 << 1)
+    private static var accessTime: MetadataCopyOptions { .init(rawValue: 1 << 1) }
     /// Whether to copy the modification time of the source file
-    private static let modificationTime: MetadataCopyOptions = .init(rawValue: 1 << 2)
+    private static var modificationTime: MetadataCopyOptions { .init(rawValue: 1 << 2) }
     /// Whether to copy the creation time of the source file
-    private static let creationTime: MetadataCopyOptions = .init(rawValue: 1 << 3)
+    private static var creationTime: MetadataCopyOptions { .init(rawValue: 1 << 3) }
     /// Whether to copy the file attributes of the source item
     ///
     /// On Apple platforms, these are the file flags. On Linux and Android, they are the inode flags. On Windows,
@@ -47,7 +47,7 @@ public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
     /// The others keep the values that the destination gives them.
     ///
     /// - Seealso: [File Flags and Attributes](<doc:RecursiveCopy#File-Flags-and-Attributes>)
-    public static let attributes: MetadataCopyOptions = .init(rawValue: 1 << 4)
+    public static var attributes: MetadataCopyOptions { .init(rawValue: 1 << 4) }
     /// Whether to copy the extended attributes of the source item
     ///
     /// The copy gets the extended attributes of its source on Apple platforms and Windows. On Linux and Android, no
@@ -58,7 +58,7 @@ public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
     /// not have.
     ///
     /// - Seealso: [Extended Attributes](<doc:RecursiveCopy#Extended-Attributes>)
-    public static let extendedAttributes: MetadataCopyOptions = .init(rawValue: 1 << 5)
+    public static var extendedAttributes: MetadataCopyOptions { .init(rawValue: 1 << 5) }
     /// Whether to copy the owner and group of the source item
     ///
     /// The copy writes only the owner and group that differ from those of the item, then reads them back. A
@@ -76,14 +76,14 @@ public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
     ///
     /// - Seealso: [POSIX Permissions and Ownership](<doc:RecursiveCopy#POSIX-Permissions-and-Ownership>)
     /// - Seealso: [Windows DACL and Ownership](<doc:RecursiveCopy#Windows-DACL-and-Ownership>)
-    public static let ownership: MetadataCopyOptions = .init(rawValue: 1 << 6)
+    public static var ownership: MetadataCopyOptions { .init(rawValue: 1 << 6) }
 
     /// Whether to copy the access control list (ACL) of the source item on Apple platforms
     ///
     /// - Attention: The ACL is copied only when ``permissions`` is selected as well.
     ///
     /// - Seealso: [Darwin ACL](<doc:RecursiveCopy#Darwin-ACL>)
-    public static let darwinACL: MetadataCopyOptions = .init(rawValue: 1 << 7)
+    public static var darwinACL: MetadataCopyOptions { .init(rawValue: 1 << 7) }
 
     /// Whether to copy the access, modification and creation times of the source item
     ///

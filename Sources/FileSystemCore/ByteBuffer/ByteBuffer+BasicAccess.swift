@@ -53,7 +53,7 @@ extension ByteBuffer {
         let valueSize = MemoryLayout<T>.size
         self._ensureEnoughLogicalCapacityAndRebaseIfNeeded(for: count + valueSize)
         storage.buffer.storeBytes(of: value, toByteOffset: endOffsetInStorage, as: T.self)
-        self.count += valueSize
+        self._count += valueSize
     }
     
     
@@ -63,7 +63,7 @@ extension ByteBuffer {
         let contiguousStorageAvailable = bytes.withContiguousStorageIfAvailable { buffer in
             self._ensureEnoughLogicalCapacityAndRebaseIfNeeded(for: count + buffer.count)
             storage[endOffsetInStorage...].copyBytes(from: buffer)
-            count += buffer.count
+            _count += buffer.count
             return true
         } ?? false
         
@@ -93,7 +93,7 @@ extension ByteBuffer {
                 Swift.withUnsafeBytes(of: &inlineBuffer) { buffer in
                     self._ensureEnoughLogicalCapacityAndRebaseIfNeeded(for: count + buffer.count)
                     storage[endOffsetInStorage...].copyBytes(from: buffer)
-                    count += buffer.count
+                    _count += buffer.count
                 }
                 inlineBufferWrittenCount = 0
             }
@@ -107,7 +107,7 @@ extension ByteBuffer {
             Swift.withUnsafeBytes(of: &inlineBuffer) { buffer in
                 self._ensureEnoughLogicalCapacityAndRebaseIfNeeded(for: count + inlineBufferWrittenCount)
                 storage[endOffsetInStorage...].copyBytes(from: buffer.prefix(inlineBufferWrittenCount))
-                count += inlineBufferWrittenCount
+                _count += inlineBufferWrittenCount
             }
         }
         

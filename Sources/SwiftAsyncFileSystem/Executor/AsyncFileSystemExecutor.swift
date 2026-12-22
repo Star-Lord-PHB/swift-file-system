@@ -540,15 +540,15 @@ extension AsyncFileSystemExecutor {
     /// | watchOS | 8 |
     /// | iOS / tvOS / visionOS | 32 |
     /// | Other platforms | 64 |
-    public static let defaultMaximumThreadCount: Int = {
+    public static var defaultMaximumThreadCount: Int {
         #if os(watchOS)
-        return 8
+        8
         #elseif os(iOS) || os(tvOS) || os(visionOS)
-        return 32
+        32
         #else
-        return 64
+        64
         #endif
-    }()
+    }
 
 
     /// Shared process-wide executor.

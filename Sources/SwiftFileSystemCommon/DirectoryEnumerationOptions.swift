@@ -5,6 +5,6 @@ public struct DirectoryEnumerationOptions: OptionSet, Sendable {
         self.rawValue = rawValue
     }
     /// Whether to include the `.` and `..` entries in the enumeration results
-    public static let includeDotEntries: DirectoryEnumerationOptions = .init(rawValue: 1 << 0)
+    public static var includeDotEntries: DirectoryEnumerationOptions { .init(rawValue: 1 << 0) }
     // TODO: Add more options if needed
 }

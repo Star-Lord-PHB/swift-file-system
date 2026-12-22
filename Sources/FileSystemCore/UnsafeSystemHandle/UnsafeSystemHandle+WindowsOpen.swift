@@ -29,7 +29,7 @@ extension UnsafeSystemHandle {
         ///
         /// Mapped to `CREATE_NEW`. If the path is a symbolic link whose target is missing, `CreateFileW` follows the
         /// link and creates its target, unless ``Win32CreateFileFlags/openReparsePoint`` is set.
-        public static let createNew: Self = .init(rawValue: DWORD(CREATE_NEW))
+        public static var createNew: Self { .init(rawValue: DWORD(CREATE_NEW)) }
 
         /// Creates a file, and overwrites the item if it already exists.
         ///
@@ -39,17 +39,17 @@ extension UnsafeSystemHandle {
         /// - Warning: `CreateFileW` accepts it with ``Win32CreateFileFlags/openReparsePoint``, although its
         ///   documentation says they can't be used together. It then overwrites a file symbolic link itself, which
         ///   becomes an empty file.
-        public static let createAlways: Self = .init(rawValue: DWORD(CREATE_ALWAYS))
+        public static var createAlways: Self { .init(rawValue: DWORD(CREATE_ALWAYS)) }
 
         /// Opens the item, and fails if there is none.
         ///
         /// Mapped to `OPEN_EXISTING`.
-        public static let openExisting: Self = .init(rawValue: DWORD(OPEN_EXISTING))
+        public static var openExisting: Self { .init(rawValue: DWORD(OPEN_EXISTING)) }
 
         /// Opens the item, and creates a file if there is none.
         ///
         /// Mapped to `OPEN_ALWAYS`.
-        public static let openAlways: Self = .init(rawValue: DWORD(OPEN_ALWAYS))
+        public static var openAlways: Self { .init(rawValue: DWORD(OPEN_ALWAYS)) }
 
         /// Opens the item and truncates it to zero length, and fails if there is none.
         ///
@@ -59,7 +59,7 @@ extension UnsafeSystemHandle {
         /// `CreateFileW` opens the item and then empties it. If emptying it fails, the open fails and leaves the item
         /// as it is. With ``Win32CreateFileFlags/deleteOnClose``, such a failure deletes the item instead, as
         /// `CreateFileW` closes the handle.
-        public static let truncateExisting: Self = .init(rawValue: DWORD(TRUNCATE_EXISTING))
+        public static var truncateExisting: Self { .init(rawValue: DWORD(TRUNCATE_EXISTING)) }
 
     }
 
@@ -92,7 +92,7 @@ extension UnsafeSystemHandle {
         /// Opens the item with backup semantics, which opening a directory needs.
         ///
         /// Mapped to `FILE_FLAG_BACKUP_SEMANTICS`.
-        public static let backupSemantics: Self = .init(rawValue: DWORD(FILE_FLAG_BACKUP_SEMANTICS))
+        public static var backupSemantics: Self { .init(rawValue: DWORD(FILE_FLAG_BACKUP_SEMANTICS)) }
 
         /// Deletes the item after all of its handles are closed.
         ///
@@ -101,17 +101,17 @@ extension UnsafeSystemHandle {
         /// a read-only file, and when it creates the file with ``attributeReadOnly``.
         ///
         /// A directory that isn't empty when the handle of the open is closed stays, and no error is reported.
-        public static let deleteOnClose: Self = .init(rawValue: DWORD(FILE_FLAG_DELETE_ON_CLOSE))
+        public static var deleteOnClose: Self { .init(rawValue: DWORD(FILE_FLAG_DELETE_ON_CLOSE)) }
 
         /// Reads and writes the file without the system cache.
         ///
         /// Mapped to `FILE_FLAG_NO_BUFFERING`.
-        public static let noBuffering: Self = .init(rawValue: DWORD(FILE_FLAG_NO_BUFFERING))
+        public static var noBuffering: Self { .init(rawValue: DWORD(FILE_FLAG_NO_BUFFERING)) }
 
         /// Opens a reparse point at the final path component itself, such as a symbolic link or a junction.
         ///
         /// Mapped to `FILE_FLAG_OPEN_REPARSE_POINT`.
-        public static let openReparsePoint: Self = .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT))
+        public static var openReparsePoint: Self { .init(rawValue: DWORD(FILE_FLAG_OPEN_REPARSE_POINT)) }
 
         /// Opens the file for overlapped I/O.
         ///
@@ -119,42 +119,42 @@ extension UnsafeSystemHandle {
         ///
         /// - Warning: Don't use synchronous reads or writes on a handle opened with this flag. Use only overlapped
         ///   I/O on it.
-        public static let overlappedIO: Self = .init(rawValue: DWORD(FILE_FLAG_OVERLAPPED))
+        public static var overlappedIO: Self { .init(rawValue: DWORD(FILE_FLAG_OVERLAPPED)) }
 
         /// Tells the system cache that the file is read at random positions.
         ///
         /// Mapped to `FILE_FLAG_RANDOM_ACCESS`.
-        public static let randomAccess: Self = .init(rawValue: DWORD(FILE_FLAG_RANDOM_ACCESS))
+        public static var randomAccess: Self { .init(rawValue: DWORD(FILE_FLAG_RANDOM_ACCESS)) }
 
         /// Tells the system cache that the file is read from beginning to end.
         ///
         /// Mapped to `FILE_FLAG_SEQUENTIAL_SCAN`.
-        public static let sequentialScan: Self = .init(rawValue: DWORD(FILE_FLAG_SEQUENTIAL_SCAN))
+        public static var sequentialScan: Self { .init(rawValue: DWORD(FILE_FLAG_SEQUENTIAL_SCAN)) }
 
         /// Makes writes go through the system cache to the storage device.
         ///
         /// Mapped to `FILE_FLAG_WRITE_THROUGH`.
-        public static let writeThrough: Self = .init(rawValue: DWORD(FILE_FLAG_WRITE_THROUGH))
+        public static var writeThrough: Self { .init(rawValue: DWORD(FILE_FLAG_WRITE_THROUGH)) }
 
         /// Makes the file hidden when the open creates or overwrites it.
         ///
         /// Mapped to `FILE_ATTRIBUTE_HIDDEN`.
-        public static let attributeHidden: Self = .init(rawValue: DWORD(FILE_ATTRIBUTE_HIDDEN))
+        public static var attributeHidden: Self { .init(rawValue: DWORD(FILE_ATTRIBUTE_HIDDEN)) }
 
         /// Makes the file read-only when the open creates or overwrites it.
         ///
         /// Mapped to `FILE_ATTRIBUTE_READONLY`. The handle of the open can still write to the file.
-        public static let attributeReadOnly: Self = .init(rawValue: DWORD(FILE_ATTRIBUTE_READONLY))
+        public static var attributeReadOnly: Self { .init(rawValue: DWORD(FILE_ATTRIBUTE_READONLY)) }
 
         /// Makes the file a system file when the open creates or overwrites it.
         ///
         /// Mapped to `FILE_ATTRIBUTE_SYSTEM`.
-        public static let attributeSystem: Self = .init(rawValue: DWORD(FILE_ATTRIBUTE_SYSTEM))
+        public static var attributeSystem: Self { .init(rawValue: DWORD(FILE_ATTRIBUTE_SYSTEM)) }
 
         /// Marks the file as temporary when the open creates or overwrites it.
         ///
         /// Mapped to `FILE_ATTRIBUTE_TEMPORARY`.
-        public static let attributeTemporary: Self = .init(rawValue: DWORD(FILE_ATTRIBUTE_TEMPORARY))
+        public static var attributeTemporary: Self { .init(rawValue: DWORD(FILE_ATTRIBUTE_TEMPORARY)) }
 
     }
 
@@ -278,28 +278,28 @@ package struct WindowsNtOpenFlags: OptionSet, Sendable {
     }
 
     /// `FILE_DIRECTORY_FILE`: the object must be a directory, otherwise the open fails with `ERROR_DIRECTORY`.
-    package static let directoryFile: Self = .init(rawValue: ULONG(FILE_DIRECTORY_FILE))
+    package static var directoryFile: Self { .init(rawValue: ULONG(FILE_DIRECTORY_FILE)) }
     /// `FILE_NON_DIRECTORY_FILE`: the object must not be a directory.
-    package static let nonDirectoryFile: Self = .init(rawValue: ULONG(FILE_NON_DIRECTORY_FILE))
+    package static var nonDirectoryFile: Self { .init(rawValue: ULONG(FILE_NON_DIRECTORY_FILE)) }
     /// `FILE_SYNCHRONOUS_IO_NONALERT`: I/O through the handle is synchronous and uses a file position. Requires
     /// `SYNCHRONIZE`. Without this flag or ``synchronousIOAlert`` the handle is opened for asynchronous I/O.
-    package static let synchronousIONonAlert: Self = .init(rawValue: ULONG(FILE_SYNCHRONOUS_IO_NONALERT))
+    package static var synchronousIONonAlert: Self { .init(rawValue: ULONG(FILE_SYNCHRONOUS_IO_NONALERT)) }
     /// `FILE_SYNCHRONOUS_IO_ALERT`: like ``synchronousIONonAlert``, with alertable waits. Requires `SYNCHRONIZE`.
-    package static let synchronousIOAlert: Self = .init(rawValue: ULONG(FILE_SYNCHRONOUS_IO_ALERT))
+    package static var synchronousIOAlert: Self { .init(rawValue: ULONG(FILE_SYNCHRONOUS_IO_ALERT)) }
     /// `FILE_OPEN_REPARSE_POINT`: open a reparse point itself rather than what it refers to.
-    package static let openReparsePoint: Self = .init(rawValue: ULONG(FILE_OPEN_REPARSE_POINT))
+    package static var openReparsePoint: Self { .init(rawValue: ULONG(FILE_OPEN_REPARSE_POINT)) }
     /// `FILE_OPEN_FOR_BACKUP_INTENT`: lets an enabled backup or restore privilege override the access check.
-    package static let openForBackupIntent: Self = .init(rawValue: ULONG(FILE_OPEN_FOR_BACKUP_INTENT))
+    package static var openForBackupIntent: Self { .init(rawValue: ULONG(FILE_OPEN_FOR_BACKUP_INTENT)) }
     /// `FILE_SEQUENTIAL_ONLY`: the file is accessed sequentially.
-    package static let sequentialOnly: Self = .init(rawValue: ULONG(FILE_SEQUENTIAL_ONLY))
+    package static var sequentialOnly: Self { .init(rawValue: ULONG(FILE_SEQUENTIAL_ONLY)) }
     /// `FILE_RANDOM_ACCESS`: the file is accessed randomly.
-    package static let randomAccess: Self = .init(rawValue: ULONG(FILE_RANDOM_ACCESS))
+    package static var randomAccess: Self { .init(rawValue: ULONG(FILE_RANDOM_ACCESS)) }
     /// `FILE_WRITE_THROUGH`: writes reach the disk before they complete.
-    package static let writeThrough: Self = .init(rawValue: ULONG(FILE_WRITE_THROUGH))
+    package static var writeThrough: Self { .init(rawValue: ULONG(FILE_WRITE_THROUGH)) }
     /// `FILE_NO_INTERMEDIATE_BUFFERING`: no caching; offsets and lengths must be sector-aligned.
-    package static let noIntermediateBuffering: Self = .init(rawValue: ULONG(FILE_NO_INTERMEDIATE_BUFFERING))
+    package static var noIntermediateBuffering: Self { .init(rawValue: ULONG(FILE_NO_INTERMEDIATE_BUFFERING)) }
     /// `FILE_DELETE_ON_CLOSE`: the object is deleted when the last handle to it is closed. Requires `DELETE`.
-    package static let deleteOnClose: Self = .init(rawValue: ULONG(FILE_DELETE_ON_CLOSE))
+    package static var deleteOnClose: Self { .init(rawValue: ULONG(FILE_DELETE_ON_CLOSE)) }
 
 }
 

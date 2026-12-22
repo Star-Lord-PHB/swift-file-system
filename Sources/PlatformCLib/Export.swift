@@ -68,8 +68,8 @@ package func pthread_setname_current(_ name: UnsafePointer<CChar>) -> CInt {
 
 
 #if canImport(WinSDK)
-@usableFromInline package var FILE_GENERIC_READ: ACCESS_MASK { _FILE_GENERIC_READ }
-@usableFromInline package var FILE_GENERIC_WRITE: ACCESS_MASK { _FILE_GENERIC_WRITE }
-@usableFromInline package var FILE_GENERIC_EXECUTE: ACCESS_MASK { _FILE_GENERIC_EXECUTE }
-@usableFromInline package var FILE_ALL_ACCESS: ACCESS_MASK { _FILE_ALL_ACCESS }
+package var FILE_GENERIC_READ: ACCESS_MASK { _FILE_GENERIC_READ }
+package var FILE_GENERIC_WRITE: ACCESS_MASK { _FILE_GENERIC_WRITE }
+package var FILE_GENERIC_EXECUTE: ACCESS_MASK { _FILE_GENERIC_EXECUTE }
+package var FILE_ALL_ACCESS: ACCESS_MASK { _FILE_ALL_ACCESS }
 #endif

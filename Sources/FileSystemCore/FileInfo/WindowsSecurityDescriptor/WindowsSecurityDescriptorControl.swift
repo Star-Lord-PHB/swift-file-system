@@ -124,17 +124,17 @@ public struct WindowsSecurityDescriptorControl: Sendable, Equatable, Hashable, E
             return .init(rawValue: lhs.rawValue | rhs.rawValue)
         }
         /// `SE_DACL_PROTECTED`
-        public static let daclProtected: Self = .init(rawValue: .init(SE_DACL_PROTECTED))
+        public static var daclProtected: Self { .init(rawValue: .init(SE_DACL_PROTECTED)) }
         /// `SE_SACL_PROTECTED`
-        public static let saclProtected: Self = .init(rawValue: .init(SE_SACL_PROTECTED))
+        public static var saclProtected: Self { .init(rawValue: .init(SE_SACL_PROTECTED)) }
         /// `SE_DACL_AUTO_INHERIT_REQ`
-        public static let daclAutoInheritReq: Self = .init(rawValue: .init(SE_DACL_AUTO_INHERIT_REQ))
+        public static var daclAutoInheritReq: Self { .init(rawValue: .init(SE_DACL_AUTO_INHERIT_REQ)) }
         /// `SE_SACL_AUTO_INHERIT_REQ`
-        public static let saclAutoInheritReq: Self = .init(rawValue: .init(SE_SACL_AUTO_INHERIT_REQ))
+        public static var saclAutoInheritReq: Self { .init(rawValue: .init(SE_SACL_AUTO_INHERIT_REQ)) }
         /// `SE_DACL_AUTO_INHERITED`
-        public static let daclAutoInherited: Self = .init(rawValue: .init(SE_DACL_AUTO_INHERITED))
+        public static var daclAutoInherited: Self { .init(rawValue: .init(SE_DACL_AUTO_INHERITED)) }
         /// `SE_SACL_AUTO_INHERITED`
-        public static let saclAutoInherited: Self = .init(rawValue: .init(SE_SACL_AUTO_INHERITED))
+        public static var saclAutoInherited: Self { .init(rawValue: .init(SE_SACL_AUTO_INHERITED)) }
         /// All flags that can be modified
         public static var all: Self {
             [
@@ -154,37 +154,37 @@ public struct WindowsSecurityDescriptorControl: Sendable, Equatable, Hashable, E
             self.rawValue = rawValue
         }
         /// `SE_DACL_AUTO_INHERIT_REQ`
-        public static let daclAutoInheritReq: Self = .init(rawValue: .init(SE_DACL_AUTO_INHERIT_REQ))
+        public static var daclAutoInheritReq: Self { .init(rawValue: .init(SE_DACL_AUTO_INHERIT_REQ)) }
         /// `SE_DACL_AUTO_INHERITED`
-        public static let daclAutoInherited: Self = .init(rawValue: .init(SE_DACL_AUTO_INHERITED))
+        public static var daclAutoInherited: Self { .init(rawValue: .init(SE_DACL_AUTO_INHERITED)) }
         /// `SE_DACL_DEFAULTED`
-        public static let daclDefaulted: Self = .init(rawValue: .init(SE_DACL_DEFAULTED))
+        public static var daclDefaulted: Self { .init(rawValue: .init(SE_DACL_DEFAULTED)) }
         /// `SE_DACL_PRESENT`
-        public static let daclPresent: Self = .init(rawValue: .init(SE_DACL_PRESENT))
+        public static var daclPresent: Self { .init(rawValue: .init(SE_DACL_PRESENT)) }
         /// `SE_DACL_PROTECTED`
-        public static let daclProtected: Self = .init(rawValue: .init(SE_DACL_PROTECTED))
+        public static var daclProtected: Self { .init(rawValue: .init(SE_DACL_PROTECTED)) }
         /// `SE_GROUP_DEFAULTED`
-        public static let groupDefaulted: Self = .init(rawValue: .init(SE_GROUP_DEFAULTED))
+        public static var groupDefaulted: Self { .init(rawValue: .init(SE_GROUP_DEFAULTED)) }
         /// `SE_OWNER_DEFAULTED`
-        public static let ownerDefaulted: Self = .init(rawValue: .init(SE_OWNER_DEFAULTED))
+        public static var ownerDefaulted: Self { .init(rawValue: .init(SE_OWNER_DEFAULTED)) }
         /// `SE_RM_CONTROL_VALID`
-        public static let rmControlValid: Self = .init(rawValue: .init(SE_RM_CONTROL_VALID))
+        public static var rmControlValid: Self { .init(rawValue: .init(SE_RM_CONTROL_VALID)) }
         /// `SE_SACL_AUTO_INHERIT_REQ`
-        public static let saclAutoInheritReq: Self = .init(rawValue: .init(SE_SACL_AUTO_INHERIT_REQ))
+        public static var saclAutoInheritReq: Self { .init(rawValue: .init(SE_SACL_AUTO_INHERIT_REQ)) }
         /// `SE_SACL_AUTO_INHERITED`
-        public static let saclAutoInherited: Self = .init(rawValue: .init(SE_SACL_AUTO_INHERITED))
+        public static var saclAutoInherited: Self { .init(rawValue: .init(SE_SACL_AUTO_INHERITED)) }
         /// `SE_SACL_DEFAULTED`
-        public static let saclDefaulted: Self = .init(rawValue: .init(SE_SACL_DEFAULTED))
+        public static var saclDefaulted: Self { .init(rawValue: .init(SE_SACL_DEFAULTED)) }
         /// `SE_SACL_PRESENT`
-        public static let saclPresent: Self = .init(rawValue: .init(SE_SACL_PRESENT))
+        public static var saclPresent: Self { .init(rawValue: .init(SE_SACL_PRESENT)) }
         /// `SE_SACL_PROTECTED`
-        public static let saclProtected: Self = .init(rawValue: .init(SE_SACL_PROTECTED))
+        public static var saclProtected: Self { .init(rawValue: .init(SE_SACL_PROTECTED)) }
         /// `SE_SELF_RELATIVE`
-        public static let selfRelative: Self = .init(rawValue: .init(SE_SELF_RELATIVE))
+        public static var selfRelative: Self { .init(rawValue: .init(SE_SELF_RELATIVE)) }
         /// `SE_DACL_UNTRUSTED`
-        public static let daclUntrusted: Self = .init(rawValue: 0x0040)     // SE_DACL_UNTRUSTED
+        public static var daclUntrusted: Self { .init(rawValue: 0x0040) }     // SE_DACL_UNTRUSTED
         /// `SE_SERVER_SECURITY`
-        public static let serverSecurity: Self = .init(rawValue: 0x0080)    // SE_SERVER_SECURITY
+        public static var serverSecurity: Self { .init(rawValue: 0x0080) }    // SE_SERVER_SECURITY
     }
 
 }

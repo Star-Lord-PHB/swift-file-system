@@ -5,7 +5,7 @@ import struct FileSystemCore.FileTimeSpec
 
 
 extension Date {
-    @usableFromInline static let timeIntervalBetween1601AndReferenceDate: TimeInterval = 12622780800
+    @usableFromInline static var timeIntervalBetween1601AndReferenceDate: TimeInterval { 12622780800 }
 }
 
 

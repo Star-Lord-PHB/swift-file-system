@@ -12,25 +12,25 @@ public struct PosixPollEvent: OptionSet, Sendable {
         self.rawValue = rawValue
     }
     /// The file descriptor is readable (`POLLIN`).
-    public static let pollIn: PosixPollEvent = .init(rawValue: .init(POLLIN))
+    public static var pollIn: PosixPollEvent { .init(rawValue: .init(POLLIN)) }
     /// There is some exceptional condition on the file descriptor (`POLLPRI`).
-    public static let pollPri: PosixPollEvent = .init(rawValue: .init(POLLPRI))
+    public static var pollPri: PosixPollEvent { .init(rawValue: .init(POLLPRI)) }
     /// The file descriptor is writable (`POLLOUT`).
-    public static let pollOut: PosixPollEvent = .init(rawValue: .init(POLLOUT))
+    public static var pollOut: PosixPollEvent { .init(rawValue: .init(POLLOUT)) }
     /// An error condition has occurred on the file descriptor (`POLLERR`).
-    public static let pollErr: PosixPollEvent = .init(rawValue: .init(POLLERR))
+    public static var pollErr: PosixPollEvent { .init(rawValue: .init(POLLERR)) }
     /// The file descriptor is closed (`POLLHUP`).
-    public static let pollHup: PosixPollEvent = .init(rawValue: .init(POLLHUP))
+    public static var pollHup: PosixPollEvent { .init(rawValue: .init(POLLHUP)) }
     /// The file descriptor is invalid (`POLLNVAL`).
-    public static let pollNVal: PosixPollEvent = .init(rawValue: .init(POLLNVAL))
+    public static var pollNVal: PosixPollEvent { .init(rawValue: .init(POLLNVAL)) }
     /// The file descriptor is readable (`POLLRDNORM`).
-    public static let pollRdNorm: PosixPollEvent = .init(rawValue: .init(POLLRDNORM))
+    public static var pollRdNorm: PosixPollEvent { .init(rawValue: .init(POLLRDNORM)) }
     /// Priority band data can be read (`POLLRDBAND`).
-    public static let pollRdBand: PosixPollEvent = .init(rawValue: .init(POLLRDBAND))
+    public static var pollRdBand: PosixPollEvent { .init(rawValue: .init(POLLRDBAND)) }
     /// The file descriptor is writable (`POLLWRNORM`).
-    public static let pollWrNorm: PosixPollEvent = .init(rawValue: .init(POLLWRNORM))
+    public static var pollWrNorm: PosixPollEvent { .init(rawValue: .init(POLLWRNORM)) }
     /// Priority band data can be written (`POLLWRBAND`).
-    public static let pollWrBand: PosixPollEvent = .init(rawValue: .init(POLLWRBAND))
+    public static var pollWrBand: PosixPollEvent { .init(rawValue: .init(POLLWRBAND)) }
 }
 
 
@@ -45,11 +45,11 @@ public struct PosixPollEventToMonitor: OptionSet, Sendable {
     }
 
     /// Monitor for read events
-    public static let read: PosixPollEventToMonitor = .init(rawValue: Int16(POLLIN))
+    public static var read: PosixPollEventToMonitor { .init(rawValue: Int16(POLLIN)) }
     /// Monitor for write events
-    public static let write: PosixPollEventToMonitor = .init(rawValue: Int16(POLLOUT))
+    public static var write: PosixPollEventToMonitor { .init(rawValue: Int16(POLLOUT)) }
     /// Monitor for both read and write events
-    public static let readWrite: PosixPollEventToMonitor = [.read, .write]
+    public static var readWrite: PosixPollEventToMonitor { [.read, .write] }
 
 }
 

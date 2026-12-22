@@ -214,29 +214,29 @@ public struct WindowsSid: @unchecked Sendable {
         }
 
         /// `SECURITY_NULL_SID_AUTHORITY`
-        public static let null: Self = .init(value: 0)
+        public static var null: Self { .init(value: 0) }
         /// `SECURITY_WORLD_SID_AUTHORITY`
-        public static let world: Self = .init(value: 1)
+        public static var world: Self { .init(value: 1) }
         /// `SECURITY_LOCAL_SID_AUTHORITY`
-        public static let local: Self = .init(value: 2)
+        public static var local: Self { .init(value: 2) }
         /// `SECURITY_CREATOR_SID_AUTHORITY`
-        public static let creator: Self = .init(value: 3)
+        public static var creator: Self { .init(value: 3) }
         /// `SECURITY_NON_UNIQUE_AUTHORITY`
-        public static let nonUnique: Self = .init(value: 4)
+        public static var nonUnique: Self { .init(value: 4) }
         /// `SECURITY_NT_AUTHORITY`
-        public static let nt: Self = .init(value: 5)
+        public static var nt: Self { .init(value: 5) }
         /// `SECURITY_RESOURCE_MANAGER_AUTHORITY`
-        public static let resourceManager: Self = .init(value: 9)
+        public static var resourceManager: Self { .init(value: 9) }
         /// `SECURITY_APP_PACKAGE_AUTHORITY`
-        public static let appPackage: Self = .init(value: 15)
+        public static var appPackage: Self { .init(value: 15) }
         /// `SECURITY_MANDATORY_LABEL_AUTHORITY`
-        public static let mandatoryLabel: Self = .init(value: 16)
+        public static var mandatoryLabel: Self { .init(value: 16) }
         /// `SECURITY_SCOPED_POLICY_ID_AUTHORITY`
-        public static let scopedPolicyId: Self = .init(value: 17)
+        public static var scopedPolicyId: Self { .init(value: 17) }
         /// `SECURITY_AUTHENTICATION_AUTHORITY`
-        public static let authentication: Self = .init(value: 18)
+        public static var authentication: Self { .init(value: 18) }
         /// `SECURITY_PROCESS_TRUST_AUTHORITY`
-        public static let processTrust: Self = .init(value: 19)
+        public static var processTrust: Self { .init(value: 19) }
 
     }
 
@@ -381,17 +381,33 @@ extension WindowsSid: CustomStringConvertible {
 
 extension WindowsSid {
 
-    public static var everyone: WindowsSid              { try! createWellKnownSid(type: WinWorldSid) }
-    public static var administrators: WindowsSid        { try! createWellKnownSid(type: WinBuiltinAdministratorsSid) }
-    public static var system: WindowsSid                { try! createWellKnownSid(type: WinLocalSystemSid) }
-    public static var authenticatedUsers: WindowsSid    { try! createWellKnownSid(type: WinAuthenticatedUserSid) }
-    public static var users: WindowsSid                 { try! createWellKnownSid(type: WinBuiltinUsersSid) }
-    public static var localService: WindowsSid          { try! createWellKnownSid(type: WinLocalServiceSid) }
-    public static var networkService: WindowsSid        { try! createWellKnownSid(type: WinNetworkServiceSid) }
-    public static var anonymous: WindowsSid             { try! createWellKnownSid(type: WinAnonymousSid) }
+    // NOTE: Keep these as `public static var` backed by `private static let` rather than direct `public static let`.
+    // Exposing them directly as `static let` causes borrowing `~Escapable` views across files/modules
+    // (e.g. `let v = WindowsSid.everyone.view` or `.psid`) to fail with a lifetime-escape error (Swift 6.3/6.4).
+    
+    private static let _everyone: WindowsSid              = try! createWellKnownSid(type: WinWorldSid)
+    private static let _administrators: WindowsSid        = try! createWellKnownSid(type: WinBuiltinAdministratorsSid)
+    private static let _system: WindowsSid                = try! createWellKnownSid(type: WinLocalSystemSid)
+    private static let _authenticatedUsers: WindowsSid    = try! createWellKnownSid(type: WinAuthenticatedUserSid)
+    private static let _users: WindowsSid                 = try! createWellKnownSid(type: WinBuiltinUsersSid)
+    private static let _localService: WindowsSid          = try! createWellKnownSid(type: WinLocalServiceSid)
+    private static let _networkService: WindowsSid        = try! createWellKnownSid(type: WinNetworkServiceSid)
+    private static let _anonymous: WindowsSid             = try! createWellKnownSid(type: WinAnonymousSid)
 
-    public static var creatorOwner: WindowsSid          { try! createWellKnownSid(type: WinCreatorOwnerSid) }
-    public static var creatorGroup: WindowsSid          { try! createWellKnownSid(type: WinCreatorGroupSid) }
+    private static let _creatorOwner: WindowsSid          = try! createWellKnownSid(type: WinCreatorOwnerSid)
+    private static let _creatorGroup: WindowsSid          = try! createWellKnownSid(type: WinCreatorGroupSid)
+
+    public static var everyone: WindowsSid              { _everyone }
+    public static var administrators: WindowsSid        { _administrators }
+    public static var system: WindowsSid                { _system }
+    public static var authenticatedUsers: WindowsSid    { _authenticatedUsers }
+    public static var users: WindowsSid                 { _users }
+    public static var localService: WindowsSid          { _localService }
+    public static var networkService: WindowsSid        { _networkService }
+    public static var anonymous: WindowsSid             { _anonymous }
+
+    public static var creatorOwner: WindowsSid          { _creatorOwner }
+    public static var creatorGroup: WindowsSid          { _creatorGroup }
 
 
     package static func createWellKnownSid(type: WELL_KNOWN_SID_TYPE, domainSid: UnsafeUnownedRawPointer? = nil) throws(LowLevelError) -> Self {

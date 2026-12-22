@@ -25,48 +25,48 @@ extension PlatformFileAttributes {
         #if os(Linux) || os(Android)
 
         /// `STATX_ATTR_COMPRESSED`
-        @inlinable public static var isCompressed: Self { .init(unsafeRawValue: .init(STATX_ATTR_COMPRESSED)) }
+        public static var isCompressed: Self { .init(unsafeRawValue: .init(STATX_ATTR_COMPRESSED)) }
         /// `STATX_ATTR_IMMUTABLE`
-        @inlinable public static var isImmutable: Self { .init(unsafeRawValue: .init(STATX_ATTR_IMMUTABLE)) }
+        public static var isImmutable: Self { .init(unsafeRawValue: .init(STATX_ATTR_IMMUTABLE)) }
         /// `STATX_ATTR_APPEND`
-        @inlinable public static var isAppendOnly: Self { .init(unsafeRawValue: .init(STATX_ATTR_APPEND)) }
+        public static var isAppendOnly: Self { .init(unsafeRawValue: .init(STATX_ATTR_APPEND)) }
         /// `STATX_ATTR_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: .init(STATX_ATTR_NODUMP)) }
+        public static var noDump: Self { .init(unsafeRawValue: .init(STATX_ATTR_NODUMP)) }
         /// `STATX_ATTR_ENCRYPTED`
-        @inlinable public static var isEncrypted: Self { .init(unsafeRawValue: .init(STATX_ATTR_ENCRYPTED)) }
+        public static var isEncrypted: Self { .init(unsafeRawValue: .init(STATX_ATTR_ENCRYPTED)) }
         /// `STATX_ATTR_AUTOMOUNT`
-        @inlinable public static var isAutoMount: Self { .init(unsafeRawValue: .init(STATX_ATTR_AUTOMOUNT)) }
+        public static var isAutoMount: Self { .init(unsafeRawValue: .init(STATX_ATTR_AUTOMOUNT)) }
         /// `STATX_ATTR_MOUNT_ROOT`
-        @inlinable public static var isMountRoot: Self { .init(unsafeRawValue: .init(STATX_ATTR_MOUNT_ROOT)) }
+        public static var isMountRoot: Self { .init(unsafeRawValue: .init(STATX_ATTR_MOUNT_ROOT)) }
         /// `STATX_ATTR_VERITY`
-        @inlinable public static var isVerityProtected: Self { .init(unsafeRawValue: .init(STATX_ATTR_VERITY)) }
+        public static var isVerityProtected: Self { .init(unsafeRawValue: .init(STATX_ATTR_VERITY)) }
         /// `STATX_ATTR_WRITE_ATOMIC`
-        @inlinable public static var isWriteAtomic: Self { .init(unsafeRawValue: .init(STATX_ATTR_WRITE_ATOMIC)) }
+        public static var isWriteAtomic: Self { .init(unsafeRawValue: .init(STATX_ATTR_WRITE_ATOMIC)) }
         /// `STATX_ATTR_DAX`
-        @inlinable public static var isDAX: Self { .init(unsafeRawValue: .init(STATX_ATTR_DAX)) }
+        public static var isDAX: Self { .init(unsafeRawValue: .init(STATX_ATTR_DAX)) }
 
         #else
 
         /// `STATX_ATTR_COMPRESSED`
-        @inlinable public static var isCompressed: Self { .init(unsafeRawValue: nil) }
+        public static var isCompressed: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_IMMUTABLE`
-        @inlinable public static var isImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isImmutable: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_APPEND`
-        @inlinable public static var isAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isAppendOnly: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_NODUMP`
-        @inlinable public static var noDump: Self { .init(unsafeRawValue: nil) }
+        public static var noDump: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_ENCRYPTED`
-        @inlinable public static var isEncrypted: Self { .init(unsafeRawValue: nil) }
+        public static var isEncrypted: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_AUTOMOUNT`
-        @inlinable public static var isAutoMount: Self { .init(unsafeRawValue: nil) }
+        public static var isAutoMount: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_MOUNT_ROOT`
-        @inlinable public static var isMountRoot: Self { .init(unsafeRawValue: nil) }
+        public static var isMountRoot: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_VERITY`
-        @inlinable public static var isVerityProtected: Self { .init(unsafeRawValue: nil) }
+        public static var isVerityProtected: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_WRITE_ATOMIC`
-        @inlinable public static var isWriteAtomic: Self { .init(unsafeRawValue: nil) }
+        public static var isWriteAtomic: Self { .init(unsafeRawValue: nil) }
         /// `STATX_ATTR_DAX`
-        @inlinable public static var isDAX: Self { .init(unsafeRawValue: nil) }
+        public static var isDAX: Self { .init(unsafeRawValue: nil) }
 
         #endif
 
@@ -127,10 +127,12 @@ extension PlatformFileAttributes {
             (.linux(.isWriteAtomic), "isWriteAtomic"), (.linux(.isDAX), "isDAX")
         ]
     }
-    @usableFromInline static let _all: Self = .linux([
-        .isCompressed, .isImmutable, .isAppendOnly, .noDump, .isEncrypted, .isAutoMount, .isMountRoot,
-        .isVerityProtected, .isWriteAtomic, .isDAX
-    ])
+    static var _all: Self {
+        .linux([
+            .isCompressed, .isImmutable, .isAppendOnly, .noDump, .isEncrypted, .isAutoMount, .isMountRoot,
+            .isVerityProtected, .isWriteAtomic, .isDAX
+        ])
+    }
 
 }
 
