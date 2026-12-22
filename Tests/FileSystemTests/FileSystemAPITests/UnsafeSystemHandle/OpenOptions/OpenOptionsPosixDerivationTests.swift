@@ -308,25 +308,46 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
     }
 
 
-    @Test
-    func `Windows share mode members are 0`() {
+    @Test(
+        arguments: [
+            [], .init(), .read, .write, .delete, [.read, .write, .delete],
+            Options(windowsShareMode: [.read, .write, .delete]).windowsShareMode
+        ] as [UnsafeSystemHandle.WindowsShareMode],
+        [[], .read, .write, .delete, [.read, .write, .delete]] as [UnsafeSystemHandle.WindowsShareMode]
+    )
+    func `Windows share mode members hold no flags`(
+        _ set: UnsafeSystemHandle.WindowsShareMode,
+        _ queried: UnsafeSystemHandle.WindowsShareMode
+    ) {
 
-        let options = Options(windowsShareMode: [.read, .write, .delete])
-
-        #expect(options.windowsShareMode.rawValue == 0)
+        #expect(!set.contains(queried))
+        #expect(!set.contains(anyOf: queried))
 
     }
 
 
-    // The share mode has no effect here, so a native share mode is dropped too, and options that differ only in
-    // their share mode are equal.
+    // The share mode has no effect here, so options that differ only in their share mode are equal.
     @Test
-    func `Windows share mode drops native bits, so options that differ only in it are equal`() {
+    func `Windows share mode is ignored, so options that differ only in it are equal`() {
 
-        let options = Options(windowsShareMode: .init(rawValue: 0x7))
+        let options = Options(windowsShareMode: [.read, .write, .delete])
 
-        #expect(options.windowsShareMode.rawValue == 0)
+        #expect(!options.windowsShareMode.contains(anyOf: [.read, .write, .delete]))
         #expect(options == Options(windowsShareMode: []))
+
+    }
+
+
+    @Test
+    func `Setting the Windows share mode has no effect`() {
+
+        var options = Options()
+
+        options.windowsShareMode = .read
+
+        #expect(options == Options())
+        #expect(!options.windowsShareMode.contains(.read))
+        #expect(!options.windowsShareMode.contains(anyOf: [.read, .write, .delete]))
 
     }
 

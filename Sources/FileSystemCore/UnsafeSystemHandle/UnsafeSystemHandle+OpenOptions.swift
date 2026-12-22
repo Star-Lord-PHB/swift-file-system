@@ -737,10 +737,20 @@ extension UnsafeSystemHandle {
         ///
         /// The default is `true`.
         public var closeOnExec: Bool
+        #if canImport(WinSDK)
         /// The share mode of the open on Windows.
         ///
         /// The default lets other opens read, write, delete and rename the item. It has no effect on other platforms.
         public var windowsShareMode: WindowsShareMode
+        #else
+        /// The share mode of the open on Windows.
+        ///
+        /// The default lets other opens read, write, delete and rename the item. It has no effect on other platforms.
+        public var windowsShareMode: WindowsShareMode {
+            get { [] }
+            set {}
+        }
+        #endif
 
         /// Creates options for opening a file handle.
         ///
@@ -764,7 +774,9 @@ extension UnsafeSystemHandle {
             self.creation = creation
             self.flags = flags
             self.closeOnExec = closeOnExec
+            #if canImport(WinSDK)
             self.windowsShareMode = windowsShareMode
+            #endif
         }
 
         #if canImport(WinSDK)
