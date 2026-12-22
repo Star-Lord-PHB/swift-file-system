@@ -47,7 +47,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.WindowsTests {
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(attribute.rawValue == rawValue)
         #expect(PlatformFileAttributes.windows(attribute).rawValue == rawValue)
 
     }

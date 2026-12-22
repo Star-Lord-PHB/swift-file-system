@@ -32,7 +32,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(attribute.rawValue == rawValue)
         #expect(PlatformFileAttributes.bsd(attribute).rawValue == rawValue)
 
     }
@@ -91,7 +91,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
 
         let attributes = PlatformFileAttributes(unsafeRawValue: .max)
 
-        #expect(attributes.bsd?.unsafeRawValue == .max)
+        #expect(attributes.bsd?.rawValue == .max)
 
     }
 
@@ -186,7 +186,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(attribute.rawValue == rawValue)
         #expect(PlatformFileAttributes.darwin(attribute).rawValue == rawValue)
 
     }
@@ -286,7 +286,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(attribute.rawValue == rawValue)
         #expect(PlatformFileAttributes.freebsd(attribute).rawValue == rawValue)
 
     }
@@ -367,7 +367,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.DarwinBSDTests {
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(attribute.rawValue == rawValue)
         #expect(PlatformFileAttributes.openbsd(attribute).rawValue == rawValue)
 
     }

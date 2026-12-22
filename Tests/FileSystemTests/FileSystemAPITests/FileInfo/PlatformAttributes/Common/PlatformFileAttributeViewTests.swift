@@ -51,8 +51,8 @@ extension FileInfoAPITests.PlatformFileAttributeTests {
         }
 
 
-        private static func attributes(_ flags: NativeFlags) throws -> PlatformFileAttributes {
-            .init(unsafeRawValue: try #require(flags.unsafeRawValue))
+        private static func attributes(_ flags: NativeFlags) -> PlatformFileAttributes {
+            .init(unsafeRawValue: flags.rawValue)
         }
 
     }
@@ -83,7 +83,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.ViewTests {
     @Test
     func `The view of the current platform checks the attributes`() throws {
 
-        let attributes = try Self.attributes(Self.flag1)
+        let attributes = Self.attributes(Self.flag1)
         let view = try #require(attributes[keyPath: Self.nativeView])
 
         #expect(view.contains(Self.flag1))
@@ -98,15 +98,15 @@ extension FileInfoAPITests.PlatformFileAttributeTests.ViewTests {
     @Test
     func `Changing the view of the current platform keeps the other attributes`() throws {
 
-        let others = try PlatformFileAttributes(unsafeRawValue: .max)
+        let others = PlatformFileAttributes(unsafeRawValue: .max)
             .subtracting(Self.attributes([Self.flag1, Self.flag2]))
-        var attributes = try others.union(Self.attributes(Self.flag1))
+        var attributes = others.union(Self.attributes(Self.flag1))
 
         attributes[keyPath: Self.nativeView]?.formUnion(Self.flag2)
-        #expect(try attributes == others.union(Self.attributes([Self.flag1, Self.flag2])))
+        #expect(attributes == others.union(Self.attributes([Self.flag1, Self.flag2])))
 
         attributes[keyPath: Self.nativeView]?.subtract(Self.flag1)
-        #expect(try attributes == others.union(Self.attributes(Self.flag2)))
+        #expect(attributes == others.union(Self.attributes(Self.flag2)))
 
     }
 
@@ -117,7 +117,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.ViewTests {
         var attributes = PlatformFileAttributes(unsafeRawValue: .max)
 
         attributes[keyPath: Self.nativeView] = [Self.flag1]
-        #expect(try attributes == Self.attributes(Self.flag1))
+        #expect(attributes == Self.attributes(Self.flag1))
 
         attributes[keyPath: Self.nativeView] = []
         #expect(attributes == [])
@@ -186,9 +186,8 @@ extension FileInfoAPITests.PlatformFileAttributeTests.ViewTests {
             in members: [Flags],
             sourceLocation: SourceLocation = #_sourceLocation
         ) {
-            let sets = members + [[], .init(unsafeRawValue: 0), .init(unsafeRawValue: ~0)]
+            let sets = members + [[]]
             for set in sets {
-                #expect(set.unsafeRawValue == nil, sourceLocation: sourceLocation)
                 for member in members {
                     #expect(!set.contains(member), sourceLocation: sourceLocation)
                     #expect(!set.contains(anyOf: member), sourceLocation: sourceLocation)

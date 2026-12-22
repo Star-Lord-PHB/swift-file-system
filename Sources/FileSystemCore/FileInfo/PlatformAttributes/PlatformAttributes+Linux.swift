@@ -9,70 +9,78 @@ extension PlatformFileAttributes {
     /// On any other platform, it never holds an attribute.
     public struct Linux: PlatformSpecificFlagsProtocol {
 
-        public typealias RawValue = PlatformInteropTypes.FileAttribute
-
-        public let unsafeRawValue: RawValue?
-
-        @inlinable
-        public init(unsafeRawValue: RawValue?) {
-            #if os(Linux) || os(Android)
-            self.unsafeRawValue = unsafeRawValue
-            #else
-            self.unsafeRawValue = nil
-            #endif
-        }
-
         #if os(Linux) || os(Android)
 
+        public typealias RawValue = PlatformInteropTypes.FileAttribute
+
+        /// The native `statx` attributes value.
+        public let rawValue: RawValue
+
+        /// Creates attributes from a native value.
+        @inlinable
+        public init(rawValue: RawValue) {
+            self.rawValue = rawValue
+        }
+
         /// `STATX_ATTR_COMPRESSED`
-        public static var isCompressed: Self { .init(unsafeRawValue: .init(STATX_ATTR_COMPRESSED)) }
+        public static var isCompressed: Self { .init(rawValue: .init(STATX_ATTR_COMPRESSED)) }
         /// `STATX_ATTR_IMMUTABLE`
-        public static var isImmutable: Self { .init(unsafeRawValue: .init(STATX_ATTR_IMMUTABLE)) }
+        public static var isImmutable: Self { .init(rawValue: .init(STATX_ATTR_IMMUTABLE)) }
         /// `STATX_ATTR_APPEND`
-        public static var isAppendOnly: Self { .init(unsafeRawValue: .init(STATX_ATTR_APPEND)) }
+        public static var isAppendOnly: Self { .init(rawValue: .init(STATX_ATTR_APPEND)) }
         /// `STATX_ATTR_NODUMP`
-        public static var noDump: Self { .init(unsafeRawValue: .init(STATX_ATTR_NODUMP)) }
+        public static var noDump: Self { .init(rawValue: .init(STATX_ATTR_NODUMP)) }
         /// `STATX_ATTR_ENCRYPTED`
-        public static var isEncrypted: Self { .init(unsafeRawValue: .init(STATX_ATTR_ENCRYPTED)) }
+        public static var isEncrypted: Self { .init(rawValue: .init(STATX_ATTR_ENCRYPTED)) }
         /// `STATX_ATTR_AUTOMOUNT`
-        public static var isAutoMount: Self { .init(unsafeRawValue: .init(STATX_ATTR_AUTOMOUNT)) }
+        public static var isAutoMount: Self { .init(rawValue: .init(STATX_ATTR_AUTOMOUNT)) }
         /// `STATX_ATTR_MOUNT_ROOT`
-        public static var isMountRoot: Self { .init(unsafeRawValue: .init(STATX_ATTR_MOUNT_ROOT)) }
+        public static var isMountRoot: Self { .init(rawValue: .init(STATX_ATTR_MOUNT_ROOT)) }
         /// `STATX_ATTR_VERITY`
-        public static var isVerityProtected: Self { .init(unsafeRawValue: .init(STATX_ATTR_VERITY)) }
+        public static var isVerityProtected: Self { .init(rawValue: .init(STATX_ATTR_VERITY)) }
         /// `STATX_ATTR_WRITE_ATOMIC`
-        public static var isWriteAtomic: Self { .init(unsafeRawValue: .init(STATX_ATTR_WRITE_ATOMIC)) }
+        public static var isWriteAtomic: Self { .init(rawValue: .init(STATX_ATTR_WRITE_ATOMIC)) }
         /// `STATX_ATTR_DAX`
-        public static var isDAX: Self { .init(unsafeRawValue: .init(STATX_ATTR_DAX)) }
+        public static var isDAX: Self { .init(rawValue: .init(STATX_ATTR_DAX)) }
 
         #else
 
+        /// Creates an empty set of attributes.
+        @inlinable
+        public init() {}
+
         /// `STATX_ATTR_COMPRESSED`
-        public static var isCompressed: Self { .init(unsafeRawValue: nil) }
+        public static var isCompressed: Self { .init() }
         /// `STATX_ATTR_IMMUTABLE`
-        public static var isImmutable: Self { .init(unsafeRawValue: nil) }
+        public static var isImmutable: Self { .init() }
         /// `STATX_ATTR_APPEND`
-        public static var isAppendOnly: Self { .init(unsafeRawValue: nil) }
+        public static var isAppendOnly: Self { .init() }
         /// `STATX_ATTR_NODUMP`
-        public static var noDump: Self { .init(unsafeRawValue: nil) }
+        public static var noDump: Self { .init() }
         /// `STATX_ATTR_ENCRYPTED`
-        public static var isEncrypted: Self { .init(unsafeRawValue: nil) }
+        public static var isEncrypted: Self { .init() }
         /// `STATX_ATTR_AUTOMOUNT`
-        public static var isAutoMount: Self { .init(unsafeRawValue: nil) }
+        public static var isAutoMount: Self { .init() }
         /// `STATX_ATTR_MOUNT_ROOT`
-        public static var isMountRoot: Self { .init(unsafeRawValue: nil) }
+        public static var isMountRoot: Self { .init() }
         /// `STATX_ATTR_VERITY`
-        public static var isVerityProtected: Self { .init(unsafeRawValue: nil) }
+        public static var isVerityProtected: Self { .init() }
         /// `STATX_ATTR_WRITE_ATOMIC`
-        public static var isWriteAtomic: Self { .init(unsafeRawValue: nil) }
+        public static var isWriteAtomic: Self { .init() }
         /// `STATX_ATTR_DAX`
-        public static var isDAX: Self { .init(unsafeRawValue: nil) }
+        public static var isDAX: Self { .init() }
 
         #endif
 
     }
 
 }
+
+#if os(Linux) || os(Android)
+extension PlatformFileAttributes.Linux: NativePlatformSpecificFlagsProtocol {}
+#else
+extension PlatformFileAttributes.Linux: UnavailablePlatformSpecificFlagsProtocol {}
+#endif
 
 
 
@@ -84,7 +92,11 @@ extension PlatformFileAttributes {
     #endif
     @inlinable
     public static func linux(_ attributes: Linux) -> Self {
-        .init(unsafeRawValue: attributes.unsafeRawValue ?? 0)
+        #if os(Linux) || os(Android)
+        .init(unsafeRawValue: attributes.rawValue)
+        #else
+        fatalError()
+        #endif
     }
 
     /// The file attributes that `statx` reports (`STATX_ATTR_*`) on Linux platforms, or `nil` on any other platform.
@@ -95,15 +107,15 @@ extension PlatformFileAttributes {
     public var linux: Linux? {
         get {
             #if os(Linux) || os(Android)
-            .init(unsafeRawValue: rawValue)
+            .init(rawValue: rawValue)
             #else
             nil
             #endif
         }
         set {
             #if os(Linux) || os(Android)
-            if let newRawValue = newValue?.unsafeRawValue {
-                self = .init(unsafeRawValue: newRawValue)
+            if let newValue {
+                self = .init(unsafeRawValue: newValue.rawValue)
             }
             #endif
         }

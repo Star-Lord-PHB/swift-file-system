@@ -52,6 +52,8 @@ Documented in FileSystemCore.
 - ``PlatformIdentity``
 - ``PlatformFileAttributes``
 - ``PlatformSpecificFlagsProtocol``
+- ``NativePlatformSpecificFlagsProtocol``
+- ``UnavailablePlatformSpecificFlagsProtocol``
 - ``DirectoryEntry``
 - ``PlatformError``
 - ``PlatformErrorKind``

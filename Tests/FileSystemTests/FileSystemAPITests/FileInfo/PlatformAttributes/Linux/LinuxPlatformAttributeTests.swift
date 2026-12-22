@@ -37,7 +37,7 @@ extension FileInfoAPITests.PlatformFileAttributeTests.LinuxTests {
         _ rawValue: PlatformInteropTypes.FileAttribute
     ) {
 
-        #expect(attribute.unsafeRawValue == rawValue)
+        #expect(attribute.rawValue == rawValue)
         #expect(PlatformFileAttributes.linux(attribute).rawValue == rawValue)
 
     }
