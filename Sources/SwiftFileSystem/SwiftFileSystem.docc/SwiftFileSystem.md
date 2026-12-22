@@ -102,7 +102,6 @@ Documented in FileSystemCore.
 - ``SystemErrorCode``
 - ``UnsafeSystemHandle``
 - ``UnsafeHandleContext``
-- ``MetadataHandleAccess``
 - ``WindowsAccessMask``
 - ``PosixPollEvent``
 - ``PosixPollEventToMonitor``

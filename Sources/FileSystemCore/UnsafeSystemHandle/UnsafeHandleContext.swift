@@ -2,42 +2,6 @@ import PlatformCLib
 
 
 
-/// The access that a file handle needs to read or write metadata
-///
-/// It only has an effect on Windows. There a handle reads or writes metadata only with the matching access, so a handle
-/// without it is reopened with it. On other platforms the handle is used as it is.
-public struct MetadataHandleAccess: OptionSet, Sendable {
-    public let accessMask: WindowsAccessMask
-    public var rawValue: WindowsAccessMask.RawValue {
-        accessMask.rawValue
-    }
-    public init(rawValue: WindowsAccessMask.RawValue) {
-        self.accessMask = .init(rawValue: rawValue)
-    }
-    package init(accessMask: WindowsAccessMask) {
-        self.accessMask = accessMask
-    }
-    /// The access for each kind of metadata on Windows
-    public enum Windows {
-        /// Access mode for reading file attributes
-        public static var readAttributes: MetadataHandleAccess { .init(accessMask: .readAttributes) }
-        /// Access mode for reading file security descriptor
-        public static var readControl: MetadataHandleAccess { .init(accessMask: .readControl) }
-        /// Access mode for writing file attributes
-        public static var writeAttributes: MetadataHandleAccess { .init(accessMask: .writeAttributes) }
-        /// Access mode for writing file security descriptor
-        public static var writeDAC: MetadataHandleAccess { .init(accessMask: .writeDAC) }
-        /// Access mode for writing file owner
-        public static var writeOwner: MetadataHandleAccess { .init(accessMask: .writeOwner) }
-        /// Access mode for reading and writing SACL
-        public static var accessSystemSecurity: MetadataHandleAccess { .init(accessMask: .accessSystemSecurity) }
-    }
-    /// Option namespace for Windows
-    public static var windows: Windows.Type { Windows.self }
-}
-
-
-
 /// An ``UnsafeSystemHandle`` with what is known about its open.
 public struct UnsafeHandleContext: ~Copyable {
 
@@ -48,18 +12,32 @@ public struct UnsafeHandleContext: ~Copyable {
         /// ``UnsafeSystemHandle/OpenOptions/PlatformOpenFlags/Windows/openReparsePoint``, or `nil` if it isn't known.
         public var windowsOpenReparsePoint: Bool?
 
+        #if canImport(WinSDK)
         /// The access granted to the handle on Windows, or `nil` if it isn't known.
+        ///
+        /// On other platforms this property is always `nil`, and setting it has no effect.
         public var windowsGrantedAccess: WindowsAccessMask?
+        #else
+        /// The access granted to the handle on Windows, or `nil` if it isn't known.
+        ///
+        /// On other platforms this property is always `nil`, and setting it has no effect.
+        public var windowsGrantedAccess: WindowsAccessMask? {
+            get { nil }
+            set {}
+        }
+        #endif
 
         /// Creates the information of an open.
         ///
         /// - Parameters:
         ///   - windowsOpenReparsePoint: Whether the handle was opened with
         ///     ``UnsafeSystemHandle/OpenOptions/PlatformOpenFlags/Windows/openReparsePoint``.
-        ///   - windowsGrantedAccess: The access granted to the handle on Windows.
+        ///   - windowsGrantedAccess: The access granted to the handle on Windows. Ignored on other platforms.
         public init(windowsOpenReparsePoint: Bool? = nil, windowsGrantedAccess: WindowsAccessMask? = nil) {
             self.windowsOpenReparsePoint = windowsOpenReparsePoint
+            #if canImport(WinSDK)
             self.windowsGrantedAccess = windowsGrantedAccess
+            #endif
         }
 
 
@@ -128,19 +106,21 @@ public struct UnsafeHandleContext: ~Copyable {
     }
 
 
-    /// Access a potentially re-opened handle with the required metadata access permissions in a closure.
+    #if canImport(WinSDK)
+    /// Access the handle, or a temporarily reopened handle with the required access permissions, in a closure.
     ///
     /// - Parameters:
-    ///   - metadataAccess: The required metadata access permissions granted to the handle.
+    ///   - access: The required access permissions granted to the handle.
     ///   - body: A closure for accessing the ``UnsafeSystemHandle``.
     ///
-    /// - Seealso: ``View/withUnsafeMetadataHandle(requiringAccess:_:)``
-    public func withUnsafeMetadataHandle<R: ~Copyable>(
-        requiringAccess metadataAccess: MetadataHandleAccess,
+    /// - Seealso: ``View/withUnsafeSystemHandle(requiringAccess:_:)``
+    public func withUnsafeSystemHandle<R: ~Copyable>(
+        requiringAccess access: WindowsAccessMask,
         _ body: (borrowing UnsafeSystemHandle) throws(LowLevelError) -> R
     ) throws(LowLevelError) -> R {
-        try view.withUnsafeMetadataHandle(requiringAccess: metadataAccess, body)
+        try view.withUnsafeSystemHandle(requiringAccess: access, body)
     }
+    #endif
 
 
     /// Closes the handle.
@@ -206,29 +186,26 @@ extension UnsafeHandleContext {
         }
 
 
-        /// Access a potentially re-opened ``UnsafeSystemHandle`` with the required metadata access permissions
-        /// in a closure.
+        #if canImport(WinSDK)
+        /// Access the underlying ``UnsafeSystemHandle``, or a temporarily reopened handle with the required access
+        /// permissions, in a closure.
+        ///
         /// - Parameters:
-        ///   - metadataAccess: The required metadata access permissions granted to the handle.
+        ///   - access: The required access permissions granted to the handle.
         ///   - body: A closure for accessing the ``UnsafeSystemHandle``.
-        /// 
-        /// On Posix, the handle is never re-opened since a simple read-only handle is already capable of 
-        /// accessing metadata. However, on Windows, access permissions for metadata must be explicitly requested, so 
-        /// a handle may not have all the required access. The handle itself is lent when
-        /// ``OpenInfo/windowsGrantedAccess`` covers the required access. Otherwise, including when that access isn't
-        /// known, the handle will be re-opened with the required access requested. The reopen resolves the item the
-        /// way the open did, following reparse points or not as ``OpenInfo/windowsOpenReparsePoint`` tells; when that
-        /// isn't known, the reopen decides from the reparse tag of the item.
-        public func withUnsafeMetadataHandle<R: ~Copyable>(
-            requiringAccess metadataAccess: MetadataHandleAccess,
+        ///
+        /// The handle itself is lent when ``OpenInfo/windowsGrantedAccess`` covers `access`. Otherwise, including when
+        /// that access isn't known, the handle is reopened with `access` requested. The reopen resolves the item the way
+        /// the open did, following reparse points or not as ``OpenInfo/windowsOpenReparsePoint`` tells; when that isn't
+        /// known, the reopen decides from the reparse tag of the item.
+        public func withUnsafeSystemHandle<R: ~Copyable>(
+            requiringAccess access: WindowsAccessMask,
             _ body: (borrowing UnsafeSystemHandle) throws(LowLevelError) -> R
         ) throws(LowLevelError) -> R {
 
-            #if canImport(WinSDK)
-
             let grantedAccess = openInfo.windowsGrantedAccess ?? []
 
-            if grantedAccess.isSuperset(of: metadataAccess.accessMask) {
+            if grantedAccess.isSuperset(of: access) {
                 return try unownedSystemHandle.withOwnedHandle(body)
             }
 
@@ -244,7 +221,7 @@ extension UnsafeHandleContext {
             let newHandle: UnsafeSystemHandle
             if let openReparsePoint = openInfo.windowsOpenReparsePoint {
                 newHandle = try unownedSystemHandle.reOpen(
-                    withAccess: metadataAccess.accessMask,
+                    withAccess: access,
                     openOptions: openReparsePoint ? .openReparsePoint : []
                 )
             } else {
@@ -259,25 +236,20 @@ extension UnsafeHandleContext {
                     && FileKind(windowsFileAttributes: tagInfo.FileAttributes, reparseTag: tagInfo.ReparseTag).isNameSurrogate
                 do {
                     newHandle = try unownedSystemHandle.reOpen(
-                        withAccess: metadataAccess.accessMask,
+                        withAccess: access,
                         openOptions: refersToNameSurrogate ? .openReparsePoint : []
                     )
                 } catch where !refersToNameSurrogate && error.systemCode?.rawValue == DWORD(ERROR_CANT_ACCESS_FILE) {
                     newHandle = try unownedSystemHandle.reOpen(
-                        withAccess: metadataAccess.accessMask,
+                        withAccess: access,
                         openOptions: .openReparsePoint
                     )
                 }
             }
             return try body(newHandle)
 
-            #else
-
-            return try unownedSystemHandle.withOwnedHandle(body)
-
-            #endif
-
         }
+        #endif
 
     }
 

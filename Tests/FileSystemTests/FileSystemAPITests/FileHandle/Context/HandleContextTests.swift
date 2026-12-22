@@ -62,4 +62,23 @@ extension FileHandleAPITests.HandleContextTests {
 
     }
 
+    #if !canImport(WinSDK)
+    @Test
+    func `OpenInfo ignores Windows granted access on non-Windows platforms`() {
+
+        var info = UnsafeHandleContext.OpenInfo(
+            windowsOpenReparsePoint: true,
+            windowsGrantedAccess: .genericAll
+        )
+
+        #expect(info.windowsGrantedAccess == nil)
+
+        info.windowsGrantedAccess = .genericRead
+
+        #expect(info.windowsGrantedAccess == nil)
+        #expect(info == UnsafeHandleContext.OpenInfo(windowsOpenReparsePoint: true, windowsGrantedAccess: nil))
+
+    }
+    #endif
+
 }

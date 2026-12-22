@@ -55,12 +55,16 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
 
     func withUnsafeSystemHandleForMetadata<R: ~Copyable>(
-        requiringAccess metadataAccess: MetadataHandleAccess,
+        requiringWindowsAccess access: WindowsAccessMask,
         operation: PlatformError.Operation,
         _ body: (borrowing UnsafeSystemHandle) throws(LowLevelError) -> R
     ) throws(PlatformError) -> R {
         try catchLowLevelError(operation: operation) { () throws(LowLevelError) in
-            try unsafeHandleContext.withUnsafeMetadataHandle(requiringAccess: metadataAccess, body)
+            #if canImport(WinSDK)
+            try unsafeHandleContext.withUnsafeSystemHandle(requiringAccess: access, body)
+            #else
+            try unsafeHandleContext.withUnsafeSystemHandle(body)
+            #endif
         }
     }
 
@@ -68,7 +72,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Gets the metadata of the item referred by this handle.
     public func info() throws(PlatformError) -> FileInfo {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.readAttributes,
+            requiringWindowsAccess: .readAttributes,
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.info()
@@ -79,7 +83,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Gets the type of the item referred by this handle.
     public func type() throws(PlatformError) -> FileKind {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.readAttributes,
+            requiringWindowsAccess: .readAttributes,
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.type()
@@ -95,7 +99,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// - Creation time (if supported by the platform)
     public func times() throws(PlatformError) -> FileTimes {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.readAttributes,
+            requiringWindowsAccess: .readAttributes,
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.times()
@@ -119,7 +123,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         creation: FileTimeSpec? = nil
     ) throws(PlatformError) {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.writeAttributes,
+            requiringWindowsAccess: .writeAttributes,
             operation: .setMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.setTimes(access: access, modification: modification, creation: creation)
@@ -130,7 +134,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Gets the file attributes of the item referred by this handle.
     public func attributes() throws(PlatformError) -> PlatformFileAttributes {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.readAttributes,
+            requiringWindowsAccess: .readAttributes,
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.attributes()
@@ -148,7 +152,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         }
         #else
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.writeAttributes,
+            requiringWindowsAccess: .writeAttributes,
             operation: .setMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.setAttributes(attributes)
@@ -185,7 +189,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) -> WindowsRawSecurityDescriptor {
         let flags = members.securityInfoFlags
         return try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .init(accessMask: flags.accessRequiredToQuery),
+            requiringWindowsAccess: flags.accessRequiredToQuery,
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.securityInfo(flags)
@@ -201,7 +205,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         try request.withSetSecurityInfoArguments { (flags, dacl, sacl, owner, group) throws(PlatformError) in
             guard !flags.isEmpty else { return }
             try withUnsafeSystemHandleForMetadata(
-                requiringAccess: .init(accessMask: flags.accessRequiredBySetSecurityInfo),
+                requiringWindowsAccess: flags.accessRequiredBySetSecurityInfo,
                 operation: .setMeta(path)
             ) { (handle) throws(LowLevelError) in
                 try handle.setSecurityInfo(flags, dacl: dacl, sacl: sacl, owner: owner, group: group)
@@ -229,7 +233,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Gets the owner and group of the item referred by this handle.
     public func owner() throws(PlatformError) -> (owner: PlatformIdentity, group: PlatformIdentity) {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.readControl,
+            requiringWindowsAccess: .readControl,
             operation: .fetchMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.owner()
@@ -243,7 +247,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ///   - group: The new group to set, or `nil` to leave unchanged.
     public func setOwner(owner: PlatformIdentity?, group: PlatformIdentity?) throws(PlatformError) {
         try withUnsafeSystemHandleForMetadata(
-            requiringAccess: .windows.writeOwner,
+            requiringWindowsAccess: .writeOwner,
             operation: .setMeta(path)
         ) { (handle) throws(LowLevelError) in
             try handle.fchown(owner: owner, group: group)

@@ -14,7 +14,6 @@ The SwiftFileSystem and SwiftAsyncFileSystem modules build path-based operations
 
 - ``UnsafeSystemHandle``
 - ``UnsafeHandleContext``
-- ``MetadataHandleAccess``
 - ``WindowsAccessMask``
 - ``PosixPollEvent``
 - ``PosixPollEventToMonitor``
