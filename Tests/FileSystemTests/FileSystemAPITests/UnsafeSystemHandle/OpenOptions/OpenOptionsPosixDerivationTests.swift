@@ -143,15 +143,16 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
     }
 
 
-    // NOTE: Only the value for the current platform is kept, so the Windows access reads as empty here.
+    // NOTE: Only the value for the current platform is kept, so the Windows access holds no rights here.
     @Test
     func `An access for both platforms keeps only the POSIX value`() {
 
-        let access = Options.PlatformAccess(posix: .readWrite, windows: .init(rawValue: 0x1F01FF))
+        let access = Options.PlatformAccess(posix: .readWrite, windows: .genericAll)
 
         #expect(access.posix == .readWrite)
         #expect(access.rawValue == O_RDWR)
-        #expect(access.windows.rawValue == 0)
+        #expect(!access.windows.contains(.genericAll))
+        #expect(!access.windows.contains(anyOf: .genericAll))
 
     }
 
@@ -173,10 +174,10 @@ extension UnsafeSystemHandleAPITests.OpenOptionsTests.PosixDerivationTests {
 
         var access = Options.PlatformAccess.readWrite
 
-        access.windows = .init(rawValue: 0x1F01FF)
+        access.windows = .genericAll
 
         #expect(access == .readWrite)
-        #expect(access.windows.rawValue == 0)
+        #expect(!access.windows.contains(.genericAll))
 
     }
 

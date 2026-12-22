@@ -1,5 +1,3 @@
-#if canImport(WinSDK)
-
 import Testing
 
 
@@ -10,5 +8,3 @@ extension PlatformTypesAPITests {
     struct WindowsSecurityTests {}
 
 }
-
-#endif

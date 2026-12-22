@@ -1,5 +1,3 @@
-#if canImport(WinSDK)
-
 import PlatformCLib
 import Testing
 import SwiftFileSystem
@@ -14,6 +12,8 @@ extension PlatformTypesAPITests.WindowsSecurityTests {
 }
 
 
+
+#if canImport(WinSDK)
 
 extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
 
@@ -43,7 +43,10 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
             (.genericRead, ACCESS_MASK(GENERIC_READ)),
             (.genericWrite, ACCESS_MASK(GENERIC_WRITE)),
             (.genericExecute, ACCESS_MASK(GENERIC_EXECUTE)),
-            (.genericAll, ACCESS_MASK(GENERIC_ALL))
+            (.genericAll, ACCESS_MASK(GENERIC_ALL)),
+            (.mappedGenericRead, ACCESS_MASK(FILE_GENERIC_READ)),
+            (.mappedGenericWrite, ACCESS_MASK(FILE_GENERIC_WRITE)),
+            (.mappedGenericExecute, ACCESS_MASK(FILE_GENERIC_EXECUTE))
         ] as [(WindowsAccessMask, ACCESS_MASK)]
     )
     func `Access mask flags map to native flags`(_ mask: WindowsAccessMask, _ rawValue: ACCESS_MASK) {
@@ -140,6 +143,61 @@ extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
     ) {
 
         #expect(type.isAuditEntry == isAuditEntry)
+
+    }
+
+}
+
+#else
+
+extension PlatformTypesAPITests.WindowsSecurityTests.WindowsSecurityFlagTests {
+
+    @Test(
+        arguments: [
+            [], .init(), .readData, .listDirectory, .writeData, .addFile, .appendData, .addSubdirectory,
+            .readExtendedAttrs, .writeExtendedAttrs, .execute, .traverse, .deleteChild, .readAttributes,
+            .writeAttributes, .delete, .readControl, .writeDAC, .writeOwner, .synchronize,
+            .accessSystemSecurity, .genericRead, .genericWrite, .genericExecute, .genericAll,
+            .mappedGenericRead, .mappedGenericWrite, .mappedGenericExecute
+        ] as [WindowsAccessMask]
+    )
+    func `Access mask members hold no rights on non-Windows platforms`(_ member: WindowsAccessMask) {
+
+        let empty = [] as WindowsAccessMask
+        let combined = [.readData, .writeData] as WindowsAccessMask
+
+        #expect(!member.contains(member))
+        #expect(!member.contains(anyOf: member))
+        #expect(!member.contains(empty))
+        #expect(!member.contains(anyOf: empty))
+        #expect(!empty.contains(member))
+        #expect(!empty.contains(anyOf: member))
+        #expect(!combined.contains(member))
+        #expect(!combined.contains(anyOf: member))
+
+    }
+
+
+    @Test
+    func `Combining and mutating an access mask keeps no rights on non-Windows platforms`() {
+
+        var mask: WindowsAccessMask = [.readData, .writeData]
+        mask.formUnion(.genericAll)
+        mask.subtract(.readData)
+
+        #expect(!mask.union(.delete).contains(.delete))
+        #expect(!mask.intersection(.writeData).contains(.writeData))
+        #expect(!mask.subtracting(.readData).contains(.writeData))
+        #expect(!mask.contains(.genericAll))
+        #expect(!mask.contains(anyOf: [.readData, .writeData, .genericAll]))
+
+    }
+
+
+    @Test(arguments: [[], .init(), .genericAll, [.readData, .writeData]] as [WindowsAccessMask])
+    func `Access mask description is empty brackets on non-Windows platforms`(_ mask: WindowsAccessMask) {
+
+        #expect(mask.description == "[]")
 
     }
 

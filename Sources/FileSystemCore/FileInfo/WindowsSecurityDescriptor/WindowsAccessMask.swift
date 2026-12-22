@@ -2,18 +2,22 @@ import PlatformCLib
 
 
 
-/// Wrapper for Windows `ACCESS_MASK`
-/// 
-/// - Note: This type is intended to be available on all platforms to allow some APIs to be cross-platform, but still
-///         it is only meaningful on Windows. On other platforms, the pre-defined static constants all have a value of 0.
-public struct WindowsAccessMask: OptionSet, Sendable, Equatable, Hashable, CustomStringConvertible {
+/// Wrapper for Windows `ACCESS_MASK`.
+///
+/// On Windows, this type conforms to `OptionSet` and `Hashable` and holds the native `ACCESS_MASK` value.
+/// On other platforms, it never holds any rights and every query returns `false`.
+public struct WindowsAccessMask: PlatformSpecificFlagsProtocol, CustomStringConvertible {
 
-    #if !canImport(WinSDK)
-    public typealias ACCESS_MASK = UInt32
-    #endif
+    #if canImport(WinSDK)
 
-    /// The native ACCESS_MASK value
+    /// The native `ACCESS_MASK` value.
     public let rawValue: ACCESS_MASK
+
+    /// Creates from the native `ACCESS_MASK` value.
+    @inlinable
+    public init(rawValue: ACCESS_MASK) {
+        self.rawValue = rawValue
+    }
 
     @inlinable
     public var description: String {
@@ -36,14 +40,6 @@ public struct WindowsAccessMask: OptionSet, Sendable, Equatable, Hashable, Custo
             .joined(separator: ", ")
         return "0x\(String(rawValue, radix: 16)) [\(flagDescriptions)]"
     }
-
-    /// Creates from the native ACCESS_MASK value
-    @inlinable
-    public init(rawValue: ACCESS_MASK) {
-        self.rawValue = rawValue
-    }
-
-    #if canImport(WinSDK)
 
     /// `FILE_READ_DATA`
     public static var readData: WindowsAccessMask { .init(rawValue: .init(FILE_READ_DATA)) }
@@ -104,37 +100,78 @@ public struct WindowsAccessMask: OptionSet, Sendable, Equatable, Hashable, Custo
 
     #else
 
-    public static var readData: WindowsAccessMask { .init(rawValue: 0) }
-    public static var listDirectory: WindowsAccessMask { .init(rawValue: 0) }
-    public static var writeData: WindowsAccessMask { .init(rawValue: 0) }
-    public static var addFile: WindowsAccessMask { .init(rawValue: 0) }
-    public static var appendData: WindowsAccessMask { .init(rawValue: 0) }
-    public static var addSubdirectory: WindowsAccessMask { .init(rawValue: 0) }
-    public static var readExtendedAttrs: WindowsAccessMask { .init(rawValue: 0) }
-    public static var writeExtendedAttrs: WindowsAccessMask { .init(rawValue: 0) }
-    public static var execute: WindowsAccessMask { .init(rawValue: 0) }
-    public static var traverse: WindowsAccessMask { .init(rawValue: 0) }
-    public static var deleteChild: WindowsAccessMask { .init(rawValue: 0) }
-    public static var readAttributes: WindowsAccessMask { .init(rawValue: 0) }
-    public static var writeAttributes: WindowsAccessMask { .init(rawValue: 0) }
+    /// Creates an empty access mask.
+    @inlinable
+    public init() {}
 
-    public static var delete: WindowsAccessMask { .init(rawValue: 0) }
-    public static var readControl: WindowsAccessMask { .init(rawValue: 0) }
-    public static var writeDAC: WindowsAccessMask { .init(rawValue: 0) }
-    public static var writeOwner: WindowsAccessMask { .init(rawValue: 0) }
-    public static var synchronize: WindowsAccessMask { .init(rawValue: 0) }
+    @inlinable
+    public var description: String {
+        "[]"
+    }
 
-    public static var accessSystemSecurity: WindowsAccessMask { .init(rawValue: 0) }
+    /// `FILE_READ_DATA`
+    public static var readData: WindowsAccessMask { .init() }
+    /// `FILE_LIST_DIRECTORY`
+    public static var listDirectory: WindowsAccessMask { .init() }
+    /// `FILE_WRITE_DATA`
+    public static var writeData: WindowsAccessMask { .init() }
+    /// `FILE_ADD_FILE`
+    public static var addFile: WindowsAccessMask { .init() }
+    /// `FILE_APPEND_DATA`
+    public static var appendData: WindowsAccessMask { .init() }
+    /// `FILE_ADD_SUBDIRECTORY`
+    public static var addSubdirectory: WindowsAccessMask { .init() }
+    /// `FILE_READ_EA`
+    public static var readExtendedAttrs: WindowsAccessMask { .init() }
+    /// `FILE_WRITE_EA`
+    public static var writeExtendedAttrs: WindowsAccessMask { .init() }
+    /// `FILE_EXECUTE`
+    public static var execute: WindowsAccessMask { .init() }
+    /// `FILE_TRAVERSE`
+    public static var traverse: WindowsAccessMask { .init() }
+    /// `FILE_DELETE_CHILD`
+    public static var deleteChild: WindowsAccessMask { .init() }
+    /// `FILE_READ_ATTRIBUTES`
+    public static var readAttributes: WindowsAccessMask { .init() }
+    /// `FILE_WRITE_ATTRIBUTES`
+    public static var writeAttributes: WindowsAccessMask { .init() }
 
-    public static var genericRead: WindowsAccessMask { .init(rawValue: 0) }
-    public static var genericWrite: WindowsAccessMask { .init(rawValue: 0) }
-    public static var genericExecute: WindowsAccessMask { .init(rawValue: 0) }
-    public static var genericAll: WindowsAccessMask { .init(rawValue: 0) }
+    /// `DELETE`
+    public static var delete: WindowsAccessMask { .init() }
+    /// `READ_CONTROL`
+    public static var readControl: WindowsAccessMask { .init() }
+    /// `WRITE_DAC`
+    public static var writeDAC: WindowsAccessMask { .init() }
+    /// `WRITE_OWNER`
+    public static var writeOwner: WindowsAccessMask { .init() }
+    /// `SYNCHRONIZE`
+    public static var synchronize: WindowsAccessMask { .init() }
 
-    public static var mappedGenericRead: WindowsAccessMask { .init(rawValue: 0) }
-    public static var mappedGenericWrite: WindowsAccessMask { .init(rawValue: 0) }
-    public static var mappedGenericExecute: WindowsAccessMask { .init(rawValue: 0) }
+    /// `ACCESS_SYSTEM_SECURITY`
+    public static var accessSystemSecurity: WindowsAccessMask { .init() }
+
+    /// `GENERIC_READ`
+    public static var genericRead: WindowsAccessMask { .init() }
+    /// `GENERIC_WRITE`
+    public static var genericWrite: WindowsAccessMask { .init() }
+    /// `GENERIC_EXECUTE`
+    public static var genericExecute: WindowsAccessMask { .init() }
+    /// `GENERIC_ALL`
+    public static var genericAll: WindowsAccessMask { .init() }
+
+    /// `FILE_GENERIC_READ`
+    public static var mappedGenericRead: WindowsAccessMask { .init() }
+    /// `FILE_GENERIC_WRITE`
+    public static var mappedGenericWrite: WindowsAccessMask { .init() }
+    /// `FILE_GENERIC_EXECUTE`
+    public static var mappedGenericExecute: WindowsAccessMask { .init() }
 
     #endif
 
 }
+
+#if canImport(WinSDK)
+extension WindowsAccessMask: OptionSet, Hashable {}
+#else
+extension WindowsAccessMask: UnavailablePlatformSpecificFlagsProtocol {}
+#endif
