@@ -19,7 +19,6 @@ public struct WindowsAccessMask: PlatformSpecificFlagsProtocol, CustomStringConv
         self.rawValue = rawValue
     }
 
-    @inlinable
     public var description: String {
         let allWithNameAsArray = [
             (.readData, "readData"), (.listDirectory, "listDirectory"), (.writeData, "writeData"),
@@ -104,7 +103,6 @@ public struct WindowsAccessMask: PlatformSpecificFlagsProtocol, CustomStringConv
     @inlinable
     public init() {}
 
-    @inlinable
     public var description: String {
         "[]"
     }

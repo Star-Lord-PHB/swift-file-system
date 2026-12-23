@@ -129,7 +129,6 @@ extension PlatformFileAttributes {
 
 extension PlatformFileAttributes {
 
-    @usableFromInline
     static var _allWithNameAsArray: [(PlatformFileAttributes, StaticString)]? {
         [
             (.linux(.isCompressed), "isCompressed"), (.linux(.isImmutable), "isImmutable"),

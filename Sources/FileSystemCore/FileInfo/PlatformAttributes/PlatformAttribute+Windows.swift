@@ -194,7 +194,6 @@ extension PlatformFileAttributes {
     }
 
 
-    @usableFromInline
     static var _allWithNameAsArray: [(PlatformFileAttributes, StaticString)]? {
         [
             (.windows(.isReadOnly), "isReadOnly"), (.windows(.isHidden), "isHidden"),

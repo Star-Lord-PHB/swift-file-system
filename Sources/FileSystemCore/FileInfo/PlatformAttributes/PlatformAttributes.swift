@@ -8,7 +8,7 @@ protocol PlatformFileAttributesProtocol: Sendable, ExpressibleByArrayLiteral {}
 
 extension PlatformFileAttributesProtocol {
 
-    @usableFromInline static var _allWithNameAsArray: [(Self, StaticString)]? { nil }
+    static var _allWithNameAsArray: [(Self, StaticString)]? { nil }
     static var _all: Self { [] }
 
     @usableFromInline
@@ -278,7 +278,6 @@ extension PlatformFileAttributes {
 
 extension PlatformFileAttributes: CustomStringConvertible {
 
-    @inlinable
     public var description: String {
         let componentString = Self._allWithNameAsArray?
             .compactMap { (attr, name) in

@@ -513,7 +513,7 @@ extension PlatformFileAttributes {
 
 extension PlatformFileAttributes {
 
-    @usableFromInline static var _allWithNameAsArray: [(PlatformFileAttributes, StaticString)]? {
+    static var _allWithNameAsArray: [(PlatformFileAttributes, StaticString)]? {
         #if canImport(Darwin)
         [
             (.darwin(.noDump), "noDump"), (.darwin(.isUserImmutable), "isUserImmutable"),
