@@ -12,7 +12,8 @@ extension UnsafeSystemHandle {
     ///   (such as `user.foo`).
     /// - Returns: The size of the attribute value in bytes.
     /// - Throws: ``LowLevelError`` with kind ``PlatformErrorKind/extendedAttributeNotFound`` (`ENODATA`) if the
-    ///   attribute doesn't exist. On an `O_PATH` descriptor, the kernel reports `EBADF`.
+    ///   attribute doesn't exist. On Linux, an `O_PATH` descriptor fails with `EBADF` (on Android, Bionic falls back
+    ///   through `/proc/self/fd`).
     ///
     /// - Seealso: [fgetxattr(2)][linux-getxattr]
     ///

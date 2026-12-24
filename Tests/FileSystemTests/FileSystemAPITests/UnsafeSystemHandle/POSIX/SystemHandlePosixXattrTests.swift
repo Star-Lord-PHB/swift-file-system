@@ -423,7 +423,7 @@ extension UnsafeSystemHandleAPITests.PosixTests.PosixXattrTests {
     #endif
 
 
-    #if os(Linux) || os(Android)
+    #if os(Linux)
     @Test
     func `Linux O_PATH descriptor fails xattr operations with EBADF`() throws {
 
