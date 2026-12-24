@@ -66,7 +66,8 @@ extension PlatformTypesAPITests.ErrorTests.POSIXErrorCodeTests {
             (.valueTooLarge, EOVERFLOW),
             (.staleFileHandle, ESTALE),
             (.operationNotSupported, ENOTSUP),
-            (.operationCanceled, ECANCELED)
+            (.operationCanceled, ECANCELED),
+            (.resultTooLarge, ERANGE)
         ] as [(SystemErrorCode, CInt)]
     )
     func `Error codes wrap their native errno value`(
@@ -82,6 +83,7 @@ extension PlatformTypesAPITests.ErrorTests.POSIXErrorCodeTests {
     #if os(Linux) || os(Android)
     @Test(
         arguments: [
+            (.noDataAvailable, ENODATA),
             (.noMediumFound, ENOMEDIUM),
             (.wrongMediumType, EMEDIUMTYPE)
         ] as [(SystemErrorCode, CInt)]
@@ -99,6 +101,17 @@ extension PlatformTypesAPITests.ErrorTests.POSIXErrorCodeTests {
     func `Darwin and BSD only error code wraps its native errno value`() {
 
         #expect(SystemErrorCode.fileTypeNotSupported.rawValue == EFTYPE)
+
+    }
+    #endif
+
+    #if canImport(Darwin) || os(FreeBSD)
+    @Test
+    func `Darwin and FreeBSD attributeNotFound wraps ENOATTR and maps to extendedAttributeNotFound`() throws {
+
+        #expect(SystemErrorCode.attributeNotFound.rawValue == ENOATTR)
+        let error = try #require(LowLevelError(systemCode: .attributeNotFound))
+        #expect(error.kind == .extendedAttributeNotFound)
 
     }
     #endif
@@ -139,7 +152,7 @@ extension PlatformTypesAPITests.ErrorTests.POSIXErrorCodeTests {
     @Test(
         arguments: [
             .interruptedSystemCall, .ioError, .deviceOrResourceBusy, .crossDeviceLink,
-            .staleFileHandle
+            .staleFileHandle, .resultTooLarge
         ] as [SystemErrorCode]
     )
     func `Unmapped error codes fall back to unknown`(_ code: SystemErrorCode) throws {

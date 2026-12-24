@@ -24,7 +24,8 @@ extension PlatformTypesAPITests.ErrorTests.ErrorKindTests {
             .notFound, .permissionDenied, .alreadyExists, .invalidInput, .isADirectory,
             .notADirectory, .notASymlink, .notEmptyDirectory, .invalidHandle, .noEnoughSpace,
             .nameTooLong, .unsupported, .arithmeticOverflow, .pathResolutionFailed,
-            .peerUnavailable, .brokenPipe, .unknown,
+            .peerUnavailable, .brokenPipe, .cancelled, .extendedAttributeNotFound,
+            .insufficientBuffer, .unknown,
             .windows.permissionDeniedOrIsADirectory
         ] as [PlatformErrorKind]
     )

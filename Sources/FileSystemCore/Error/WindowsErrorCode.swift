@@ -64,6 +64,16 @@ extension SystemErrorCode {
     public static var notSupported: Self { .init(rawValue: .init(ERROR_NOT_SUPPORTED)) }
     /// `ERROR_INSUFFICIENT_BUFFER`
     public static var insufficientBuffer: Self { .init(rawValue: .init(ERROR_INSUFFICIENT_BUFFER)) }
+    /// `ERROR_BAD_LENGTH`
+    public static var badLength: Self { .init(rawValue: .init(ERROR_BAD_LENGTH)) }
+    /// `ERROR_MORE_DATA`
+    public static var moreData: Self { .init(rawValue: .init(ERROR_MORE_DATA)) }
+    /// `ERROR_EA_LIST_INCONSISTENT`
+    public static var eaListInconsistent: Self { .init(rawValue: .init(ERROR_EA_LIST_INCONSISTENT)) }
+    /// `ERROR_EA_TABLE_FULL`
+    public static var eaTableFull: Self { .init(rawValue: .init(ERROR_EA_TABLE_FULL)) }
+    /// `ERROR_EAS_NOT_SUPPORTED`
+    public static var easNotSupported: Self { .init(rawValue: .init(ERROR_EAS_NOT_SUPPORTED)) }
     /// `ERROR_ARITHMETIC_OVERFLOW`
     public static var arithmeticOverflow: Self { .init(rawValue: .init(ERROR_ARITHMETIC_OVERFLOW)) }
     /// `ERROR_CANT_RESOLVE_FILENAME`
@@ -98,7 +108,8 @@ extension SystemErrorCode {
             case .invalidHandle: .invalidHandle 
             case .diskFull: .noEnoughSpace
             case .fileNameTooLong: .nameTooLong
-            case .notSupported: .unsupported
+            case .notSupported, .easNotSupported: .unsupported
+            case .insufficientBuffer: .insufficientBuffer
             case .arithmeticOverflow: .arithmeticOverflow
             case .cannotResolveFilename: .pathResolutionFailed
             case .brokenPipe, .noData, .pipeNotConnected: .brokenPipe

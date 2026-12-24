@@ -85,8 +85,12 @@ extension SystemErrorCode {
     public static var operationNotSupportedOnSocket: Self { .init(rawValue: EOPNOTSUPP) }
     /// `ECANCELED`
     public static var operationCanceled: Self { .init(rawValue: ECANCELED) }
+    /// `ERANGE`
+    public static var resultTooLarge: Self { .init(rawValue: ERANGE) }
 
     #if os(Linux) || os(Android)
+    /// `ENODATA`
+    public static var noDataAvailable: Self { .init(rawValue: ENODATA) }
     /// `ENOMEDIUM`
     public static var noMediumFound: Self { .init(rawValue: ENOMEDIUM) }
     /// `EMEDIUMTYPE`
@@ -94,6 +98,11 @@ extension SystemErrorCode {
     #elseif canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
     /// `EFTYPE`
     public static var fileTypeNotSupported: Self { .init(rawValue: EFTYPE) }
+    #endif
+
+    #if canImport(Darwin) || os(FreeBSD)
+    /// `ENOATTR`
+    public static var attributeNotFound: Self { .init(rawValue: ENOATTR) }
     #endif
 
     /// `EAGAIN`
@@ -117,6 +126,9 @@ extension SystemErrorCode {
             case .tooManyLevelSymbolicLinks: .pathResolutionFailed
             case .brokenPipe: .brokenPipe
             case .operationCanceled: .cancelled
+            #if canImport(Darwin) || os(FreeBSD)
+            case .attributeNotFound: .extendedAttributeNotFound
+            #endif
             default: .unknown
         }
     }

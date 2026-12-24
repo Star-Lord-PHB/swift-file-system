@@ -22,6 +22,8 @@ public struct PlatformErrorKind: Sendable, Equatable, Hashable {
         case peerUnavailable
         case brokenPipe
         case cancelled
+        case extendedAttributeNotFound
+        case insufficientBuffer
 
         case windowsPermissionDeniedOrIsADirectory
 
@@ -84,6 +86,10 @@ public struct PlatformErrorKind: Sendable, Equatable, Hashable {
     /// Without a `systemCode`, the cancellation was library-generated, otherwise, the OS reported the 
     /// cancellation (e.g. POSIX `ECANCELED`, Windows `ERROR_OPERATION_ABORTED` or `ERROR_REQUEST_ABORTED`).
     public static var cancelled: PlatformErrorKind { .init(.cancelled) }
+    /// The named extended attribute was not found on the item.
+    public static var extendedAttributeNotFound: PlatformErrorKind { .init(.extendedAttributeNotFound) }
+    /// The provided buffer is too small for the result.
+    public static var insufficientBuffer: PlatformErrorKind { .init(.insufficientBuffer) }
 
 
     public enum Windows {
@@ -129,6 +135,8 @@ extension PlatformErrorKind: CustomStringConvertible {
             case .peerUnavailable: "Peer is unavailable"
             case .brokenPipe: "Broken pipe"
             case .cancelled: "Operation cancelled"
+            case .extendedAttributeNotFound: "Extended attribute not found"
+            case .insufficientBuffer: "Insufficient buffer"
 
             case .windowsPermissionDeniedOrIsADirectory: "Permission denied or item is a directory"
 
