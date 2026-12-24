@@ -94,6 +94,7 @@ Documented in FileSystemCore.
 - ``PlatformSpecificFlagsProtocol``
 - ``NativePlatformSpecificFlagsProtocol``
 - ``UnavailablePlatformSpecificFlagsProtocol``
+- ``PosixRawExtendedAttributeNameList``
 - ``DirectoryEntry``
 - ``PlatformError``
 - ``PlatformErrorKind``

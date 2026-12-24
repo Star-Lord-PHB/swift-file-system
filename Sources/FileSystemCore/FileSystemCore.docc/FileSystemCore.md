@@ -38,6 +38,7 @@ The SwiftFileSystem and SwiftAsyncFileSystem modules build path-based operations
 - ``PlatformSpecificFlagsProtocol``
 - ``NativePlatformSpecificFlagsProtocol``
 - ``UnavailablePlatformSpecificFlagsProtocol``
+- ``PosixRawExtendedAttributeNameList``
 
 ### Directory Entries
 
