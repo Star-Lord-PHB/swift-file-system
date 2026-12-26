@@ -79,6 +79,8 @@ Documented in SwiftFileSystemCommon.
 - ``DirectoryEntryRecursiveSequenceElement``
 - ``AccessCheckMode``
 - ``AccountNameResolvePreference``
+- ``PlatformExtendedAttributeName``
+- ``ExtendedAttributeScope``
 
 ### Metadata, Errors and Low-Level Types
 

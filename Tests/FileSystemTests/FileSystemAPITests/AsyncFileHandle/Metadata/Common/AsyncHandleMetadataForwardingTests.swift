@@ -195,6 +195,45 @@ extension AsyncFileHandleAPITests.MetadataTests.ForwardingTests {
 
     }
 
+
+    @Test
+    func `extended attribute operations forward to synchronous handle`() async throws {
+
+        let path = try workspace.makeFile(at: "ea-async-handle")
+        try Support.requireExtendedAttributesAvailable(at: path)
+
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+        let alpha = PlatformExtendedAttributeName.user("sfs.async.handle.alpha")
+        let beta = PlatformExtendedAttributeName.user("sfs.async.handle.beta")
+        let alphaValue = ByteBuffer(Array("handle-alpha".utf8))
+        let betaValue = ByteBuffer([0x0A, 0x0B])
+
+        #expect(try await handle.extendedAttribute(named: alpha) == nil)
+
+        try await handle.setExtendedAttribute(named: alpha, value: alphaValue)
+        try await handle.setExtendedAttribute(named: beta, value: betaValue.bytes)
+
+        #expect(try await handle.extendedAttribute(named: alpha) == alphaValue)
+        #expect(try FileSystem().extendedAttribute(ofItemAt: path, name: beta) == betaValue)
+
+        let names = try await handle.extendedAttributeNames(scope: .user)
+        #expect(names.contains(alpha))
+        #expect(names.contains(beta))
+
+        let all = try await handle.extendedAttributes(scope: .user)
+        #expect(all[alpha] == alphaValue)
+        #expect(all[beta] == betaValue)
+
+        let batch = try await handle.extendedAttributes(named: [beta, .user("sfs.async.handle.missing")])
+        #expect(batch == [beta: betaValue])
+
+        try await handle.removeExtendedAttribute(named: alpha)
+        #expect(try await handle.extendedAttribute(named: alpha) == nil)
+
+        try await handle.close()
+
+    }
+
 }
 
 
@@ -304,6 +343,84 @@ extension AsyncFileHandleAPITests.MetadataTests.ForwardingTests {
 
         await Support.expectPreCancelled {
             try await handle.setOwner(owner: nil, group: currentGroup)
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttribute reports cancellation`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.extendedAttribute(named: .user("tag"))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled setExtendedAttribute reports cancellation`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.setExtendedAttribute(named: .user("tag"), value: ByteBuffer([1]))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled removeExtendedAttribute reports cancellation`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.removeExtendedAttribute(named: .user("tag"))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttributeNames reports cancellation`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.extendedAttributeNames()
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttributes by scope reports cancellation`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.extendedAttributes()
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttributes by names reports cancellation`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.extendedAttributes(named: [.user("tag")])
         }
 
     }

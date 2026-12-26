@@ -527,6 +527,82 @@ extension FileSystemTestSupport {
     #endif
 
 
+    /// Cancels the test when the file system at `path` does not support user extended attributes
+    /// (or on platforms without extended attribute support, such as OpenBSD).
+    static func requireExtendedAttributesAvailable(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        #if canImport(Darwin) || os(Linux) || os(Android)
+        #if canImport(Darwin)
+        let probeName = "com.example.sfs.capability-probe"
+        #else
+        let probeName = "user.sfs.capability-probe"
+        #endif
+        var byte = 0x42 as UInt8
+        let result = withUnsafeBytes(of: &byte) { ptr in
+            path.withPlatformString { pathPtr in
+                #if canImport(Darwin)
+                setxattr(pathPtr, probeName, ptr.baseAddress, ptr.count, 0, 0)
+                #else
+                setxattr(pathPtr, probeName, ptr.baseAddress, ptr.count, 0)
+                #endif
+            }
+        }
+        if result == 0 {
+            _ = path.withPlatformString { pathPtr in
+                #if canImport(Darwin)
+                removexattr(pathPtr, probeName, 0)
+                #else
+                removexattr(pathPtr, probeName)
+                #endif
+            }
+            return
+        }
+        let err = errno
+        try #require(
+            err == ENOTSUP || err == EOPNOTSUPP || err == ENOSYS,
+            "Native setxattr probe failed with errno \(err)",
+            sourceLocation: sourceLocation
+        )
+        try Test.cancel(
+            "Extended attributes are not supported on the workspace file system (errno \(err))",
+            sourceLocation: sourceLocation
+        )
+        #elseif os(FreeBSD)
+        let probeName = "sfs.capability-probe"
+        var byte = 0x42 as UInt8
+        let written = withUnsafeBytes(of: &byte) { ptr in
+            path.withPlatformString { pathPtr in
+                extattr_set_file(pathPtr, EXTATTR_NAMESPACE_USER, probeName, ptr.baseAddress, ptr.count)
+            }
+        }
+        if written == 1 {
+            _ = path.withPlatformString { pathPtr in
+                extattr_delete_file(pathPtr, EXTATTR_NAMESPACE_USER, probeName)
+            }
+            return
+        }
+        let err = errno
+        try #require(
+            err == EOPNOTSUPP || err == ENOSYS,
+            "Native extattr_set_file probe failed with errno \(err)",
+            sourceLocation: sourceLocation
+        )
+        try Test.cancel(
+            "Extended attributes are not supported on the workspace file system (errno \(err))",
+            sourceLocation: sourceLocation
+        )
+        #elseif canImport(WinSDK)
+        try requireWindowsExtendedAttributesAvailable(at: path, sourceLocation: sourceLocation)
+        #else
+        try Test.cancel(
+            "Extended attributes are not supported on this platform",
+            sourceLocation: sourceLocation
+        )
+        #endif
+    }
+
     #if os(Linux) || os(Android)
     /// Cancels the test when `flag` cannot be set on the item at `path`: its file system has no
     /// inode flags or not this one, or the process may not set it (the immutable and append-only

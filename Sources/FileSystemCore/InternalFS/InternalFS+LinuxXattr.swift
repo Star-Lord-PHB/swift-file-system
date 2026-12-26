@@ -157,6 +157,79 @@ extension InternalFS {
         )
     }
 
+    // Queries the size in bytes of the named extended attribute at `path` using a `RawSpan` name.
+    package static func getExtendedAttributeSize(
+        forItemAt path: FilePath,
+        name: RawSpan,
+        followSymlink: Bool
+    ) throws(LowLevelError) -> Int {
+        try withValidatedXattrNameCString(name) { cName throws(LowLevelError) in
+            try getExtendedAttributeSize(forItemAt: path, name: cName, followSymlink: followSymlink)
+        }
+    }
+
+    // Reads the value of the named extended attribute at `path` into a consuming `MutableRawSpan`.
+    package static func readExtendedAttribute(
+        forItemAt path: FilePath,
+        name: RawSpan,
+        into buffer: consuming MutableRawSpan,
+        followSymlink: Bool
+    ) throws(LowLevelError) -> Int {
+        try withValidatedXattrNameCString(name) { cName throws(LowLevelError) in
+            try buffer.withUnsafeMutableBytes { rawBuf throws(LowLevelError) in
+                try readExtendedAttribute(
+                    forItemAt: path,
+                    name: cName,
+                    into: rawBuf,
+                    followSymlink: followSymlink
+                )
+            }
+        }
+    }
+
+    // Sets the value of the named extended attribute at `path` using `RawSpan` name and value.
+    package static func setExtendedAttribute(
+        forItemAt path: FilePath,
+        name: RawSpan,
+        value: RawSpan,
+        flags: LinuxXattrSetFlags = [],
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+        try withValidatedXattrNameCString(name) { cName throws(LowLevelError) in
+            try value.withUnsafeBytes { valuePtr throws(LowLevelError) in
+                try setExtendedAttribute(
+                    forItemAt: path,
+                    name: cName,
+                    value: valuePtr,
+                    flags: flags,
+                    followSymlink: followSymlink
+                )
+            }
+        }
+    }
+
+    // Removes the named extended attribute at `path` using a `RawSpan` name.
+    package static func removeExtendedAttribute(
+        forItemAt path: FilePath,
+        name: RawSpan,
+        followSymlink: Bool
+    ) throws(LowLevelError) {
+        try withValidatedXattrNameCString(name) { cName throws(LowLevelError) in
+            try removeExtendedAttribute(forItemAt: path, name: cName, followSymlink: followSymlink)
+        }
+    }
+
+    // Lists extended attribute names at `path` into a consuming `MutableRawSpan` in a single system call.
+    package static func listExtendedAttributes(
+        forItemAt path: FilePath,
+        into buffer: consuming MutableRawSpan,
+        followSymlink: Bool
+    ) throws(LowLevelError) -> Int {
+        try buffer.withUnsafeMutableBytes { rawBuf throws(LowLevelError) in
+            try listExtendedAttributes(forItemAt: path, into: rawBuf, followSymlink: followSymlink)
+        }
+    }
+
 }
 
 #endif

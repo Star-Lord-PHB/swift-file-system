@@ -39,6 +39,11 @@ The synchronous module SwiftFileSystem and the asynchronous module SwiftAsyncFil
 - ``AccessCheckMode``
 - ``AccountNameResolvePreference``
 
+### Extended Attributes
+
+- ``PlatformExtendedAttributeName``
+- ``ExtendedAttributeScope``
+
 ### Metadata, Errors and Low-Level Types
 
 Documented in FileSystemCore.

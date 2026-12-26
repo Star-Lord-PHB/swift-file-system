@@ -232,6 +232,84 @@ extension AsyncFileSystemAPITests.CancellationTests {
 
 
     @Test
+    func `Pre-cancelled extendedAttribute reports cancellation`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.extendedAttribute(ofItemAt: path, name: .user("tag"))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled setExtendedAttribute reports cancellation`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.setExtendedAttribute(forItemAt: path, name: .user("tag"), value: ByteBuffer([1]))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled removeExtendedAttribute reports cancellation`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.removeExtendedAttribute(forItemAt: path, name: .user("tag"))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttributeNames reports cancellation`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.extendedAttributeNames(ofItemAt: path)
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttributes by scope reports cancellation`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.extendedAttributes(ofItemAt: path)
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled extendedAttributes by names reports cancellation`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.extendedAttributes(ofItemAt: path, names: [.user("tag")])
+        }
+
+    }
+
+
+    @Test
     func `Pre-cancelled working-dir query reports cancellation`() async throws {
 
         let asyncFileSystem = self.asyncFileSystem

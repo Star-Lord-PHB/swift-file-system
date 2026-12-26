@@ -391,6 +391,114 @@ public protocol AsyncFileSystemProtocol: Sendable {
     func setOwner(forItemAt path: FilePath, owner: PlatformIdentity?, group: PlatformIdentity?, followSymlink: Bool) async throws(PlatformError)
 
 
+    // MARK: Extended Attribute Operations
+
+    /// Gets the value of an extended attribute of the item at the specified path.
+    /// - Parameters:
+    ///   - path: The path to the item to read the extended attribute from.
+    ///   - name: The name of the extended attribute.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, reads the extended attribute of the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    /// - Returns: The attribute value as a ``ByteBuffer``, or `nil` if the attribute does not exist on the item.
+    ///
+    /// - Note: On OpenBSD and on file systems that do not support extended attributes, this method throws a
+    ///         ``PlatformError`` with kind ``PlatformErrorKind/unsupported``.
+    @concurrent
+    func extendedAttribute(
+        ofItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        followSymlink: Bool
+    ) async throws(PlatformError) -> ByteBuffer?
+
+    /// Sets the value of an extended attribute of the item at the specified path, creating or replacing it.
+    /// - Parameters:
+    ///   - path: The path to the item to update.
+    ///   - name: The name of the extended attribute.
+    ///   - value: The bytes to store for the attribute.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, updates the extended attribute on the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    ///
+    /// > Attention:
+    /// > Behavior varies across platforms:
+    /// > * On Windows, NTFS extended attributes cannot store an empty (0-byte) value; passing an empty `value`
+    /// >   throws ``PlatformErrorKind/unsupported``. Use ``removeExtendedAttribute(forItemAt:name:followSymlink:)``
+    /// >   to delete an attribute.
+    /// > * On Windows, NTFS normalizes extended attribute names to uppercase and enforces a ~64 KiB total size
+    /// >   limit across all extended attributes on an item.
+    /// > * On Linux and Android, setting `user.` extended attributes on symbolic links is rejected by the kernel.
+    /// > * On OpenBSD and unsupported file systems, throws ``PlatformErrorKind/unsupported``.
+    @concurrent
+    func setExtendedAttribute(
+        forItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        value: RawSpan,
+        followSymlink: Bool
+    ) async throws(PlatformError)
+
+    /// Removes an extended attribute from the item at the specified path.
+    /// - Parameters:
+    ///   - path: The path to the item to update.
+    ///   - name: The name of the extended attribute to remove.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, removes the extended attribute from the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    ///
+    /// If the named attribute does not exist on the item, this method succeeds without throwing. Other errors
+    /// (such as a missing item or unsupported file system) are still thrown.
+    @concurrent
+    func removeExtendedAttribute(
+        forItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        followSymlink: Bool
+    ) async throws(PlatformError)
+
+    /// Lists the names of extended attributes on the item at the specified path.
+    /// - Parameters:
+    ///   - path: The path to the item to inspect.
+    ///   - scope: Which extended attributes to include. The default is ``ExtendedAttributeScope/user``.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, lists extended attributes on the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    /// - Returns: The extended attribute names matching `scope`.
+    @concurrent
+    func extendedAttributeNames(
+        ofItemAt path: FilePath,
+        scope: ExtendedAttributeScope,
+        followSymlink: Bool
+    ) async throws(PlatformError) -> [PlatformExtendedAttributeName]
+
+    /// Reads all extended attributes matching `scope` from the item at the specified path.
+    /// - Parameters:
+    ///   - path: The path to the item to inspect.
+    ///   - scope: Which extended attributes to include. The default is ``ExtendedAttributeScope/user``.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, reads extended attributes from the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    /// - Returns: A dictionary mapping each attribute name to its value. Attributes removed concurrently
+    ///            between listing and reading are omitted.
+    @concurrent
+    func extendedAttributes(
+        ofItemAt path: FilePath,
+        scope: ExtendedAttributeScope,
+        followSymlink: Bool
+    ) async throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer]
+
+    /// Reads a specified set of extended attributes from the item at the specified path.
+    /// - Parameters:
+    ///   - path: The path to the item to inspect.
+    ///   - names: The extended attribute names to read.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, reads extended attributes from the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    /// - Returns: A dictionary containing the values for attributes that exist on the item; missing attributes
+    ///            are omitted.
+    ///
+    /// When `names` is empty, returns an empty dictionary without querying the file system (except on platforms
+    /// without extended attribute support, such as OpenBSD, which still throw ``PlatformErrorKind/unsupported``).
+    @concurrent
+    func extendedAttributes(
+        ofItemAt path: FilePath,
+        names: some Sequence<PlatformExtendedAttributeName>,
+        followSymlink: Bool
+    ) async throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer]
+
+
     // MARK: Common Paths and Directories
 
     /// Gets the path to the current working directory of the process.
@@ -412,6 +520,29 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// Gets the path to the cache directory of the current process.
     @concurrent
     func cacheDirectoryPath() async throws(PlatformError) -> FilePath
+
+}
+
+
+
+extension AsyncFileSystemProtocol {
+
+    /// Sets the value of an extended attribute of the item at the specified path, creating or replacing it.
+    /// - Parameters:
+    ///   - path: The path to the item to update.
+    ///   - name: The name of the extended attribute.
+    ///   - value: The bytes to store for the attribute.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, updates the extended attribute on the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    @concurrent
+    public func setExtendedAttribute(
+        forItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        value: ByteBuffer,
+        followSymlink: Bool = true
+    ) async throws(PlatformError) {
+        try await setExtendedAttribute(forItemAt: path, name: name, value: value.bytes, followSymlink: followSymlink)
+    }
 
 }
 

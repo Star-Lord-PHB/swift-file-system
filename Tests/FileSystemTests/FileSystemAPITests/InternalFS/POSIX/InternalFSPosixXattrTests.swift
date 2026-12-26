@@ -538,6 +538,91 @@ extension InternalFSAPITests.PosixXattrTests {
 
     }
 
+
+    @Test
+    func `RawSpan path overloads set, query size, read, list, remove, and reject invalid names`() throws {
+
+        let path = try workspace.makeFile(at: "span-xattr")
+        try requireXattrSupported(at: path)
+
+        let attrBuf = ByteBuffer(Self.attrName("span-key").utf8)
+        let payloadBuf = ByteBuffer("span-payload".utf8)
+        try InternalFS.setExtendedAttribute(
+            forItemAt: path,
+            name: attrBuf.bytes,
+            value: payloadBuf.bytes,
+            followSymlink: true
+        )
+
+        #expect(
+            try InternalFS.getExtendedAttributeSize(
+                forItemAt: path,
+                name: attrBuf.bytes,
+                followSymlink: true
+            ) == payloadBuf.count
+        )
+
+        var readBuf = ByteBuffer(count: payloadBuf.count)
+        let bytesRead = try InternalFS.readExtendedAttribute(
+            forItemAt: path,
+            name: attrBuf.bytes,
+            into: readBuf.mutableBytes,
+            followSymlink: true
+        )
+        #expect(bytesRead == payloadBuf.count)
+        #expect(readBuf == payloadBuf)
+
+        let listSize = try InternalFS.getExtendedAttributeListSize(forItemAt: path, followSymlink: true)
+        var listBuf = ByteBuffer(count: listSize)
+        let listBytes = try InternalFS.listExtendedAttributes(
+            forItemAt: path,
+            into: listBuf.mutableBytes,
+            followSymlink: true
+        )
+        if let listedView = PosixRawExtendedAttributeNameList.View(rawBytes: listBuf.bytes.extracting(0 ..< listBytes)) {
+            #expect(listedView.contains { Self.bytesOf($0) == Array(attrBuf) })
+        } else {
+            Issue.record("Expected valid wire format from listExtendedAttributes(into:)")
+        }
+
+        try InternalFS.removeExtendedAttribute(
+            forItemAt: path,
+            name: attrBuf.bytes,
+            followSymlink: true
+        )
+        let missingErr = #expect(throws: LowLevelError.self) {
+            _ = try InternalFS.getExtendedAttributeSize(
+                forItemAt: path,
+                name: attrBuf.bytes,
+                followSymlink: true
+            )
+        }
+        #expect(missingErr?.kind == .extendedAttributeNotFound)
+
+        // Empty and embedded-NUL names fail with invalidInput.
+        let emptyErr = #expect(throws: LowLevelError.self) {
+            _ = try InternalFS.getExtendedAttributeSize(
+                forItemAt: path,
+                name: RawSpan(),
+                followSymlink: true
+            )
+        }
+        #expect(emptyErr?.kind == .invalidInput)
+        #expect(emptyErr?.systemCode == nil)
+
+        let badBuf = ByteBuffer([0x75, 0x00, 0x61])
+        let nulErr = #expect(throws: LowLevelError.self) {
+            try InternalFS.removeExtendedAttribute(
+                forItemAt: path,
+                name: badBuf.bytes,
+                followSymlink: true
+            )
+        }
+        #expect(nulErr?.kind == .invalidInput)
+        #expect(nulErr?.systemCode == nil)
+
+    }
+
 }
 
 #endif

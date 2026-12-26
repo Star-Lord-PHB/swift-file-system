@@ -134,4 +134,46 @@ extension AsyncFileSystemAPITests.MetadataForwardingTests {
 
     }
 
+
+    @Test
+    func `extended attribute operations forward to synchronous FileSystem`() async throws {
+
+        let path = try workspace.makeFile(at: "ea-async")
+        try Support.requireExtendedAttributesAvailable(at: path)
+
+        let alpha = PlatformExtendedAttributeName.user("sfs.async.alpha")
+        let beta = PlatformExtendedAttributeName.user("sfs.async.beta")
+        let alphaValue = ByteBuffer(Array("async-alpha".utf8))
+        let betaValue = ByteBuffer([0x01, 0x02, 0x03])
+
+        #expect(try await asyncFileSystem.extendedAttribute(ofItemAt: path, name: alpha) == nil)
+
+        try await asyncFileSystem.setExtendedAttribute(forItemAt: path, name: alpha, value: alphaValue)
+        try await asyncFileSystem.setExtendedAttribute(forItemAt: path, name: beta, value: betaValue.bytes)
+
+        #expect(try await asyncFileSystem.extendedAttribute(ofItemAt: path, name: alpha) == alphaValue)
+        #expect(try fileSystem.extendedAttribute(ofItemAt: path, name: beta) == betaValue)
+
+        let names = try await asyncFileSystem.extendedAttributeNames(ofItemAt: path, scope: .user)
+        #expect(names.contains(alpha))
+        #expect(names.contains(beta))
+
+        let all = try await asyncFileSystem.extendedAttributes(ofItemAt: path, scope: .user)
+        #expect(all[alpha] == alphaValue)
+        #expect(all[beta] == betaValue)
+
+        let batch = try await asyncFileSystem.extendedAttributes(ofItemAt: path, names: [alpha, .user("sfs.async.missing")])
+        #expect(batch == [alpha: alphaValue])
+
+        try await asyncFileSystem.removeExtendedAttribute(forItemAt: path, name: alpha)
+        #expect(try fileSystem.extendedAttribute(ofItemAt: path, name: alpha) == nil)
+
+        // Verify followSymlink: false forwarding on a symlink.
+        let link = try workspace.makeSymlink(at: "ea-async-link", pointingTo: path)
+        #expect(try await asyncFileSystem.extendedAttribute(ofItemAt: link, name: beta, followSymlink: true) == betaValue)
+        #expect(try await asyncFileSystem.extendedAttribute(ofItemAt: link, name: beta, followSymlink: false) == nil)
+        #expect(try await asyncFileSystem.extendedAttributes(ofItemAt: link, names: [beta], followSymlink: false).isEmpty)
+
+    }
+
 }

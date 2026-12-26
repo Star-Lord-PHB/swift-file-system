@@ -22,6 +22,59 @@ import Testing
 /// STATUS_NO_EAS_ON_FILE.
 extension FileSystemTestSupport {
 
+    /// Cancels the test when the volume at `path` does not support NTFS extended attributes,
+    /// using native `NtSetEaFile` directly without going through the library.
+    static func requireWindowsExtendedAttributesAvailable(
+        at path: FilePath,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let setEaFile = try ntdllFunction(
+            "NtSetEaFile",
+            as: NtSetEaFileFunction.self,
+            sourceLocation: sourceLocation
+        )
+        let probeName = Data("SFS.CAP.PROBE".utf8)
+        var setEntry = Data(count: 8)
+        setEntry[5] = UInt8(probeName.count)
+        withUnsafeBytes(of: UInt16(1).littleEndian) {
+            setEntry.replaceSubrange(6 ..< 8, with: $0)
+        }
+        setEntry += probeName + [0, 0x42]
+
+        let handle = try openWindowsItemForExtendedAttributes(
+            at: path,
+            access: DWORD(FILE_WRITE_EA),
+            sourceLocation: sourceLocation
+        )
+        defer { CloseHandle(handle) }
+
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: setEntry.count, alignment: 8)
+        defer { buffer.deallocate() }
+        setEntry.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: setEntry.count)
+
+        var ioStatus = (UInt64(0), UInt64(0))
+        let status = withUnsafeMutableBytes(of: &ioStatus) {
+            setEaFile(handle, $0.baseAddress!, buffer, ULONG(setEntry.count))
+        }
+        if status == 0 {
+            try writeWindowsExtendedAttributes(["SFS.CAP.PROBE": Data()], at: path, sourceLocation: sourceLocation)
+            return
+        }
+        let code = UInt32(bitPattern: status)
+        // STATUS_EAS_NOT_SUPPORTED (0xC000004F), STATUS_NOT_SUPPORTED (0xC00000BB),
+        // STATUS_INVALID_DEVICE_REQUEST (0xC0000010).
+        try #require(
+            code == 0xC000_004F || code == 0xC000_00BB || code == 0xC000_0010,
+            "Native NtSetEaFile probe failed with status 0x\(String(code, radix: 16))",
+            sourceLocation: sourceLocation
+        )
+        try Test.cancel(
+            "Extended attributes are not supported on the workspace file system (status 0x\(String(code, radix: 16)))",
+            sourceLocation: sourceLocation
+        )
+    }
+
+
     /// Writes `attributes` as extended attributes of the item at `path`, keyed by name. A symbolic
     /// link at `path` is not followed.
     static func writeWindowsExtendedAttributes(
