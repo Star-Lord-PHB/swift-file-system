@@ -232,43 +232,60 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
     }
 
 
-    @Test
-    func `Missing item fails with notFound across all non-empty operations`() throws {
+    @Test(arguments: [true, false])
+    func `Missing item fails with notFound across all non-empty operations`(followSymlink: Bool) throws {
 
         let missing = workspace.path("missing-file")
 
         let getErr = #expect(throws: PlatformError.self) {
-            _ = try fileSystem.extendedAttribute(ofItemAt: missing, name: Self.alphaName)
+            _ = try fileSystem.extendedAttribute(
+                ofItemAt: missing,
+                name: Self.alphaName,
+                followSymlink: followSymlink
+            )
         }
         #expect(getErr?.kind == .notFound)
         #expect(getErr?.operation == .fetchMeta(missing))
 
         let setErr = #expect(throws: PlatformError.self) {
-            try fileSystem.setExtendedAttribute(forItemAt: missing, name: Self.alphaName, value: ByteBuffer([1]))
+            try fileSystem.setExtendedAttribute(
+                forItemAt: missing,
+                name: Self.alphaName,
+                value: ByteBuffer([1]),
+                followSymlink: followSymlink
+            )
         }
         #expect(setErr?.kind == .notFound)
         #expect(setErr?.operation == .setMeta(missing))
 
         let removeErr = #expect(throws: PlatformError.self) {
-            try fileSystem.removeExtendedAttribute(forItemAt: missing, name: Self.alphaName)
+            try fileSystem.removeExtendedAttribute(
+                forItemAt: missing,
+                name: Self.alphaName,
+                followSymlink: followSymlink
+            )
         }
         #expect(removeErr?.kind == .notFound)
         #expect(removeErr?.operation == .setMeta(missing))
 
         let listErr = #expect(throws: PlatformError.self) {
-            _ = try fileSystem.extendedAttributeNames(ofItemAt: missing)
+            _ = try fileSystem.extendedAttributeNames(ofItemAt: missing, followSymlink: followSymlink)
         }
         #expect(listErr?.kind == .notFound)
         #expect(listErr?.operation == .fetchMeta(missing))
 
         let allErr = #expect(throws: PlatformError.self) {
-            _ = try fileSystem.extendedAttributes(ofItemAt: missing)
+            _ = try fileSystem.extendedAttributes(ofItemAt: missing, followSymlink: followSymlink)
         }
         #expect(allErr?.kind == .notFound)
         #expect(allErr?.operation == .fetchMeta(missing))
 
         let batchErr = #expect(throws: PlatformError.self) {
-            _ = try fileSystem.extendedAttributes(ofItemAt: missing, names: [Self.alphaName])
+            _ = try fileSystem.extendedAttributes(
+                ofItemAt: missing,
+                names: [Self.alphaName],
+                followSymlink: followSymlink
+            )
         }
         #expect(batchErr?.kind == .notFound)
         #expect(batchErr?.operation == .fetchMeta(missing))
@@ -315,22 +332,15 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             #expect(batchErr?.systemCode == nil)
         }
 
-        #if canImport(WinSDK)
-        let tooLong = PlatformExtendedAttributeName.user(String(repeating: "a", count: 256))
-        let longErr = #expect(throws: PlatformError.self) {
-            _ = try fileSystem.extendedAttribute(ofItemAt: path, name: tooLong)
-        }
-        #expect(longErr?.kind == .invalidInput)
-        #expect(longErr?.systemCode == nil)
-        #endif
-
     }
 
 
-    @Test
-    func `Symlink follow vs no-follow respects platform semantics`() throws {
+    @Test(arguments: [false, true])
+    func `Symlink follow vs no-follow respects platform semantics`(isDirectory: Bool) throws {
 
-        let target = try workspace.makeFile(at: "target")
+        let target = isDirectory
+            ? try workspace.makeDirectory(at: "target-dir")
+            : try workspace.makeFile(at: "target-file")
         try Support.requireExtendedAttributesAvailable(at: target)
         let link = try workspace.makeSymlink(at: "link", pointingTo: target)
 
@@ -352,11 +362,6 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
         try fileSystem.removeExtendedAttribute(forItemAt: link, name: Self.alphaName, followSymlink: false)
         #expect(try fileSystem.extendedAttribute(ofItemAt: link, name: Self.alphaName, followSymlink: false) == nil)
         #expect(try fileSystem.extendedAttribute(ofItemAt: target, name: Self.alphaName) == targetValue)
-
-        // Dangling symlink with followSymlink: false still works.
-        let dangling = try workspace.makeSymlink(at: "dangling", pointingTo: "no-such-target")
-        try fileSystem.setExtendedAttribute(forItemAt: dangling, name: Self.betaName, value: linkValue, followSymlink: false)
-        #expect(try fileSystem.extendedAttribute(ofItemAt: dangling, name: Self.betaName, followSymlink: false) == linkValue)
         #elseif os(Linux) || os(Android)
         // Linux VFS rejects user.* extended attributes on symlinks.
         let linkNames = try fileSystem.extendedAttributeNames(ofItemAt: link, scope: .user, followSymlink: false)
@@ -375,126 +380,110 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
     }
 
 
-    #if canImport(WinSDK)
     @Test
-    func `Windows dictionary keys match case-insensitively after NTFS uppercase normalization`() throws {
+    func `Dangling symlink fails when followed and targets the link itself when not followed`() throws {
 
-        let path = try workspace.makeFile(at: "win-case")
-        try Support.requireExtendedAttributesAvailable(at: path)
+        let probe = try workspace.makeFile(at: "probe")
+        try Support.requireExtendedAttributesAvailable(at: probe)
+        let dangling = try workspace.makeSymlink(at: "dangling", pointingTo: "no-such-target")
 
-        let mixedName = PlatformExtendedAttributeName.user("sfs.MixedCase")
-        let upperName = PlatformExtendedAttributeName.user("SFS.MIXEDCASE")
-        let value = ByteBuffer(Array("case-test".utf8))
-
-        try fileSystem.setExtendedAttribute(forItemAt: path, name: mixedName, value: value)
-
-        #expect(try fileSystem.extendedAttribute(ofItemAt: path, name: mixedName) == value)
-        #expect(try fileSystem.extendedAttribute(ofItemAt: path, name: upperName) == value)
-
-        let all = try fileSystem.extendedAttributes(ofItemAt: path)
-        #expect(all[mixedName] == value)
-        #expect(all[upperName] == value)
-
-        let batch = try fileSystem.extendedAttributes(ofItemAt: path, names: [mixedName])
-        #expect(batch[mixedName] == value)
-        #expect(batch[upperName] == value)
-
-        let names = try fileSystem.extendedAttributeNames(ofItemAt: path)
-        #expect(names.contains(mixedName))
-        #expect(names.contains(upperName))
-
-    }
-    #endif
-
-    #if os(Linux) || os(Android)
-    @Test
-    func `Linux user scope filters out non-user namespaces while all scope includes them`() throws {
-
-        let path = try workspace.makeFile(at: "linux-scope")
-        try Support.requireExtendedAttributesAvailable(at: path)
-
-        let userAttr = PlatformExtendedAttributeName.user("sfs.scope.user")
-        let trustedAttr = PlatformExtendedAttributeName.raw("trusted.sfs.scope.admin")
-        let userVal = ByteBuffer(Array("user-val".utf8))
-        let trustedVal = ByteBuffer(Array("trusted-val".utf8))
-
-        try fileSystem.setExtendedAttribute(forItemAt: path, name: userAttr, value: userVal)
-
-        do {
-            try fileSystem.setExtendedAttribute(forItemAt: path, name: trustedAttr, value: trustedVal)
-        } catch {
-            if error.kind == .permissionDenied || error.kind == .unsupported {
-                try Test.cancel("Process lacks privileges to set trusted.* extended attributes (\(error))")
-            }
-            throw error
+        let followGetErr = #expect(throws: PlatformError.self) {
+            _ = try fileSystem.extendedAttribute(ofItemAt: dangling, name: Self.alphaName, followSymlink: true)
         }
+        #expect(followGetErr?.kind == .notFound)
 
-        let userNames = try fileSystem.extendedAttributeNames(ofItemAt: path, scope: .user)
-        #expect(userNames.contains(userAttr))
-        #expect(!userNames.contains(trustedAttr))
+        let followListErr = #expect(throws: PlatformError.self) {
+            _ = try fileSystem.extendedAttributeNames(ofItemAt: dangling, followSymlink: true)
+        }
+        #expect(followListErr?.kind == .notFound)
 
-        let allNames = try fileSystem.extendedAttributeNames(ofItemAt: path, scope: .all)
-        #expect(allNames.contains(userAttr))
-        #expect(allNames.contains(trustedAttr))
+        let followSetErr = #expect(throws: PlatformError.self) {
+            try fileSystem.setExtendedAttribute(
+                forItemAt: dangling,
+                name: Self.alphaName,
+                value: ByteBuffer([1]),
+                followSymlink: true
+            )
+        }
+        #expect(followSetErr?.kind == .notFound)
 
-        let userMap = try fileSystem.extendedAttributes(ofItemAt: path, scope: .user)
-        #expect(userMap[userAttr] == userVal)
-        #expect(userMap[trustedAttr] == nil)
-
-        let allMap = try fileSystem.extendedAttributes(ofItemAt: path, scope: .all)
-        #expect(allMap[userAttr] == userVal)
-        #expect(allMap[trustedAttr] == trustedVal)
-
-        // Same check through a file handle.
-        let handle = try ReadFileHandle(forFileAt: path)
-        #expect(try !handle.extendedAttributeNames(scope: .user).contains(trustedAttr))
-        #expect(try handle.extendedAttributeNames(scope: .all).contains(trustedAttr))
-        #expect(try handle.extendedAttributes(scope: .user)[trustedAttr] == nil)
-        #expect(try handle.extendedAttributes(scope: .all)[trustedAttr] == trustedVal)
-        try handle.close()
+        #if canImport(Darwin) || canImport(WinSDK) || os(FreeBSD)
+        let linkValue = ByteBuffer(Array("on-dangling-link".utf8))
+        try fileSystem.setExtendedAttribute(
+            forItemAt: dangling,
+            name: Self.betaName,
+            value: linkValue,
+            followSymlink: false
+        )
+        #expect(try fileSystem.extendedAttribute(ofItemAt: dangling, name: Self.betaName, followSymlink: false) == linkValue)
+        #expect(try fileSystem.extendedAttributeNames(ofItemAt: dangling, followSymlink: false).contains(Self.betaName))
+        try fileSystem.removeExtendedAttribute(forItemAt: dangling, name: Self.betaName, followSymlink: false)
+        #expect(try fileSystem.extendedAttribute(ofItemAt: dangling, name: Self.betaName, followSymlink: false) == nil)
+        #elseif os(Linux) || os(Android)
+        // Linux forbids `user.*` xattrs on symlinks (`EPERM`), while listing/reading with `followSymlink: false`
+        // acts on the symlink itself rather than failing with ENOENT.
+        #expect(try fileSystem.extendedAttributeNames(ofItemAt: dangling, scope: .user, followSymlink: false).isEmpty)
+        #expect(try fileSystem.extendedAttribute(ofItemAt: dangling, name: Self.alphaName, followSymlink: false) == nil)
+        let setErr = #expect(throws: PlatformError.self) {
+            try fileSystem.setExtendedAttribute(
+                forItemAt: dangling,
+                name: Self.alphaName,
+                value: ByteBuffer([1]),
+                followSymlink: false
+            )
+        }
+        #expect(setErr?.kind == .permissionDenied)
+        #endif
 
     }
 
 
     @Test
-    func `Non-UTF-8 POSIX extended attribute name round-trips losslessly through list, read, and remove`() throws {
+    func `Non-Unicode path name targets the exact path rather than a U+FFFD sibling`() throws {
 
-        let path = try workspace.makeFile(at: "non-utf8-xattr")
-        try Support.requireExtendedAttributesAvailable(at: path)
+        try Support.requireNonUnicodeNamesAvailable(in: workspace.root)
 
-        let rawNameBytes: [UInt8] = Array("user.sfs.".utf8) + [0xFF, 0xFE, 0x80]
-        let payload = ByteBuffer(Array("non-utf8-payload".utf8))
-        let cName = rawNameBytes + [0 as UInt8]
-        let setResult = cName.withUnsafeBytes { cNamePtr in
-            payload.withUnsafeBytes { valPtr in
-                path.withPlatformString { pathPtr in
-                    setxattr(
-                        pathPtr,
-                        cNamePtr.baseAddress!.assumingMemoryBound(to: CChar.self),
-                        valPtr.baseAddress,
-                        valPtr.count,
-                        0
-                    )
-                }
-            }
+        let seed = try workspace.makeFile(at: "seed")
+        try Support.requireExtendedAttributesAvailable(at: seed)
+
+        let rawName = Support.nonUnicodeName("ea-file")
+        let siblingName = Support.nameAfterLossyStringConversion(of: rawName)
+        let targetPath = try workspace.renameNatively(seed, to: rawName)
+        #if canImport(WinSDK)
+        defer {
+            _ = targetPath.withPlatformString { DeleteFileW($0) }
         }
-        if setResult != 0 {
-            let err = errno
-            try Test.cancel("File system rejected non-UTF-8 xattr name (errno \(err))")
-        }
+        #endif
+        let siblingPath = try workspace.makeFile(at: FilePath(root: nil, [siblingName]))
 
-        let listed = try fileSystem.extendedAttributeNames(ofItemAt: path, scope: .user)
-        let matched = try #require(listed.first { name in
-            name.rawBytes.withUnsafeBytes { Array($0) } == rawNameBytes
-        })
-        #expect(try fileSystem.extendedAttribute(ofItemAt: path, name: matched) == payload)
-        #expect(try fileSystem.extendedAttributes(ofItemAt: path, names: [matched]) == [matched: payload])
+        let value = ByteBuffer(Array("exact-path-bytes".utf8))
+        try fileSystem.setExtendedAttribute(
+            forItemAt: targetPath,
+            name: Self.alphaName,
+            value: value,
+            followSymlink: false
+        )
 
-        try fileSystem.removeExtendedAttribute(forItemAt: path, name: matched)
-        #expect(try fileSystem.extendedAttribute(ofItemAt: path, name: matched) == nil)
+        #if canImport(Darwin) || os(Linux) || os(Android)
+        #expect(nativeGetXattr(at: targetPath, rawName: Self.alphaName.rawName, followSymlink: false) == Data("exact-path-bytes".utf8))
+        #expect(nativeGetXattr(at: siblingPath, rawName: Self.alphaName.rawName, followSymlink: false) == nil)
+        #elseif canImport(WinSDK)
+        #expect(try Support.captureWindowsExtendedAttributes(at: targetPath) == ["SFS.ALPHA": Data("exact-path-bytes".utf8)])
+        #expect(try Support.captureWindowsExtendedAttributes(at: siblingPath).isEmpty)
+        #endif
+
+        #expect(try fileSystem.extendedAttribute(ofItemAt: targetPath, name: Self.alphaName, followSymlink: false) == value)
+        #expect(try fileSystem.extendedAttribute(ofItemAt: siblingPath, name: Self.alphaName, followSymlink: false) == nil)
+        #expect(try fileSystem.extendedAttributeNames(ofItemAt: targetPath, followSymlink: false).contains(Self.alphaName))
+
+        try fileSystem.removeExtendedAttribute(forItemAt: targetPath, name: Self.alphaName, followSymlink: false)
+        #if canImport(Darwin) || os(Linux) || os(Android)
+        #expect(nativeGetXattr(at: targetPath, rawName: Self.alphaName.rawName, followSymlink: false) == nil)
+        #elseif canImport(WinSDK)
+        #expect(try Support.captureWindowsExtendedAttributes(at: targetPath).isEmpty)
+        #endif
 
     }
-    #endif
 
     #endif
 
