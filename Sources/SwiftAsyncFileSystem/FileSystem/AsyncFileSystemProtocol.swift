@@ -410,6 +410,36 @@ public protocol AsyncFileSystemProtocol: Sendable {
         followSymlink: Bool
     ) async throws(PlatformError) -> ByteBuffer?
 
+    /// Reads the value of an extended attribute of the item at the specified path into a temporary buffer and
+    /// passes it to a closure executed on the file system's executor.
+    /// - Parameters:
+    ///   - path: The path to the item to read the extended attribute from.
+    ///   - name: The name of the extended attribute.
+    ///   - followSymlink: Whether to follow symbolic links. If `false`, reads the extended attribute of the
+    ///                    symbolic link itself instead of the target. The default is `true`.
+    ///   - body: A synchronous closure executed on the executor that receives a `RawSpan` of the attribute value,
+    ///           or `nil` if the attribute does not exist on the item. The span is valid only for the duration of
+    ///           the closure call.
+    /// - Returns: The value returned by `body`.
+    ///
+    /// This method manages buffer sizing and retrying internally, avoiding heap allocation when the attribute value
+    /// is small. `body` is executed synchronously on the executor once if reading succeeds (with `nil` when the
+    /// attribute is absent), and is not called if the task is cancelled before execution or the file system
+    /// operation fails.
+    ///
+    /// Errors from the file system operation or cancellation are thrown as ``PlatformError``; errors thrown by
+    /// `body` are propagated unchanged.
+    ///
+    /// - Note: On OpenBSD and on file systems that do not support extended attributes, this method throws a
+    ///         ``PlatformError`` with kind ``PlatformErrorKind/unsupported`` without invoking `body`.
+    @concurrent
+    func withExtendedAttribute<R: ~Copyable>(
+        ofItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        followSymlink: Bool,
+        _ body: (RawSpan?) throws -> R
+    ) async throws -> R
+
     /// Sets the value of an extended attribute of the item at the specified path, creating or replacing it.
     /// - Parameters:
     ///   - path: The path to the item to update.

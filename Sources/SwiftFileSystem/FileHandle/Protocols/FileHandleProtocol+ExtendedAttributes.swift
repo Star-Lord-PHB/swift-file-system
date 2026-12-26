@@ -30,6 +30,79 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     }
 
 
+    /// Reads the value of an extended attribute of the item referred to by this handle into a temporary buffer and
+    /// passes it to a closure.
+    /// - Parameters:
+    ///   - name: The name of the extended attribute.
+    ///   - body: A closure that receives a `RawSpan` of the attribute value, or `nil` if the attribute does not
+    ///           exist on the item. The span is valid only for the duration of the closure call.
+    /// - Returns: The value returned by `body`.
+    ///
+    /// This method manages buffer sizing and retrying internally, avoiding heap allocation when the attribute value
+    /// is small. `body` is called once if reading succeeds (with `nil` when the attribute is absent), and is not
+    /// called if the file system operation fails.
+    ///
+    /// Errors from the file system operation are thrown as ``PlatformError``; errors thrown by `body` are
+    /// propagated unchanged.
+    ///
+    /// - Note: On OpenBSD and on file systems that do not support extended attributes, this method throws a
+    ///         ``PlatformError`` with kind ``PlatformErrorKind/unsupported`` without invoking `body`.
+    public func withExtendedAttribute<R: ~Copyable>(
+        named name: PlatformExtendedAttributeName,
+        _ body: (RawSpan?) throws -> R
+    ) throws -> R {
+
+        #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD) || canImport(WinSDK)
+
+        #if canImport(WinSDK)
+        try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
+            try name.validateWindowsName()
+        }
+        #endif
+
+        let bodyResult = try withUnsafeSystemHandleForMetadata(
+            requiringWindowsAccess: .readExtendedAttrs,
+            operation: .fetchMeta(path)
+        ) { handle throws(LowLevelError) in
+
+            #if canImport(Darwin) || os(Linux) || os(Android)
+
+            return try handle.withExtendedAttribute(named: name.rawBytes) { span in
+                Result { try body(span) }
+            }
+
+            #elseif os(FreeBSD)
+
+            return try handle.withExtendedAttribute(named: name.rawBytes, in: name.freebsdNamespace) { span in
+                Result { try body(span) }
+            }
+
+            #elseif canImport(WinSDK)
+
+            return try handle.withExtendedAttributesList { listView in
+                Result {
+                    if let entry = listView.first(where: { name.matchesWindowsName($0.name) }) {
+                        return try body(entry.value)
+                    }
+                    return try body(nil)
+                }
+            }
+
+            #endif
+
+        }
+
+        return try bodyResult.get()
+
+        #else
+
+        throw PlatformError(lowLevelError: .init(kind: .unsupported), operation: .fetchMeta(path))
+
+        #endif
+
+    }
+
+
     /// Sets the value of an extended attribute of the item referred to by this handle, creating or replacing it.
     /// - Parameters:
     ///   - name: The name of the extended attribute.

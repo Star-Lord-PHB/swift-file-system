@@ -89,6 +89,138 @@ extension UnsafeSystemHandle {
         throw lastError
     }
 
+    // Reads every extended attribute of the item into a temporary `ULONG`-aligned buffer (starting on the stack)
+    // and passes a `WindowsRawExtendedAttributeList.View` to `body`.
+    package func withExtendedAttributesList<R: ~Copyable>(
+        _ body: (WindowsRawExtendedAttributeList.View) -> R
+    ) throws(LowLevelError) -> R {
+
+        let initialUlongCount = 128 // 512 bytes, ULONG-aligned
+        var lastError = LowLevelError(kind: .insufficientBuffer)
+
+        let fastAttempt = withUnsafeTemporaryAllocation(
+            of: ULONG.self,
+            capacity: initialUlongCount
+        ) { buf in
+
+            let byteCapacity = initialUlongCount * MemoryLayout<ULONG>.size
+            var bytesReturned = 0 as ULONG
+            do throws(LowLevelError) {
+                try execThrowingCFunction {
+                    QueryFileExtendedAttributes(
+                        unsafeRawHandle,
+                        buf.baseAddress!,
+                        ULONG(byteCapacity),
+                        &bytesReturned
+                    )
+                }
+            } catch {
+                if error.systemCode == .moreData
+                    || error.systemCode == .insufficientBuffer
+                    || error.systemCode == .badLength {
+                    return .failure(error.overridingKind(.insufficientBuffer))
+                }
+                if error.systemCode == .invalidFunction {
+                    return .failure(error.overridingKind(.unsupported))
+                }
+                return .failure(error)
+            }
+
+            guard bytesReturned > 0 else {
+                return .success(nil)
+            }
+
+            let view = WindowsRawExtendedAttributeList.View(
+                unsafeBasePtr: UnsafeRawPointer(buf.baseAddress!),
+                byteCount: Int(bytesReturned)
+            )
+            return .success(body(view))
+
+        } as Result<R?, LowLevelError>
+
+        switch consume fastAttempt {
+            case .success(.some(let result)):
+                return result
+            case .success(.none):
+                return body(WindowsRawExtendedAttributeList.View())
+            case .failure(let error):
+                guard error.kind == .insufficientBuffer else {
+                    throw error
+                }
+                lastError = error
+        }
+
+        var lastSize = ULONG(initialUlongCount * MemoryLayout<ULONG>.size)
+
+        for _ in 0 ..< 8 {
+
+            let reportedSize = ULONG(try extendedAttributesSize())
+            guard reportedSize > 0 else {
+                return body(WindowsRawExtendedAttributeList.View())
+            }
+            let doubled = min(lastSize * 2, 1 << 20)
+            let size = max(reportedSize, doubled)
+            lastSize = size
+
+            let ulongCount = (Int(size) + MemoryLayout<ULONG>.size - 1) / MemoryLayout<ULONG>.size
+            let attempt = withUnsafeTemporaryAllocation(
+                of: ULONG.self,
+                capacity: ulongCount
+            ) { buf in
+
+                let byteCapacity = ulongCount * MemoryLayout<ULONG>.size
+                var bytesReturned = 0 as ULONG
+                do throws(LowLevelError) {
+                    try execThrowingCFunction {
+                        QueryFileExtendedAttributes(
+                            unsafeRawHandle,
+                            buf.baseAddress!,
+                            ULONG(byteCapacity),
+                            &bytesReturned
+                        )
+                    }
+                } catch {
+                    if error.systemCode == .moreData
+                        || error.systemCode == .insufficientBuffer
+                        || error.systemCode == .badLength {
+                        return .failure(error.overridingKind(.insufficientBuffer))
+                    }
+                    if error.systemCode == .invalidFunction {
+                        return .failure(error.overridingKind(.unsupported))
+                    }
+                    return .failure(error)
+                }
+
+                guard bytesReturned > 0 else {
+                    return .success(nil)
+                }
+                
+                let view = WindowsRawExtendedAttributeList.View(
+                    unsafeBasePtr: UnsafeRawPointer(buf.baseAddress!),
+                    byteCount: Int(bytesReturned)
+                )
+                return .success(body(view))
+
+            } as Result<R?, LowLevelError>
+
+            switch consume attempt {
+                case .success(.some(let result)):
+                    return result
+                case .success(.none):
+                    return body(WindowsRawExtendedAttributeList.View())
+                case .failure(let error):
+                    guard error.kind == .insufficientBuffer else {
+                        throw error
+                    }
+                    lastError = error
+            }
+
+        }
+
+        throw lastError
+
+    }
+
     /// Writes a `FILE_FULL_EA_INFORMATION` chain to the item.
     ///
     /// - Parameter list: A view of the extended attribute chain to write. An empty view is a no-op.

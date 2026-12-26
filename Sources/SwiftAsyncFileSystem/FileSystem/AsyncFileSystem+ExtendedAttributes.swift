@@ -16,6 +16,23 @@ extension AsyncFileSystem {
     }
 
     @concurrent
+    public func withExtendedAttribute<R: ~Copyable>(
+        ofItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        followSymlink: Bool = true,
+        _ body: (RawSpan?) throws -> R
+    ) async throws -> R {
+        try await executor.runCancellable {
+            try fileSystem.withExtendedAttribute(
+                ofItemAt: path,
+                name: name,
+                followSymlink: followSymlink,
+                body
+            )
+        }.get(mappingCancellation: PlatformError.taskCancelled(operation: .fetchMeta(path)))
+    }
+
+    @concurrent
     public func setExtendedAttribute(
         forItemAt path: FilePath,
         name: PlatformExtendedAttributeName,

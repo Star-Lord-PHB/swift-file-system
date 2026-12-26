@@ -174,6 +174,28 @@ extension AsyncFileSystemAPITests.MetadataForwardingTests {
         #expect(try await asyncFileSystem.extendedAttribute(ofItemAt: link, name: beta, followSymlink: false) == nil)
         #expect(try await asyncFileSystem.extendedAttributes(ofItemAt: link, names: [beta], followSymlink: false).isEmpty)
 
+        // Verify withExtendedAttribute forwarding (present, absent, followSymlink, and closure error propagation).
+        struct ClosureError: Error, Equatable {}
+        let readViaClosure = try await asyncFileSystem.withExtendedAttribute(
+            ofItemAt: path,
+            name: beta
+        ) { span in
+            if let span { ByteBuffer(span) } else { nil }
+        } as ByteBuffer?
+        #expect(readViaClosure == betaValue)
+        let missingViaClosure = try await asyncFileSystem.withExtendedAttribute(
+            ofItemAt: link,
+            name: beta,
+            followSymlink: false
+        ) { $0 == nil }
+        #expect(missingViaClosure)
+
+        await #expect(throws: ClosureError.self) {
+            try await asyncFileSystem.withExtendedAttribute(ofItemAt: path, name: beta) { _ in
+                throw ClosureError()
+            }
+        }
+
     }
 
 }

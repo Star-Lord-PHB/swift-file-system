@@ -230,6 +230,19 @@ extension AsyncFileHandleAPITests.MetadataTests.ForwardingTests {
         try await handle.removeExtendedAttribute(named: alpha)
         #expect(try await handle.extendedAttribute(named: alpha) == nil)
 
+        struct ClosureError: Error, Equatable {}
+        let betaViaClosure = try await handle.withExtendedAttribute(named: beta) { span in
+            if let span { ByteBuffer(span) } else { nil }
+        } as ByteBuffer?
+        #expect(betaViaClosure == betaValue)
+        let alphaMissing = try await handle.withExtendedAttribute(named: alpha) { $0 == nil }
+        #expect(alphaMissing)
+        await #expect(throws: ClosureError.self) {
+            try await handle.withExtendedAttribute(named: beta) { _ in
+                throw ClosureError()
+            }
+        }
+
         try await handle.close()
 
     }
@@ -356,6 +369,21 @@ extension AsyncFileHandleAPITests.MetadataTests.ForwardingTests {
 
         await Support.expectPreCancelled {
             try await handle.extendedAttribute(named: .user("tag"))
+        }
+
+    }
+
+
+    @Test
+    func `Pre-cancelled withExtendedAttribute reports cancellation without running closure`() async throws {
+
+        let path = try workspace.makeFile(at: "file")
+        let handle = try await AsyncReadFileHandle(forFileAt: path)
+
+        await Support.expectPreCancelled {
+            try await handle.withExtendedAttribute(named: .user("tag")) { _ in
+                Issue.record("Closure must not execute when task is already cancelled")
+            }
         }
 
     }

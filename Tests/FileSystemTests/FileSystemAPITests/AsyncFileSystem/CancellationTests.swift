@@ -245,6 +245,21 @@ extension AsyncFileSystemAPITests.CancellationTests {
 
 
     @Test
+    func `Pre-cancelled withExtendedAttribute reports cancellation without running closure`() async throws {
+
+        let path = workspace.path("missing")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.withExtendedAttribute(ofItemAt: path, name: .user("tag")) { _ in
+                Issue.record("Closure must not execute when task is already cancelled")
+            }
+        }
+
+    }
+
+
+    @Test
     func `Pre-cancelled setExtendedAttribute reports cancellation`() async throws {
 
         let path = workspace.path("missing")

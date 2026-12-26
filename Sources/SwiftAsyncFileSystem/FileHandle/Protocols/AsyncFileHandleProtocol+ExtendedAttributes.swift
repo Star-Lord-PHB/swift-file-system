@@ -19,6 +19,35 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         }.getThrowingPlatformError(operation: .fetchMeta(path))
     }
 
+    /// Reads the value of an extended attribute of the item referred to by this handle into a temporary buffer and
+    /// passes it to a closure executed on the handle's executor.
+    /// - Parameters:
+    ///   - name: The name of the extended attribute.
+    ///   - body: A synchronous closure executed on the handle's executor that receives a `RawSpan` of the attribute
+    ///           value, or `nil` if the attribute does not exist on the item. The span is valid only for the
+    ///           duration of the closure call.
+    /// - Returns: The value returned by `body`.
+    ///
+    /// This method manages buffer sizing and retrying internally, avoiding heap allocation when the attribute value
+    /// is small. `body` is executed synchronously on the handle's executor once if reading succeeds (with `nil` when
+    /// the attribute is absent), and is not called if the task is cancelled before execution or the file system
+    /// operation fails.
+    ///
+    /// Errors from the file system operation or cancellation are thrown as ``PlatformError``; errors thrown by
+    /// `body` are propagated unchanged.
+    ///
+    /// - Note: On OpenBSD and on file systems that do not support extended attributes, this method throws a
+    ///         ``PlatformError`` with kind ``PlatformErrorKind/unsupported`` without invoking `body`.
+    @concurrent
+    public func withExtendedAttribute<R: ~Copyable>(
+        named name: PlatformExtendedAttributeName,
+        _ body: (RawSpan?) throws -> R
+    ) async throws -> R {
+        try await withSyncHandleAdapterInExecutor { adapter in
+            try adapter.withExtendedAttribute(named: name, body)
+        }.get(mappingCancellation: PlatformError.taskCancelled(operation: .fetchMeta(path)))
+    }
+
     /// Sets the value of an extended attribute of the item referred to by this handle, creating or replacing it.
     /// - Parameters:
     ///   - name: The name of the extended attribute.

@@ -105,11 +105,11 @@ extension AutoSynthesisAsyncFileHandleProtocol where Self: ~Copyable & ~Escapabl
 extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynthesisAsyncFileHandleProtocol {
 
     @concurrent
-    func withSyncHandleAdapterInExecutor<R: ~Copyable>(
-        _ task: (borrowing SyncHandleAdapter) throws(PlatformError) -> R
-    ) async -> AsyncFileSystemExecutor.Result<R, PlatformError> {
+    func withSyncHandleAdapterInExecutor<R: ~Copyable, E: Error>(
+        _ task: (borrowing SyncHandleAdapter) throws(E) -> R
+    ) async -> AsyncFileSystemExecutor.Result<R, E> {
         let adapter = SyncHandleAdapter(unsafeHandleContext: unsafeHandleContext, path: path)
-        return await executor.runCancellable { () throws(PlatformError) in
+        return await executor.runCancellable { () throws(E) in
             try task(adapter)
         }
     }

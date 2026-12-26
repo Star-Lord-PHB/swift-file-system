@@ -241,6 +241,39 @@ extension InternalFS {
         }
     }
 
+    // Reads the named extended attribute at `path` into a temporary buffer (retrying on growth) and passes a
+    // `RawSpan?` (`nil` if absent) to `body`.
+    package static func withExtendedAttribute<R: ~Copyable>(
+        forItemAt path: FilePath,
+        name: RawSpan,
+        namespace: FreeBSDExtattrNamespace,
+        followSymlink: Bool,
+        _ body: (RawSpan?) -> R
+    ) throws(LowLevelError) -> R {
+        try withValidatedXattrNameCString(name) { cName throws(LowLevelError) in
+            try withExtendedAttributeRetrying(
+                querySize: { () throws(LowLevelError) in
+                    try getExtendedAttributeSize(
+                        forItemAt: path,
+                        name: cName,
+                        namespace: namespace,
+                        followSymlink: followSymlink
+                    )
+                },
+                readInto: { buffer throws(LowLevelError) in
+                    try readExtendedAttribute(
+                        forItemAt: path,
+                        name: cName,
+                        namespace: namespace,
+                        into: buffer,
+                        followSymlink: followSymlink
+                    )
+                },
+                body
+            )
+        }
+    }
+
 }
 
 #endif

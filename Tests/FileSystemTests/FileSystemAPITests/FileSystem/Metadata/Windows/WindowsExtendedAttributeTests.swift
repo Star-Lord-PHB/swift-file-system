@@ -110,6 +110,16 @@ extension FileSystemAPITests.MetadataTests.WindowsExtendedAttributeTests {
         #expect(getErr?.kind == .invalidInput)
         #expect(getErr?.systemCode == nil)
 
+        var withBodyCalled = false
+        let withErr = #expect(throws: PlatformError.self) {
+            try fileSystem.withExtendedAttribute(ofItemAt: path, name: tooLong) { _ in
+                withBodyCalled = true
+            }
+        }
+        #expect(withErr?.kind == .invalidInput)
+        #expect(withErr?.systemCode == nil)
+        #expect(!withBodyCalled)
+
         let setErr = #expect(throws: PlatformError.self) {
             try fileSystem.setExtendedAttribute(forItemAt: path, name: tooLong, value: ByteBuffer([1]))
         }
@@ -220,6 +230,19 @@ extension FileSystemAPITests.MetadataTests.WindowsExtendedAttributeTests {
         }
         #expect(getErr?.kind == .permissionDenied)
 
+        var withBodyCalled = false
+        let withErr = #expect(throws: PlatformError.self) {
+            try fileSystem.withExtendedAttribute(
+                ofItemAt: path,
+                name: Self.alphaName,
+                followSymlink: false
+            ) { _ in
+                withBodyCalled = true
+            }
+        }
+        #expect(withErr?.kind == .permissionDenied)
+        #expect(!withBodyCalled)
+
         let listErr = #expect(throws: PlatformError.self) {
             _ = try fileSystem.extendedAttributeNames(ofItemAt: path, followSymlink: false)
         }
@@ -290,6 +313,14 @@ extension FileSystemAPITests.MetadataTests.WindowsExtendedAttributeTests {
                 followSymlink: false
             ) == seedValue
         )
+        let withValue = try fileSystem.withExtendedAttribute(
+            ofItemAt: path,
+            name: Self.alphaName,
+            followSymlink: false
+        ) { span in
+            if let span { ByteBuffer(span) } else { nil }
+        } as ByteBuffer?
+        #expect(withValue == seedValue)
         #expect(
             try fileSystem.extendedAttributeNames(ofItemAt: path, followSymlink: false)
                 == [Self.alphaName]

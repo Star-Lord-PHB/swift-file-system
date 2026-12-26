@@ -16,6 +16,68 @@ extension FileSystem {
     }
 
 
+    public func withExtendedAttribute<R: ~Copyable>(
+        ofItemAt path: FilePath,
+        name: PlatformExtendedAttributeName,
+        followSymlink: Bool = true,
+        _ body: (RawSpan?) throws -> R
+    ) throws -> R {
+
+        #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD) || canImport(WinSDK)
+
+        let bodyResult = try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
+
+            #if canImport(Darwin) || os(Linux) || os(Android)
+
+            return try InternalFS.withExtendedAttribute(
+                forItemAt: path,
+                name: name.rawBytes,
+                followSymlink: followSymlink
+            ) { span in
+                Result { try body(span) }
+            }
+
+            #elseif os(FreeBSD)
+
+            return try InternalFS.withExtendedAttribute(
+                forItemAt: path,
+                name: name.rawBytes,
+                namespace: name.freebsdNamespace,
+                followSymlink: followSymlink
+            ) { span in
+                Result { try body(span) }
+            }
+
+            #elseif canImport(WinSDK)
+
+            try name.validateWindowsName()
+            return try InternalFS.withExtendedAttributes(
+                forItemAt: path,
+                followSymlink: followSymlink
+            ) { listView in
+                Result {
+                    if let entry = listView.first(where: { name.matchesWindowsName($0.name) }) {
+                        return try body(entry.value)
+                    }
+                    return try body(nil)
+                }
+            }
+
+            #endif
+
+        }
+
+        return try bodyResult.get()
+
+        #else
+
+        throw PlatformError(lowLevelError: .init(kind: .unsupported), operation: .fetchMeta(path))
+
+        #endif
+
+    }
+
+
     public func setExtendedAttribute(
         forItemAt path: FilePath,
         name: PlatformExtendedAttributeName,

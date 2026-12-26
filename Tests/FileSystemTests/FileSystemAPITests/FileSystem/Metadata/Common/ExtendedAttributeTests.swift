@@ -79,6 +79,16 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
         #expect(getErr?.kind == .unsupported)
         #expect(getErr?.systemCode == nil)
 
+        var withBodyCalled = false
+        let withErr = #expect(throws: PlatformError.self) {
+            try fileSystem.withExtendedAttribute(ofItemAt: path, name: Self.alphaName) { _ in
+                withBodyCalled = true
+            }
+        }
+        #expect(withErr?.kind == .unsupported)
+        #expect(withErr?.systemCode == nil)
+        #expect(!withBodyCalled)
+
         let setErr = #expect(throws: PlatformError.self) {
             try fileSystem.setExtendedAttribute(forItemAt: path, name: Self.alphaName, value: ByteBuffer([1]))
         }
@@ -247,6 +257,20 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
         #expect(getErr?.kind == .notFound)
         #expect(getErr?.operation == .fetchMeta(missing))
 
+        var withBodyCalled = false
+        let withErr = #expect(throws: PlatformError.self) {
+            try fileSystem.withExtendedAttribute(
+                ofItemAt: missing,
+                name: Self.alphaName,
+                followSymlink: followSymlink
+            ) { _ in
+                withBodyCalled = true
+            }
+        }
+        #expect(withErr?.kind == .notFound)
+        #expect(withErr?.operation == .fetchMeta(missing))
+        #expect(!withBodyCalled)
+
         let setErr = #expect(throws: PlatformError.self) {
             try fileSystem.setExtendedAttribute(
                 forItemAt: missing,
@@ -312,6 +336,16 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             }
             #expect(getErr?.kind == .invalidInput)
             #expect(getErr?.systemCode == nil)
+
+            var withBodyCalled = false
+            let withErr = #expect(throws: PlatformError.self) {
+                try fileSystem.withExtendedAttribute(ofItemAt: path, name: invalid) { _ in
+                    withBodyCalled = true
+                }
+            }
+            #expect(withErr?.kind == .invalidInput)
+            #expect(withErr?.systemCode == nil)
+            #expect(!withBodyCalled)
 
             let setErr = #expect(throws: PlatformError.self) {
                 try fileSystem.setExtendedAttribute(forItemAt: path, name: invalid, value: ByteBuffer([1]))
@@ -482,6 +516,93 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
         #elseif canImport(WinSDK)
         #expect(try Support.captureWindowsExtendedAttributes(at: targetPath).isEmpty)
         #endif
+
+    }
+
+
+    @Test
+    func `withExtendedAttribute reads small, large, empty, and missing values and propagates closure errors`() throws {
+
+        struct ClosureError: Error, Equatable {
+            let tag: Int
+        }
+        struct NonCopyableResult: ~Copyable {
+            let bytes: [UInt8]
+        }
+
+        let path = try workspace.makeFile(at: "with-ea")
+        try Support.requireExtendedAttributesAvailable(at: path)
+
+        // Missing attribute invokes closure once with `nil`.
+        var callCount = 0
+        let missingResult = try fileSystem.withExtendedAttribute(ofItemAt: path, name: Self.alphaName) { span in
+            callCount += 1
+            return span == nil ? "absent" : "present"
+        }
+        #expect(callCount == 1)
+        #expect(missingResult == "absent")
+
+        // Small value (hits the stack fast path) with a ~Copyable return type.
+        let smallBytes = Array("small-ea-payload".utf8)
+        try fileSystem.setExtendedAttribute(forItemAt: path, name: Self.alphaName, value: ByteBuffer(smallBytes))
+        let nonCopyable = try fileSystem.withExtendedAttribute(
+            ofItemAt: path,
+            name: Self.alphaName
+        ) { span in
+            guard let span else { return NonCopyableResult(bytes: []) }
+            return NonCopyableResult(bytes: span.withUnsafeBytes { Array($0) })
+        }
+        #expect(nonCopyable.bytes == smallBytes)
+
+        // Large value exceeding the initial stack buffer exercises the resize/retry path.
+        let largeBytes = (0 ..< 2048).map { UInt8($0 & 0xFF) }
+        try fileSystem.setExtendedAttribute(forItemAt: path, name: Self.alphaName, value: ByteBuffer(largeBytes))
+        var copied = [UInt8]()
+        try fileSystem.withExtendedAttribute(ofItemAt: path, name: Self.alphaName) { span in
+            guard let span else { return }
+            copied = span.withUnsafeBytes { Array($0) }
+        }
+        #expect(copied == largeBytes)
+
+        #if !canImport(WinSDK)
+        // Empty value on POSIX passes a non-nil empty RawSpan (distinct from nil).
+        try fileSystem.setExtendedAttribute(forItemAt: path, name: Self.alphaName, value: ByteBuffer())
+        let emptyCount = try fileSystem.withExtendedAttribute(ofItemAt: path, name: Self.alphaName) { span in
+            span?.byteCount
+        }
+        #expect(emptyCount == 0)
+        #endif
+
+        // Symlink followSymlink: true vs false.
+        let link = try workspace.makeSymlink(at: "with-ea-link", pointingTo: path)
+        let followedPresent = try fileSystem.withExtendedAttribute(
+            ofItemAt: link,
+            name: Self.alphaName,
+            followSymlink: true
+        ) { $0 != nil }
+        let unfollowedPresent = try fileSystem.withExtendedAttribute(
+            ofItemAt: link,
+            name: Self.alphaName,
+            followSymlink: false
+        ) { $0 != nil }
+        #expect(followedPresent)
+        #expect(!unfollowedPresent)
+
+        // Custom error thrown by the closure propagates unchanged (not wrapped in PlatformError).
+        let customErr = #expect(throws: ClosureError.self) {
+            try fileSystem.withExtendedAttribute(ofItemAt: path, name: Self.alphaName) { _ in
+                throw ClosureError(tag: 42)
+            }
+        }
+        #expect(customErr == ClosureError(tag: 42))
+
+        // Even a LowLevelError thrown by the closure must propagate unchanged, not as PlatformError.
+        let lowLevelErr = #expect(throws: LowLevelError.self) {
+            try fileSystem.withExtendedAttribute(ofItemAt: path, name: Self.missingName) { _ in
+                throw LowLevelError(kind: .invalidInput)
+            }
+        }
+        #expect(lowLevelErr?.kind == .invalidInput)
 
     }
 

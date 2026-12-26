@@ -310,6 +310,25 @@ extension UnsafeSystemHandle {
         )
     }
 
+    // Reads the named extended attribute into a temporary buffer (retrying on growth) and passes a `RawSpan?`
+    // (`nil` if absent) to `body`.
+    package func withExtendedAttribute<R: ~Copyable>(
+        named name: RawSpan,
+        _ body: (RawSpan?) -> R
+    ) throws(LowLevelError) -> R {
+        try InternalFS.withValidatedXattrNameCString(name) { cName throws(LowLevelError) in
+            try InternalFS.withExtendedAttributeRetrying(
+                querySize: { () throws(LowLevelError) in
+                    try extendedAttributeSize(for: cName)
+                },
+                readInto: { buffer throws(LowLevelError) in
+                    try readExtendedAttribute(named: cName, into: buffer)
+                },
+                body
+            )
+        }
+    }
+
 }
 
 #endif

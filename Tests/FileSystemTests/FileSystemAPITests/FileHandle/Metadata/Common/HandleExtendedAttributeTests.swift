@@ -45,6 +45,15 @@ extension FileHandleAPITests.MetadataTests.HandleExtendedAttributeTests {
         }
         #expect(getErr?.kind == .unsupported)
 
+        var withBodyCalled = false
+        let withErr = #expect(throws: PlatformError.self) {
+            try handle.withExtendedAttribute(named: Self.alphaName) { _ in
+                withBodyCalled = true
+            }
+        }
+        #expect(withErr?.kind == .unsupported)
+        #expect(!withBodyCalled)
+
         let setErr = #expect(throws: PlatformError.self) {
             try handle.setExtendedAttribute(named: Self.alphaName, value: ByteBuffer([1]))
         }
@@ -189,6 +198,95 @@ extension FileHandleAPITests.MetadataTests.HandleExtendedAttributeTests {
         #expect(batchErr?.kind == .invalidInput)
 
         try handle.close()
+
+    }
+
+
+    @Test
+    func `withExtendedAttribute reads small, large, empty, and missing values across handles and propagates errors`() throws {
+
+        struct ClosureError: Error, Equatable {
+            let code: Int
+        }
+        struct NonCopyableBytes: ~Copyable {
+            let bytes: [UInt8]
+        }
+
+        let path = try workspace.makeFile(at: "handle-with-ea")
+        try Support.requireExtendedAttributesAvailable(at: path)
+
+        let handle = try ReadFileHandle(forFileAt: path)
+
+        // Missing attribute invokes closure with `nil`.
+        let absent = try handle.withExtendedAttribute(named: Self.alphaName) { span in
+            span == nil
+        }
+        #expect(absent)
+
+        // Small value (stack fast path) returning a ~Copyable type.
+        let smallBytes = Array("handle-small".utf8)
+        try handle.setExtendedAttribute(named: Self.alphaName, value: ByteBuffer(smallBytes))
+        let smallResult = try handle.withExtendedAttribute(named: Self.alphaName) { span in
+            guard let span else { return NonCopyableBytes(bytes: []) }
+            return NonCopyableBytes(bytes: span.withUnsafeBytes { Array($0) })
+        }
+        #expect(smallResult.bytes == smallBytes)
+
+        // Large value exceeding the initial stack buffer exercises resize/retry.
+        let largeBytes = (0 ..< 2048).map { UInt8(($0 * 7) & 0xFF) }
+        try handle.setExtendedAttribute(named: Self.alphaName, value: ByteBuffer(largeBytes))
+        let largeRead = try handle.withExtendedAttribute(named: Self.alphaName) { span in
+            span?.withUnsafeBytes { Array($0) }
+        }
+        #expect(largeRead == largeBytes)
+
+        #if !canImport(WinSDK)
+        try handle.setExtendedAttribute(named: Self.alphaName, value: ByteBuffer())
+        let emptyLen = try handle.withExtendedAttribute(named: Self.alphaName) { span in
+            span?.byteCount
+        }
+        #expect(emptyLen == 0)
+        #endif
+
+        // Invalid name fails with PlatformError without invoking closure.
+        var bodyCalled = false
+        let invalidErr = #expect(throws: PlatformError.self) {
+            try handle.withExtendedAttribute(named: .user("bad\0name")) { _ in
+                bodyCalled = true
+            }
+        }
+        #expect(invalidErr?.kind == .invalidInput)
+        #expect(!bodyCalled)
+
+        // Closure errors (both custom and LowLevelError) propagate unchanged.
+        let customErr = #expect(throws: ClosureError.self) {
+            try handle.withExtendedAttribute(named: Self.alphaName) { _ in
+                throw ClosureError(code: 99)
+            }
+        }
+        #expect(customErr == ClosureError(code: 99))
+
+        let lowLevelErr = #expect(throws: LowLevelError.self) {
+            try handle.withExtendedAttribute(named: Self.missingName) { _ in
+                throw LowLevelError(kind: .invalidInput)
+            }
+        }
+        #expect(lowLevelErr?.kind == .invalidInput)
+
+        // DirectoryHandle and sequentialReader share the same extension.
+        let dirPath = try workspace.makeDirectory(at: "handle-with-ea-dir")
+        let dirHandle = try DirectoryHandle(forDirAt: dirPath)
+        let dirBytes = Array("dir-span".utf8)
+        try dirHandle.setExtendedAttribute(named: Self.betaName, value: ByteBuffer(dirBytes))
+        let dirRead = try dirHandle.withExtendedAttribute(named: Self.betaName) { span in
+            span?.withUnsafeBytes { Array($0) }
+        }
+        #expect(dirRead == dirBytes)
+        try dirHandle.close()
+
+        let reader = handle.sequentialReader()
+        let readerPresent = try reader.withExtendedAttribute(named: Self.alphaName) { $0 != nil }
+        #expect(readerPresent)
 
     }
 

@@ -37,6 +37,22 @@ extension InternalFS {
         return list
     }
 
+    // Reads every extended attribute of the item at `path` into a temporary buffer and passes a view to `body`.
+    package static func withExtendedAttributes<R: ~Copyable>(
+        forItemAt path: FilePath,
+        followSymlink: Bool,
+        _ body: (WindowsRawExtendedAttributeList.View) -> R
+    ) throws(LowLevelError) -> R {
+        let handle = try UnsafeSystemHandle.win32CreateFile(
+            at: path,
+            access: .readExtendedAttrs,
+            flags: [.backupSemantics, followSymlink ? [] : .openReparsePoint]
+        )
+        let result = try handle.withExtendedAttributesList(body)
+        try handle.close()
+        return result
+    }
+
     // Writes a `FILE_FULL_EA_INFORMATION` chain to the item at `path`. An empty view is a no-op.
     package static func setExtendedAttributes(
         forItemAt path: FilePath,

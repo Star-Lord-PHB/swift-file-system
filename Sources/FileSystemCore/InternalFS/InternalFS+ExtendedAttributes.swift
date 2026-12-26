@@ -38,6 +38,125 @@ extension InternalFS {
         }
     }
 
+    // Reads an extended attribute into a temporary buffer (starting with a small stack buffer and retrying with
+    // larger buffers on growth) and passes a `RawSpan?` (`nil` if absent) to `body`.
+    internal static func withExtendedAttributeRetrying<R: ~Copyable>(
+        querySize: () throws(LowLevelError) -> Int,
+        readInto: (UnsafeMutableRawBufferPointer) throws(LowLevelError) -> Int,
+        _ body: (RawSpan?) -> R
+    ) throws(LowLevelError) -> R {
+
+        let initialStackSize = 512
+        var lastError = LowLevelError(kind: .insufficientBuffer)
+
+        let fastAttempt = withUnsafeTemporaryAllocation(
+            of: UInt8.self,
+            capacity: initialStackSize
+        ) { buf in
+
+            let rawBuf = UnsafeMutableRawBufferPointer(buf)
+            let bytesRead: Int
+            do throws(LowLevelError) {
+                bytesRead = try readInto(rawBuf)
+            } catch {
+                if error.kind == .extendedAttributeNotFound {
+                    return .success(nil)
+                }
+                return .failure(error)
+            }
+
+            #if os(FreeBSD)
+            // FreeBSD's extattr_get_* silently truncates when the buffer is too small instead of failing with ERANGE,
+            // so a completely filled buffer must fall back to querying the size and retrying.
+            if bytesRead == initialStackSize {
+                return .failure(LowLevelError(kind: .insufficientBuffer))
+            }
+            #endif
+
+            let span = RawSpan(_unsafeBytes: UnsafeRawBufferPointer(start: rawBuf.baseAddress, count: bytesRead))
+            return .success(body(span))
+
+        } as Result<R?, LowLevelError>
+
+        switch consume fastAttempt {
+            case .success(.some(let result)):
+                return result
+            case .success(.none):
+                return body(nil)
+            case .failure(let error):
+                guard error.kind == .insufficientBuffer else {
+                    throw error
+                }
+                lastError = error
+        }
+
+        var lastSize = initialStackSize
+
+        for _ in 0 ..< 8 {
+
+            let reportedSize: Int
+            do throws(LowLevelError) {
+                reportedSize = try querySize()
+            } catch {
+                if error.kind == .extendedAttributeNotFound {
+                    return body(nil)
+                }
+                throw error
+            }
+            guard reportedSize > 0 else {
+                return body(RawSpan())
+            }
+
+            #if os(FreeBSD)
+            let minSize = reportedSize + 1
+            #else
+            let minSize = reportedSize
+            #endif
+            let doubled = min(lastSize * 2, 1 << 26)
+            let size = max(minSize, doubled)
+            lastSize = size
+
+            let attempt = withUnsafeTemporaryAllocation(
+                of: UInt8.self,
+                capacity: size
+            ) { buf in
+                let rawBuf = UnsafeMutableRawBufferPointer(buf)
+                let bytesRead: Int
+                do throws(LowLevelError) {
+                    bytesRead = try readInto(rawBuf)
+                } catch {
+                    if error.kind == .extendedAttributeNotFound {
+                        return .success(nil)
+                    }
+                    return .failure(error)
+                }
+                #if os(FreeBSD)
+                if bytesRead == size {
+                    return .failure(LowLevelError(kind: .insufficientBuffer))
+                }
+                #endif
+                let span = RawSpan(_unsafeBytes: UnsafeRawBufferPointer(start: rawBuf.baseAddress, count: bytesRead))
+                return .success(body(span))
+            } as Result<R?, LowLevelError>
+
+            switch consume attempt {
+                case .success(.some(let result)):
+                    return result
+                case .success(.none):
+                    return body(nil)
+                case .failure(let error):
+                    guard error.kind == .insufficientBuffer else {
+                        throw error
+                    }
+                    lastError = error
+            }
+
+        }
+
+        throw lastError
+
+    }
+
     // Queries the value size, allocates a `ByteBuffer`, and retries up to 8 rounds if the attribute grows between calls.
     // Returns `nil` when the attribute does not exist (`.extendedAttributeNotFound`).
     package static func readExtendedAttributeRetrying(
