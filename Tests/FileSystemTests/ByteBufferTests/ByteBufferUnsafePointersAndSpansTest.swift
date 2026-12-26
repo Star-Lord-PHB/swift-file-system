@@ -17,6 +17,27 @@ extension ByteBufferTest {
 extension ByteBufferTest.UnsafePointersAndSpans {
 
     @Test
+    func `RawSpan initializer copies empty and non-empty spans independently`() {
+
+        let empty = ByteBuffer(RawSpan())
+        #expect(empty.isEmpty)
+        #expect(empty.count == 0)
+        #expect(empty.capacity == 0)
+
+        var source = ByteBuffer([0x10, 0x20, 0x30, 0x40, 0x50] as [UInt8])
+        let fullCopy = ByteBuffer(source.bytes)
+        let sliceCopy = ByteBuffer(source.bytes.extracting(1 ..< 4))
+
+        source[0] = 0xFF
+        source[2] = 0xEE
+
+        ByteBufferTest.expectBytes(fullCopy, equals: [0x10, 0x20, 0x30, 0x40, 0x50])
+        ByteBufferTest.expectBytes(sliceCopy, equals: [0x20, 0x30, 0x40])
+
+    }
+
+
+    @Test
     func `Unsafe scoped pointer exposes readable bytes`() {
 
         let expected = ByteBufferTest.sequentialBytes(count: 16)

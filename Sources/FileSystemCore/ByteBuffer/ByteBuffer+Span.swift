@@ -63,6 +63,24 @@ extension ByteBuffer {
 
 extension ByteBuffer {
 
+    /// Creates a `ByteBuffer` by copying the bytes from a `RawSpan`.
+    /// - Parameter bytes: The raw bytes to copy into the new buffer.
+    @inlinable
+    public init(_ bytes: RawSpan) {
+        let count = bytes.byteCount
+        self.storage = Storage(capacity: count)
+        self._count = count
+        self.startOffsetInStorage = 0
+        if count > 0 {
+            bytes.withUnsafeBytes { src in
+                if let srcBase = src.baseAddress, let dstBase = storage.baseAddress {
+                    dstBase.copyMemory(from: srcBase, byteCount: count)
+                }
+            }
+        }
+    }
+
+
     @inlinable
     public init<E: Error>(rawCapacity: Int, initializingWith outputSpanInitializer: (inout OutputRawSpan) throws(E) -> Void) throws(E) {
         self.storage = Storage(capacity: rawCapacity)
