@@ -176,7 +176,7 @@ extension CopyItemHandler {
 
         var requiredAccessArrForMetadataWrite = [] as [WindowsAccessMask]
         if !srcMetadata.membersToWrite.isDisjoint(with: [.attributes, .timestamps]) { requiredAccessArrForMetadataWrite.append(.writeAttributes) }
-        if srcMetadata.extendedAttributes != nil { requiredAccessArrForMetadataWrite.append(.writeExtendedAttrs) }
+        if !srcMetadata.extendedAttributes.isEmpty { requiredAccessArrForMetadataWrite.append(.writeExtendedAttrs) }
         let requiredAccessForMetadataWrite = requiredAccessArrForMetadataWrite.reduce(WindowsAccessMask()) { $0.union($1) }
 
         var handle: UnsafeSystemHandle

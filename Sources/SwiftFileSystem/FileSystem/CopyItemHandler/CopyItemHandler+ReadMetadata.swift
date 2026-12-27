@@ -110,9 +110,8 @@ extension CopyItemHandler {
                 case .none: return nil
             }
         }
-        /// The extended attributes of the item. Only read when they are to be copied, and `nil` as well when the
-        /// item has none.
-        let extendedAttributes: WindowsOpaqueExtendedAttributeList?
+        /// The extended attributes of the item. Empty when not selected, not read, or the item has none.
+        let extendedAttributes: WindowsRawExtendedAttributeList
         #else
         /// The mode of the source with its special bits, when ``MetadataCopyOptions/permissions``
         /// is selected.
@@ -136,7 +135,7 @@ extension CopyItemHandler {
             #if canImport(WinSDK)
             self.securityDescriptor = nil
             self.ownership = .init()
-            self.extendedAttributes = nil
+            self.extendedAttributes = .init()
             #elseif os(Linux) || os(Android)
             self.attributes = nil
             #endif
@@ -158,13 +157,13 @@ extension CopyItemHandler {
             basicInfo: BasicInfo,
             securityDescriptor: consuming WindowsRawSecurityDescriptor?,
             ownership: WindowsOwnership,
-            extendedAttributes: consuming WindowsOpaqueExtendedAttributeList?,
+            extendedAttributes: consuming WindowsRawExtendedAttributeList,
             membersToWrite: MetadataCopyOptions
         ) {
             self.basicInfo = basicInfo
             self.securityDescriptor = membersToWrite.contains(.permissions) ? securityDescriptor : nil
             self.ownership = membersToWrite.contains(.ownership) ? ownership : .init()
-            self.extendedAttributes = membersToWrite.contains(.extendedAttributes) ? extendedAttributes : nil
+            self.extendedAttributes = membersToWrite.contains(.extendedAttributes) ? extendedAttributes : .init()
             self.membersToWrite = membersToWrite
         }
         #endif
