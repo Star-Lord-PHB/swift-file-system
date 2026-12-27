@@ -38,7 +38,7 @@ struct PositionalHandleAccessor
     @discardableResult
     @_lifetime(self: copy self)
     mutating func seek(to offset: Int64, relativeTo origin: SeekOrigin = .beginning) throws(PlatformError) -> Int64 {
-        let newOffset = try catchLowLevelError(operation: .seekHandle(originalPath: path)) { () throws(LowLevelError) in
+        let newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path)) { () throws(LowLevelError) in
             switch origin {
             case .current:
                 try UnsafeHandleContext.View.trySeek(from: self.currentOffset, by: offset)
@@ -58,7 +58,7 @@ struct PositionalHandleAccessor
     @_lifetime(self: copy self)
     @_lifetime(buffer: copy buffer)
     mutating func read(into buffer: inout MutableRawSpan) throws(PlatformError) -> Int64 {
-        try catchLowLevelError(operation: .readHandle(originalPath: path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .readHandle(openedPath: path)) { () throws(LowLevelError) in
             do throws(LowLevelError) {
                 let currentOffset = self.currentOffset
                 let bytesRead = try context.withUnsafeSystemHandle { (handle) throws(LowLevelError) in
@@ -79,7 +79,7 @@ struct PositionalHandleAccessor
     @discardableResult
     @_lifetime(self: copy self)
     mutating func write(_ buffer: RawSpan) throws(PlatformError) -> Int64 {
-        try catchLowLevelError(operation: .writeHandle(originalPath: path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .writeHandle(openedPath: path)) { () throws(LowLevelError) in
             let currentOffset = self.currentOffset
             let bytesWritten = try context.withUnsafeSystemHandle { (handle) throws(LowLevelError) in
                 try handle.pwrite(contentsOf: buffer, to: currentOffset)

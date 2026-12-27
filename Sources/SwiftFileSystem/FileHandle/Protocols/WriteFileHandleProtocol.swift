@@ -20,7 +20,7 @@ public protocol PersistentFileHandleProtocol: ~Copyable, ~Escapable, FileHandleP
 
 extension PersistentFileHandleProtocol where Self: ~Copyable & ~Escapable & SystemHandleSupportedFileHandleProtocol {
     public func synchronize() throws(PlatformError) {
-        try withUnsafeSystemHandle(operation: .syncHandle(originalPath: path)) { (handle) throws(LowLevelError) in
+        try withUnsafeSystemHandle(operation: .syncHandle(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.fsync()
         }
     }
@@ -39,7 +39,7 @@ public protocol ResizableFileHandleProtocol: ~Copyable, ~Escapable, FileHandlePr
 extension ResizableFileHandleProtocol where Self: ~Copyable & ~Escapable & SystemHandleSupportedFileHandleProtocol {
 
     public func resize(to size: Int64) throws(PlatformError) {
-        return try withUnsafeSystemHandle(operation: .resizeHandle(originalPath: path)) { (handle) throws(LowLevelError) in
+        return try withUnsafeSystemHandle(operation: .resizeHandle(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.truncate(to: size)
         }
     }
@@ -87,10 +87,10 @@ extension PositionalWriteFileHandleProtocol where Self: ~Copyable & ~Escapable &
         // A negative OVERLAPPED offset is the append-at-end sentinel for WriteFile; reject it up
         // front like POSIX pwrite reports EINVAL instead of silently appending.
         guard offset >= 0 else {
-            throw .init(lowLevelError: .init(kind: .invalidInput), operation: .writeHandle(originalPath: path))
+            throw .init(lowLevelError: .init(kind: .invalidInput), operation: .writeHandle(openedPath: path))
         }
         #endif
-        return try self.withUnsafeSystemHandle(operation: .writeHandle(originalPath: path)) { handle throws(LowLevelError) in
+        return try self.withUnsafeSystemHandle(operation: .writeHandle(openedPath: path)) { handle throws(LowLevelError) in
             try handle.pwrite(contentsOf: buffer, to: offset)
         }
     }
@@ -130,7 +130,7 @@ extension SequentialWriteFileHandleProtocol where Self: ~Copyable & ~Escapable &
 
     @discardableResult
     public func write(_ bytes: RawSpan) throws(PlatformError) -> Int64 {
-        return try self.withUnsafeSystemHandle(operation: .writeHandle(originalPath: path)) { handle throws(LowLevelError) in
+        return try self.withUnsafeSystemHandle(operation: .writeHandle(openedPath: path)) { handle throws(LowLevelError) in
             try handle.write(contentsOf: bytes)
         }
     }

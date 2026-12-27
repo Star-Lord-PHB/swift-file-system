@@ -255,7 +255,7 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             )
         }
         #expect(getErr?.kind == .notFound)
-        #expect(getErr?.operation == .fetchMeta(missing))
+        #expect(getErr?.operation == .fetchExtendedAttribute(missing, attributeName: Self.alphaName))
 
         var withBodyCalled = false
         let withErr = #expect(throws: PlatformError.self) {
@@ -268,7 +268,7 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             }
         }
         #expect(withErr?.kind == .notFound)
-        #expect(withErr?.operation == .fetchMeta(missing))
+        #expect(withErr?.operation == .fetchExtendedAttribute(missing, attributeName: Self.alphaName))
         #expect(!withBodyCalled)
 
         let setErr = #expect(throws: PlatformError.self) {
@@ -280,7 +280,7 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             )
         }
         #expect(setErr?.kind == .notFound)
-        #expect(setErr?.operation == .setMeta(missing))
+        #expect(setErr?.operation == .setExtendedAttribute(missing, attributeName: Self.alphaName))
 
         let removeErr = #expect(throws: PlatformError.self) {
             try fileSystem.removeExtendedAttribute(
@@ -290,19 +290,19 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             )
         }
         #expect(removeErr?.kind == .notFound)
-        #expect(removeErr?.operation == .setMeta(missing))
+        #expect(removeErr?.operation == .removeExtendedAttribute(missing, attributeName: Self.alphaName))
 
         let listErr = #expect(throws: PlatformError.self) {
             _ = try fileSystem.extendedAttributeNames(ofItemAt: missing, followSymlink: followSymlink)
         }
         #expect(listErr?.kind == .notFound)
-        #expect(listErr?.operation == .fetchMeta(missing))
+        #expect(listErr?.operation == .listExtendedAttributeNames(missing))
 
         let allErr = #expect(throws: PlatformError.self) {
             _ = try fileSystem.extendedAttributes(ofItemAt: missing, followSymlink: followSymlink)
         }
         #expect(allErr?.kind == .notFound)
-        #expect(allErr?.operation == .fetchMeta(missing))
+        #expect(allErr?.operation == .fetchExtendedAttributes(missing))
 
         let batchErr = #expect(throws: PlatformError.self) {
             _ = try fileSystem.extendedAttributes(
@@ -312,7 +312,7 @@ extension FileSystemAPITests.MetadataTests.ExtendedAttributeTests {
             )
         }
         #expect(batchErr?.kind == .notFound)
-        #expect(batchErr?.operation == .fetchMeta(missing))
+        #expect(batchErr?.operation == .fetchExtendedAttributes(missing))
 
     }
 

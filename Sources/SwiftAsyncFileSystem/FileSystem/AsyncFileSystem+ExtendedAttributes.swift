@@ -12,7 +12,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> ByteBuffer? {
         try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.extendedAttribute(ofItemAt: path, name: name, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchMeta(path))
+        }.getThrowingPlatformError(operation: .fetchExtendedAttribute(path, attributeName: name))
     }
 
     @concurrent
@@ -29,7 +29,7 @@ extension AsyncFileSystem {
                 followSymlink: followSymlink,
                 body
             )
-        }.get(mappingCancellation: PlatformError.taskCancelled(operation: .fetchMeta(path)))
+        }.get(mappingCancellation: PlatformError.taskCancelled(operation: .fetchExtendedAttribute(path, attributeName: name)))
     }
 
     @concurrent
@@ -46,7 +46,7 @@ extension AsyncFileSystem {
                 value: value,
                 followSymlink: followSymlink
             )
-        }.getThrowingPlatformError(operation: .setMeta(path))
+        }.getThrowingPlatformError(operation: .setExtendedAttribute(path, attributeName: name))
     }
 
     @concurrent
@@ -57,7 +57,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) {
         try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.removeExtendedAttribute(forItemAt: path, name: name, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setMeta(path))
+        }.getThrowingPlatformError(operation: .removeExtendedAttribute(path, attributeName: name))
     }
 
     @concurrent
@@ -68,7 +68,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> [PlatformExtendedAttributeName] {
         try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.extendedAttributeNames(ofItemAt: path, scope: scope, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchMeta(path))
+        }.getThrowingPlatformError(operation: .listExtendedAttributeNames(path))
     }
 
     @concurrent
@@ -79,7 +79,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer] {
         try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.extendedAttributes(ofItemAt: path, scope: scope, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchMeta(path))
+        }.getThrowingPlatformError(operation: .fetchExtendedAttributes(path))
     }
 
     @concurrent
@@ -90,7 +90,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer] {
         try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.extendedAttributes(ofItemAt: path, names: names, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchMeta(path))
+        }.getThrowingPlatformError(operation: .fetchExtendedAttributes(path))
     }
 
 }

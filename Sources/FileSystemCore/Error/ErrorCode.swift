@@ -82,9 +82,13 @@ extension SystemErrorCode {
 
         guard size > 0, let buffer else { return nil }
 
-        let message = String(decodingCString: buffer, as: UTF16.self)
+        var message = String(decodingCString: buffer, as: UTF16.self)
 
         LocalFree(buffer)
+
+        while let last = message.unicodeScalars.last, last == "\r" || last == "\n" {
+            message.unicodeScalars.removeLast()
+        }
 
         return message
 

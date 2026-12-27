@@ -109,7 +109,7 @@ public struct AsyncAppendHandle
         let path = self.path
         var context = Optional.some(self.context)
         return try await executor.run { () throws(PlatformError) in
-            try catchLowLevelError(operation: .closeHandle(originalPath: path)) { () throws(LowLevelError) in
+            try catchLowLevelError(operation: .closeHandle(openedPath: path)) { () throws(LowLevelError) in
                 let handle = context.take()!
                 try handle.close()
             }
@@ -131,7 +131,7 @@ public struct AsyncAppendHandle
                 try sysHandle.write(contentsOf: buffer)
             }
         }
-        .getThrowingPlatformError(operation: .writeHandle(originalPath: path))
+        .getThrowingPlatformError(operation: .writeHandle(openedPath: path))
     }
 
 }

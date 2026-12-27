@@ -14,7 +14,7 @@ extension AsyncFileSystem {
     public func info(ofItemAt path: FilePath, followSymlink: Bool = true) async throws(PlatformError) -> FileInfo {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.info(ofItemAt: path, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchMeta(path))
+        }.getThrowingPlatformError(operation: .fetchFileInfo(path))
     }
 
 
@@ -34,7 +34,7 @@ extension AsyncFileSystem {
                 creation: creation,
                 followSymlink: followSymlink
             )
-        }.getThrowingPlatformError(operation: .setMeta(path))
+        }.getThrowingPlatformError(operation: .setTimes(path))
     }
 
 
@@ -46,7 +46,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setAttributes(forItemAt: path, attributes: attributes, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setMeta(path))
+        }.getThrowingPlatformError(operation: .setAttributes(path))
     }
 
 
@@ -56,7 +56,7 @@ extension AsyncFileSystem {
     public func inodeFlags(ofItemAt path: FilePath, followSymlink: Bool = true) async throws(PlatformError) -> LinuxInodeFlags {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.inodeFlags(ofItemAt: path, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchMeta(path))
+        }.getThrowingPlatformError(operation: .fetchInodeFlags(path))
     }
 
 
@@ -64,7 +64,7 @@ extension AsyncFileSystem {
     public func setInodeFlags(forItemAt path: FilePath, flags: LinuxInodeFlags, followSymlink: Bool = true) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setInodeFlags(forItemAt: path, flags: flags, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setMeta(path))
+        }.getThrowingPlatformError(operation: .setInodeFlags(path))
     }
 
     #endif

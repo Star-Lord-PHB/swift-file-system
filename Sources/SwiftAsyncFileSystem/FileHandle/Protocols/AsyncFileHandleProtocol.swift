@@ -121,7 +121,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.info()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchFileInfo(openedPath: path))
     }
 
 
@@ -131,7 +131,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.type()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchFileKind(openedPath: path))
     }
 
 
@@ -146,7 +146,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.times()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchTimes(openedPath: path))
     }
 
 
@@ -169,7 +169,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setTimes(access: access, modification: modification, creation: creation)
         }
-        .getThrowingPlatformError(operation: .setMeta(path))
+        .getThrowingPlatformError(operation: .setTimes(openedPath: path))
     }
 
 
@@ -179,7 +179,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.attributes()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchAttributes(openedPath: path))
     }
 
 
@@ -190,7 +190,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setAttributes(attributes)
         }
-        .getThrowingPlatformError(operation: .setMeta(path))
+        .getThrowingPlatformError(operation: .setAttributes(openedPath: path))
     }
 
 
@@ -201,7 +201,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.inodeFlags()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchInodeFlags(openedPath: path))
     }
 
 
@@ -212,7 +212,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setInodeFlags(flags)
         }
-        .getThrowingPlatformError(operation: .setMeta(path))
+        .getThrowingPlatformError(operation: .setInodeFlags(openedPath: path))
     }
     #endif
 
@@ -228,7 +228,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.securityInfo(querying: members)
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchSecurityInfo(openedPath: path))
     }
 
 
@@ -241,7 +241,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setSecurityInfo(request)
         }
-        .getThrowingPlatformError(operation: .setMeta(path))
+        .getThrowingPlatformError(operation: .setSecurityInfo(openedPath: path))
     }
     #else
 
@@ -251,7 +251,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.posixPermissions()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchPosixPermissions(openedPath: path))
     }
 
 
@@ -262,7 +262,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setPosixPermissions(permissions)
         }
-        .getThrowingPlatformError(operation: .setMeta(path))
+        .getThrowingPlatformError(operation: .setPosixPermissions(openedPath: path))
     }
 
     #endif
@@ -274,7 +274,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.owner()
         }
-        .getThrowingPlatformError(operation: .fetchMeta(path))
+        .getThrowingPlatformError(operation: .fetchOwner(openedPath: path))
     }
 
 
@@ -287,7 +287,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.setOwner(owner: owner, group: group)
         }
-        .getThrowingPlatformError(operation: .setMeta(path))
+        .getThrowingPlatformError(operation: .setOwner(openedPath: path))
     }
 
 }

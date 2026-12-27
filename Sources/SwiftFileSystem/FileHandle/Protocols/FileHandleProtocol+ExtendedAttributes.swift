@@ -15,14 +15,14 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) -> ByteBuffer? {
 
         #if canImport(WinSDK)
-        try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchExtendedAttribute(openedPath: path, attributeName: name)) { () throws(LowLevelError) in
             try name.validateWindowsName()
         }
         #endif
 
         return try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchMeta(path)
+            operation: .fetchExtendedAttribute(openedPath: path, attributeName: name)
         ) { handle throws(LowLevelError) in
             try Self.readSingleExtendedAttribute(from: handle, name: name)
         }
@@ -55,14 +55,14 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD) || canImport(WinSDK)
 
         #if canImport(WinSDK)
-        try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchExtendedAttribute(openedPath: path, attributeName: name)) { () throws(LowLevelError) in
             try name.validateWindowsName()
         }
         #endif
 
         let bodyResult = try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchMeta(path)
+            operation: .fetchExtendedAttribute(openedPath: path, attributeName: name)
         ) { handle throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android)
@@ -96,7 +96,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         #else
 
-        throw PlatformError(lowLevelError: .init(kind: .unsupported), operation: .fetchMeta(path))
+        throw PlatformError(lowLevelError: .init(kind: .unsupported), operation: .fetchExtendedAttribute(openedPath: path, attributeName: name))
 
         #endif
 
@@ -121,7 +121,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) {
 
         #if canImport(WinSDK)
-        try catchLowLevelError(operation: .setMeta(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .setExtendedAttribute(openedPath: path, attributeName: name)) { () throws(LowLevelError) in
             try name.validateWindowsName()
             guard value.byteCount > 0 else {
                 throw .init(kind: .unsupported)
@@ -131,7 +131,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .writeExtendedAttrs,
-            operation: .setMeta(path)
+            operation: .setExtendedAttribute(openedPath: path, attributeName: name)
         ) { handle throws(LowLevelError) in
             #if canImport(Darwin) || os(Linux) || os(Android)
             try handle.setExtendedAttribute(named: name.rawBytes, value: value)
@@ -171,14 +171,14 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) {
 
         #if canImport(WinSDK)
-        try catchLowLevelError(operation: .setMeta(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .removeExtendedAttribute(openedPath: path, attributeName: name)) { () throws(LowLevelError) in
             try name.validateWindowsName()
         }
         #endif
 
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .writeExtendedAttrs,
-            operation: .setMeta(path)
+            operation: .removeExtendedAttribute(openedPath: path, attributeName: name)
         ) { handle throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android)
@@ -222,7 +222,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) -> [PlatformExtendedAttributeName] {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchMeta(path)
+            operation: .listExtendedAttributeNames(openedPath: path)
         ) { handle throws(LowLevelError) in
             try Self.listExtendedAttributeNames(from: handle, scope: scope)
         }
@@ -239,7 +239,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchMeta(path)
+            operation: .fetchExtendedAttributes(openedPath: path)
         ) { handle throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
@@ -290,7 +290,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         return try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchMeta(path)
+            operation: .fetchExtendedAttributes(openedPath: path)
         ) { handle throws(LowLevelError) in
             var seen = Set<PlatformExtendedAttributeName>()
             var result = [PlatformExtendedAttributeName: ByteBuffer]()
@@ -309,7 +309,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         guard let first = iterator.next() else {
             return [:]
         }
-        let requested = try catchLowLevelError(operation: .fetchMeta(path)) { () throws(LowLevelError) in
+        let requested = try catchLowLevelError(operation: .fetchExtendedAttributes(openedPath: path)) { () throws(LowLevelError) in
             var result = Set<PlatformExtendedAttributeName>()
             try first.validateWindowsName()
             result.insert(first)
@@ -322,7 +322,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         return try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchMeta(path)
+            operation: .fetchExtendedAttributes(openedPath: path)
         ) { handle throws(LowLevelError) in
             let list = try handle.extendedAttributes()
             var result = [PlatformExtendedAttributeName: ByteBuffer]()
@@ -337,7 +337,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         #else
 
-        throw .init(lowLevelError: .init(kind: .unsupported), operation: .fetchMeta(path))
+        throw .init(lowLevelError: .init(kind: .unsupported), operation: .fetchExtendedAttributes(openedPath: path))
 
         #endif
 

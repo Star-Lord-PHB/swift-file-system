@@ -44,7 +44,7 @@ public struct AsyncDirectoryHandle
         let path = self.path
         var context = Optional.some(self.context)
         return try await executor.run { () throws(PlatformError) in
-            try catchLowLevelError(operation: .closeHandle(originalPath: path)) { () throws(LowLevelError) in
+            try catchLowLevelError(operation: .closeHandle(openedPath: path)) { () throws(LowLevelError) in
                 let handle = context.take()!
                 try handle.close()
             }

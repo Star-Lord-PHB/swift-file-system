@@ -67,7 +67,7 @@ extension PlatformTypesAPITests.ErrorTests.PlatformErrorTests {
         let error = PlatformError(
             error: SampleUnderlyingError(),
             kind: .unsupported,
-            operation: .fetchMeta("file")
+            operation: .fetchFileInfo("file")
         )
 
         #expect(error.systemCode == nil)
@@ -90,19 +90,117 @@ extension PlatformTypesAPITests.ErrorTests.PlatformErrorTests {
 
 
     @Test
-    func `Custom operation names compare by their text`() {
+    func `Operation names and field labels compare by their text`() {
 
-        let literalName: PlatformError.CustomOperationName = "syncVolume"
-        let describedName = PlatformError.CustomOperationName(
-            name: "syncVolume",
-            description: { "Sync the volume" }
-        )
-        let otherName: PlatformError.CustomOperationName = "trimVolume"
+        let literalName: PlatformError.Operation.Name = "syncVolume"
+        let explicitName = PlatformError.Operation.Name("syncVolume")
+        let otherName: PlatformError.Operation.Name = "trimVolume"
 
-        #expect(literalName == describedName)
-        #expect(literalName.hashValue == describedName.hashValue)
+        #expect(literalName == explicitName)
+        #expect(literalName.hashValue == explicitName.hashValue)
         #expect(literalName != otherName)
-        #expect(PlatformError.Operation.custom(name: literalName) == .custom(name: describedName))
+        #expect(literalName.description == "syncVolume")
+
+        let literalLabel: PlatformError.Operation.FieldLabel = "volumePath"
+        let explicitLabel = PlatformError.Operation.FieldLabel("volumePath")
+        let otherLabel: PlatformError.Operation.FieldLabel = "devicePath"
+
+        #expect(literalLabel == explicitLabel)
+        #expect(literalLabel.hashValue == explicitLabel.hashValue)
+        #expect(literalLabel != otherLabel)
+        #expect(literalLabel.description == "volumePath")
+
+    }
+
+
+    @Test
+    func `Operation exposes structured fields and typed accessors`() {
+
+        let op = PlatformError.Operation(
+            name: "syncVolume",
+            fields: [
+                .init("volumePath", .path("/Volumes/Data")),
+                .init("tag", .string("nightly")),
+                .init("offset", .int(-16)),
+                .init("size", .uint(4096)),
+                .init("force", .bool(true)),
+            ]
+        )
+
+        #expect(op.name == "syncVolume")
+        #expect(op.fields.count == 5)
+        #expect(op["volumePath"]?.pathValue == "/Volumes/Data")
+        #expect(op["volumePath"]?.stringValue == nil)
+        #expect(op["tag"]?.stringValue == "nightly")
+        #expect(op["tag"]?.pathValue == nil)
+        #expect(op["offset"]?.intValue == -16)
+        #expect(op["offset"]?.uintValue == nil)
+        #expect(op["size"]?.uintValue == 4096)
+        #expect(op["size"]?.intValue == nil)
+        #expect(op["force"]?.boolValue == true)
+        #expect(op["missing"] == nil)
+
+        let sameOp = PlatformError.Operation(name: "syncVolume", fields: op.fields)
+        let reorderedOp = PlatformError.Operation(name: "syncVolume", fields: Array(op.fields.reversed()))
+        #expect(op == sameOp)
+        #expect(op.hashValue == sameOp.hashValue)
+        #expect(op != reorderedOp)
+
+    }
+
+
+    @Test
+    func `Operation formats description according to field shape`() {
+
+        let notesPath = FilePath("/tmp/notes.txt")
+        let linkPath = FilePath("/tmp/link")
+        let targetPath = FilePath("/tmp/target")
+
+        let noFieldOp = PlatformError.Operation.queryHomeDir
+        #expect(noFieldOp.fields.isEmpty)
+        #expect(noFieldOp.description == "queryHomeDirectory")
+
+        let singlePathOp = PlatformError.Operation.open(notesPath)
+        #expect(singlePathOp[.path]?.pathValue == notesPath)
+        #expect(singlePathOp.description == "open(\(notesPath))")
+
+        let handleOp = PlatformError.Operation.readHandle(openedPath: notesPath)
+        #expect(handleOp[.openedPath]?.pathValue == notesPath)
+        #expect(handleOp.description == "readHandle(openedPath: \(notesPath))")
+
+        let pathlessHandleOp = PlatformError.Operation.readHandle(openedPath: nil)
+        #expect(pathlessHandleOp.fields.isEmpty)
+        #expect(pathlessHandleOp.description == "readHandle")
+
+        let symlinkOp = PlatformError.Operation.createSymlink(linkPath: linkPath, dstPath: targetPath)
+        #expect(symlinkOp[.linkPath]?.pathValue == linkPath)
+        #expect(symlinkOp[.destinationPath]?.pathValue == targetPath)
+        #expect(symlinkOp.description == "createSymlink(linkPath: \(linkPath), destinationPath: \(targetPath))")
+
+        let attrName = PlatformExtendedAttributeName.user("com.example.tag")
+        let xattrOp = PlatformError.Operation.fetchExtendedAttribute(notesPath, attributeName: attrName)
+        #expect(xattrOp[.path]?.pathValue == notesPath)
+        #expect(xattrOp[.attributeName]?.stringValue == attrName.description)
+        #expect(xattrOp.description == "fetchExtendedAttribute(path: \(notesPath), attributeName: \(attrName.description))")
+
+        let accountOp = PlatformError.Operation.queryIdentityFromName("alice")
+        #expect(accountOp[.accountName]?.stringValue == "alice")
+        #expect(accountOp.description == "queryIdentity(accountName: alice)")
+
+    }
+
+
+    @Test
+    func `PlatformError description includes system error code text and keeps compact layout`() throws {
+
+        let missingPath = FilePath("/tmp/missing")
+        let error = try #require(PlatformError(systemCode: ErrorTests.notFoundCode, operation: .open(missingPath)))
+
+        #expect(error.description.contains("systemCode: \(ErrorTests.notFoundCode.rawValue) (\(ErrorTests.notFoundCode.description))"))
+        #expect(error.description.contains("operation: open(\(missingPath))"))
+        #expect(error.description.contains("\n") == false)
+        #expect(error.description.contains("\r") == false)
+        #expect(MemoryLayout<PlatformError>.size <= 24)
 
     }
 
@@ -155,7 +253,7 @@ extension PlatformTypesAPITests.ErrorTests.PlatformErrorTests {
         let otherCause = PlatformError(
             error: SampleUnderlyingError(),
             kind: .notFound,
-            operation: .fetchMeta("file")
+            operation: .fetchFileInfo("file")
         )
 
         var matchedKind = false

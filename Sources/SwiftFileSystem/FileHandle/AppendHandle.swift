@@ -199,7 +199,7 @@ extension AppendHandle {
         do {
             try context.close()
         } catch {
-            throw .init(lowLevelError: error, operation: .closeHandle(originalPath: path))
+            throw .init(lowLevelError: error, operation: .closeHandle(openedPath: path))
         }
     }
 
@@ -218,7 +218,7 @@ extension AppendHandle {
     public func append(_ bytes: RawSpan) throws(PlatformError) -> Int64 {
 
         try bytes.withUnsafeBytes { buffer throws(PlatformError) in
-            try catchLowLevelError(operation: .writeHandle(originalPath: path)) { () throws(LowLevelError) in
+            try catchLowLevelError(operation: .writeHandle(openedPath: path)) { () throws(LowLevelError) in
                 // The handle has `O_APPEND` on POSIX platforms, and `FILE_APPEND_DATA` without `FILE_WRITE_DATA` on
                 // Windows. Either way every write goes to the end of the file.
                 try context.systemHandle.write(contentsOf: buffer)

@@ -80,7 +80,7 @@ extension DirectoryHandle {
         do {
             try context.close()
         } catch {
-            throw .init(lowLevelError: error, operation: .closeHandle(originalPath: path))
+            throw .init(lowLevelError: error, operation: .closeHandle(openedPath: path))
         }
     }
 

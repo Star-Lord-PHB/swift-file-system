@@ -73,7 +73,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     public func info() throws(PlatformError) -> FileInfo {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readAttributes,
-            operation: .fetchMeta(path)
+            operation: .fetchFileInfo(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.info()
         }
@@ -84,7 +84,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     public func type() throws(PlatformError) -> FileKind {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readAttributes,
-            operation: .fetchMeta(path)
+            operation: .fetchFileKind(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.type()
         }
@@ -100,7 +100,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     public func times() throws(PlatformError) -> FileTimes {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readAttributes,
-            operation: .fetchMeta(path)
+            operation: .fetchTimes(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.times()
         }
@@ -124,7 +124,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .writeAttributes,
-            operation: .setMeta(path)
+            operation: .setTimes(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.setTimes(access: access, modification: modification, creation: creation)
         }
@@ -135,7 +135,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     public func attributes() throws(PlatformError) -> PlatformFileAttributes {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readAttributes,
-            operation: .fetchMeta(path)
+            operation: .fetchAttributes(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.attributes()
         }
@@ -146,14 +146,14 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// - Parameter attributes: The new file attributes to set.
     public func setAttributes(_ attributes: PlatformFileAttributes) throws(PlatformError) {
         #if os(Linux) || os(Android)
-        try withUnsafeSystemHandle(operation: .setMeta(path)) { (handle) throws(LowLevelError) in
+        try withUnsafeSystemHandle(operation: .setAttributes(openedPath: path)) { (handle) throws(LowLevelError) in
             let flags = try handle.inodeFlags().replacingFlags(mappedFrom: attributes)
             try handle.setInodeFlags(flags)
         }
         #else
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .writeAttributes,
-            operation: .setMeta(path)
+            operation: .setAttributes(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.setAttributes(attributes)
         }
@@ -164,7 +164,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     #if os(Linux) || os(Android)
     /// Gets the inode flags of the item referred by this handle.
     public func inodeFlags() throws(PlatformError) -> LinuxInodeFlags {
-        try withUnsafeSystemHandle(operation: .fetchMeta(path)) { (handle) throws(LowLevelError) in
+        try withUnsafeSystemHandle(operation: .fetchInodeFlags(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.inodeFlags()
         }
     }
@@ -173,7 +173,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Updates the inode flags of the item referred by this handle.
     /// - Parameter flags: The new inode flags to set.
     public func setInodeFlags(_ flags: LinuxInodeFlags) throws(PlatformError) {
-        try withUnsafeSystemHandle(operation: .setMeta(path)) { (handle) throws(LowLevelError) in
+        try withUnsafeSystemHandle(operation: .setInodeFlags(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.setInodeFlags(flags)
         }
     }
@@ -190,7 +190,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         let flags = members.securityInfoFlags
         return try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: flags.accessRequiredToQuery,
-            operation: .fetchMeta(path)
+            operation: .fetchSecurityInfo(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.securityInfo(flags)
         }
@@ -206,7 +206,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
             guard !flags.isEmpty else { return }
             try withUnsafeSystemHandleForMetadata(
                 requiringWindowsAccess: flags.accessRequiredBySetSecurityInfo,
-                operation: .setMeta(path)
+                operation: .setSecurityInfo(openedPath: path)
             ) { (handle) throws(LowLevelError) in
                 try handle.setSecurityInfo(flags, dacl: dacl, sacl: sacl, owner: owner, group: group)
             }
@@ -215,7 +215,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     #else
     /// Gets the POSIX permissions of the item referred by this handle.
     public func posixPermissions() throws(PlatformError) -> FilePermissions {
-        try withUnsafeSystemHandle(operation: .fetchMeta(path)) { (handle) throws(LowLevelError) in
+        try withUnsafeSystemHandle(operation: .fetchPosixPermissions(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.posixPermissions()
         }
     }
@@ -223,7 +223,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     /// Updates the POSIX permissions of the item referred by this handle.
     /// - Parameter permissions: The new POSIX permissions to set.
     public func setPosixPermissions(_ permissions: FilePermissions) throws(PlatformError) {
-        try withUnsafeSystemHandle(operation: .setMeta(path)) { (handle) throws(LowLevelError) in
+        try withUnsafeSystemHandle(operation: .setPosixPermissions(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.setPosixPermissions(permissions)
         }
     }
@@ -234,7 +234,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     public func owner() throws(PlatformError) -> (owner: PlatformIdentity, group: PlatformIdentity) {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readControl,
-            operation: .fetchMeta(path)
+            operation: .fetchOwner(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.owner()
         }
@@ -248,7 +248,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     public func setOwner(owner: PlatformIdentity?, group: PlatformIdentity?) throws(PlatformError) {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .writeOwner,
-            operation: .setMeta(path)
+            operation: .setOwner(openedPath: path)
         ) { (handle) throws(LowLevelError) in
             try handle.fchown(owner: owner, group: group)
         }
@@ -281,7 +281,7 @@ extension SeekableFileHandleProtocol where Self: ~Copyable & ~Escapable & System
 
     @discardableResult
     public func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64 {
-        return try withUnsafeSystemHandle(operation: .seekHandle(originalPath: path)) { (handle) throws(LowLevelError) in
+        return try withUnsafeSystemHandle(operation: .seekHandle(openedPath: path)) { (handle) throws(LowLevelError) in
             try handle.seek(offset: offset, whence: origin.platformSeekWhence)
         }
     }
@@ -289,7 +289,7 @@ extension SeekableFileHandleProtocol where Self: ~Copyable & ~Escapable & System
 
     public var currentOffset: Int64 {
         get throws(PlatformError) {
-            try withUnsafeSystemHandle(operation: .readHandleOffset(originalPath: path)) { (handle) throws(LowLevelError) in
+            try withUnsafeSystemHandle(operation: .readHandleOffset(openedPath: path)) { (handle) throws(LowLevelError) in
                 try handle.tell()
             }
         }

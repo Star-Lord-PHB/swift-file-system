@@ -19,8 +19,8 @@ extension AsyncFileSystemExecutorTests.RunCancellableTests {
 
     /// The shape the async API layer will use: `.cancelled` kind carrying a
     /// `CancellationError` as the underlying error, no system code.
-    static func stubCancellationError(operationName: PlatformError.CustomOperationName) -> PlatformError {
-        .init(error: CancellationError(), kind: .cancelled, operation: .custom(name: operationName))
+    static func stubCancellationError(operationName: PlatformError.Operation.Name) -> PlatformError {
+        .init(error: CancellationError(), kind: .cancelled, operation: .init(name: operationName))
     }
 
 
@@ -62,12 +62,12 @@ extension AsyncFileSystemExecutorTests.RunCancellableTests {
 
         let error = await #expect(throws: PlatformError.self) {
             try await executor.runCancellable { () throws(PlatformError) -> Void in
-                throw PlatformError(error: CocoaError(.fileNoSuchFile), kind: .invalidInput, operation: .custom(name: "body-failure"))
+                throw PlatformError(error: CocoaError(.fileNoSuchFile), kind: .invalidInput, operation: .init(name: "body-failure"))
             }
             .get(mappingCancellation: Self.stubCancellationError(operationName: "unused"))
         }
         #expect(error?.kind == .invalidInput)
-        #expect(error?.operation == .custom(name: "body-failure"))
+        #expect(error?.operation == .init(name: "body-failure"))
     }
 
 
@@ -105,7 +105,7 @@ extension AsyncFileSystemExecutorTests.RunCancellableTests {
             try await task.value
         }
         #expect(error?.kind == .cancelled)
-        #expect(error?.operation == .custom(name: "pre-check"))
+        #expect(error?.operation == .init(name: "pre-check"))
         #expect(error?.underlyingError is CancellationError)
         #expect(bodyRan.value == false)
     }
@@ -122,7 +122,7 @@ extension AsyncFileSystemExecutorTests.RunCancellableTests {
                 bodyRan.value = true
                 return 1
             }
-            .getThrowingPlatformError(operation: .custom(name: "op-overload"))
+            .getThrowingPlatformError(operation: .init(name: "op-overload"))
         }
         task.cancel()
 
@@ -130,7 +130,7 @@ extension AsyncFileSystemExecutorTests.RunCancellableTests {
             try await task.value
         }
         #expect(error?.kind == .cancelled)
-        #expect(error?.operation == .custom(name: "op-overload"))
+        #expect(error?.operation == .init(name: "op-overload"))
         #expect(error?.underlyingError is CancellationError)
         #expect(error?.systemCode == nil)
         #expect(bodyRan.value == false)
@@ -184,7 +184,7 @@ extension AsyncFileSystemExecutorTests.RunCancellableTests {
             try await task.value
         }
         #expect(error?.kind == .cancelled)
-        #expect(error?.operation == .custom(name: "queue-check"))
+        #expect(error?.operation == .init(name: "queue-check"))
         #expect(bodyRan.value == false)
     }
 
