@@ -106,4 +106,145 @@ extension PlatformTypesAPITests.ErrorTests.PlatformErrorTests {
 
     }
 
+
+    private static func throwError(_ error: PlatformError) throws(PlatformError) {
+        throw error
+    }
+
+
+    @Test
+    func `Direct kind pattern matches exact kind`() throws {
+
+        let notFound = try #require(PlatformError(systemCode: ErrorTests.notFoundCode, operation: .open("file")))
+        let ambiguous = PlatformError(
+            lowLevelError: .init(kind: .windows.permissionDeniedOrIsADirectory),
+            operation: .open("dir")
+        )
+
+        var matchedNotFound = false
+        do {
+            try Self.throwError(notFound)
+        } catch .notFound {
+            matchedNotFound = true
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(matchedNotFound)
+
+        var matchedExactPermissionDenied = false
+        var matchedAmbiguousDirectly = false
+        do {
+            try Self.throwError(ambiguous)
+        } catch .permissionDenied {
+            matchedExactPermissionDenied = true
+        } catch .windows.permissionDeniedOrIsADirectory {
+            matchedAmbiguousDirectly = true
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(matchedExactPermissionDenied == false)
+        #expect(matchedAmbiguousDirectly)
+
+    }
+
+
+    @Test
+    func `Matcher matches by kind and system code`() throws {
+
+        let notFound = try #require(PlatformError(systemCode: ErrorTests.notFoundCode, operation: .open("file")))
+        let otherCause = PlatformError(
+            error: SampleUnderlyingError(),
+            kind: .notFound,
+            operation: .fetchMeta("file")
+        )
+
+        var matchedKind = false
+        do {
+            try Self.throwError(otherCause)
+        } catch .kind(.notFound) {
+            matchedKind = true
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(matchedKind)
+
+        var matchedCode = false
+        do {
+            try Self.throwError(notFound)
+        } catch .systemCode(ErrorTests.notFoundCode) {
+            matchedCode = true
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(matchedCode)
+
+        var matchedCodeOnOtherCause = false
+        do {
+            try Self.throwError(otherCause)
+        } catch .systemCode(ErrorTests.notFoundCode) {
+            matchedCodeOnOtherCause = true
+        } catch {
+            // Expected: non-low-level causes carry no system code.
+        }
+        #expect(matchedCodeOnOtherCause == false)
+
+        // Explicit Matcher type works in catch, switch, and if case.
+        var matchedExplicitCatch = false
+        do {
+            try Self.throwError(notFound)
+        } catch PlatformError.Matcher.systemCode(ErrorTests.notFoundCode) {
+            matchedExplicitCatch = true
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(matchedExplicitCatch)
+
+        var matchedExplicitSwitch = false
+        switch notFound {
+            case PlatformError.Matcher.kind(.notFound): matchedExplicitSwitch = true
+            default: break
+        }
+        #expect(matchedExplicitSwitch)
+
+        var matchedExplicitIfCase = false
+        if case PlatformError.Matcher.systemCode(ErrorTests.notFoundCode) = notFound {
+            matchedExplicitIfCase = true
+        }
+        #expect(matchedExplicitIfCase)
+
+    }
+
+
+    @Test
+    func `Maybe matcher follows PlatformErrorKind maybe semantics`() {
+
+        let ambiguous = PlatformError(
+            lowLevelError: .init(kind: .windows.permissionDeniedOrIsADirectory),
+            operation: .open("dir")
+        )
+        let permissionDenied = PlatformError(
+            lowLevelError: .init(kind: .permissionDenied),
+            operation: .open("file")
+        )
+
+        #expect(PlatformError.Matcher.maybe(.permissionDenied) ~= ambiguous)
+        #expect(PlatformError.Matcher.maybe(.isADirectory) ~= ambiguous)
+        #expect(PlatformError.Matcher.maybe(.windows.permissionDeniedOrIsADirectory) ~= ambiguous)
+        #expect((PlatformError.Matcher.maybe(.notFound) ~= ambiguous) == false)
+
+        #expect(PlatformError.Matcher.maybe(.permissionDenied) ~= permissionDenied)
+        #expect((PlatformError.Matcher.maybe(.windows.permissionDeniedOrIsADirectory) ~= permissionDenied) == false)
+
+        var matchedInCatch = false
+        do {
+            try Self.throwError(ambiguous)
+        } catch .maybe(.isADirectory) {
+            matchedInCatch = true
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(matchedInCatch)
+
+    }
+
 }

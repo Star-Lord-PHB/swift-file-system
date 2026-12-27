@@ -115,3 +115,61 @@ extension LowLevelError {
     public static var unknown: LowLevelError { .init(kind: .unknown) }
 
 }
+
+
+extension LowLevelError {
+
+    /// Pattern matcher for matching ``LowLevelError`` values in `catch` clauses and `switch` statements.
+    public struct Matcher: Sendable {
+
+        private enum Storage: Sendable {
+            case systemCode(SystemErrorCode)
+            case kind(PlatformErrorKind)
+            case maybe(PlatformErrorKind)
+        }
+
+        private let storage: Storage
+
+        private init(_ storage: Storage) {
+            self.storage = storage
+        }
+
+        /// Matches an error whose ``LowLevelError/systemCode`` equals `code`.
+        public static func systemCode(_ code: SystemErrorCode) -> Self {
+            .init(.systemCode(code))
+        }
+
+        /// Matches an error whose ``LowLevelError/kind`` equals `kind`.
+        public static func kind(_ kind: PlatformErrorKind) -> Self {
+            .init(.kind(kind))
+        }
+
+        /// Matches an error whose ``LowLevelError/kind`` satisfies ``PlatformErrorKind/maybe(_:)``
+        /// for `kind`.
+        public static func maybe(_ kind: PlatformErrorKind) -> Self {
+            .init(.maybe(kind))
+        }
+
+        fileprivate func matches(_ error: LowLevelError) -> Bool {
+            switch storage {
+                case let .systemCode(code): error.systemCode == code
+                case let .kind(kind): error.kind == kind
+                case let .maybe(kind): error.kind.maybe(kind)
+            }
+        }
+
+    }
+
+
+    /// Matches a ``LowLevelError`` against a ``Matcher`` pattern.
+    public static func ~= (pattern: Matcher, value: Self) -> Bool {
+        pattern.matches(value)
+    }
+
+
+    /// Matches a ``LowLevelError`` whose ``kind`` equals `pattern`.
+    public static func ~= (pattern: PlatformErrorKind, value: Self) -> Bool {
+        pattern == value.kind
+    }
+
+}
