@@ -163,10 +163,10 @@ The table shows what a new item gets from each option. Its cells give only the o
 | [`ownership`](<doc:#Security-and-Ownership>) | Owner and group | Owner and group | Owner and group |
 | [`timestamps`](<doc:#Timestamps>) | Access, modification and creation | Access and modification | Access, modification and creation |
 | [`attributes`](<doc:#File-Flags-and-Attributes>) | Some file flags | Some inode flags | Some file attributes |
-| [`extendedAttributes`](<doc:#Extended-Attributes>) | Copied | Not copied | Copied |
+| [`extendedAttributes`](<doc:#Extended-Attributes>) | Copied | `user.*` (files and directories) | Copied |
 | [`darwinACL`](<doc:#Darwin-ACL>) | Copied | No effect | No effect |
 
-The copy has not yet been built or tested on FreeBSD and OpenBSD. Their code follows Apple platforms, but it copies no extended attributes or ACL, and it has its own sets of file flags. On OpenBSD, it also copies no creation time.
+The copy has not yet been built or tested on FreeBSD and OpenBSD. Their code follows Apple platforms, except that FreeBSD copies only the user namespace for extended attributes and no ACL, while OpenBSD copies no extended attributes, ACL or creation time, and each has its own sets of file flags.
 
 On Windows, some volumes do not store all of this metadata. For example, a FAT volume has no DACL, owner or group. A copy to or from such a volume leaves that metadata out, and this is not reported. The exception is a copy from such a volume with `windowsPreserveExactDacl`. It gets a NULL DACL, which gives everyone full access (see [Windows DACL and Ownership](<doc:#Windows-DACL-and-Ownership>)).
 
@@ -209,19 +209,19 @@ A failure is reported with ``RecursiveCopyResult/ItemOperation/copyAttributes``.
 
 ### Extended Attributes
 
-``MetadataCopyOptions/extendedAttributes`` copies the extended attributes of files, directories and symbolic links on Apple platforms and Windows:
+``MetadataCopyOptions/extendedAttributes`` copies the extended attributes of source items:
 
-- On Apple platforms, it copies all of them.
-- On Windows, it copies all of them except those whose names start with `$Kernel.`, which only the system can set. On a volume without extended attributes, nothing is copied or reported.
+- On Apple platforms, it copies all extended attributes of files, directories and symbolic links.
+- On Linux and Android, it copies extended attributes in the `user.` namespace of regular files and directories. Symbolic links cannot hold `user.` attributes on Linux, and non-`user.` namespaces (such as POSIX ACLs and SELinux labels) are not copied.
+- On FreeBSD (not yet built or tested), it copies extended attributes in the user namespace of files, directories and symbolic links.
+- On Windows, it copies all extended attributes of files, directories and symbolic links except those whose names start with `$Kernel.`, which only the system can set.
+- On OpenBSD, no extended attributes are copied, and this is not reported.
 
-On Linux and Android, no extended attributes are copied, even with this option. This is not reported. So POSIX ACLs and SELinux labels, which Linux stores as extended attributes, are not copied either.
+On a volume without extended attributes, nothing is copied or reported.
 
-An existing directory gets the extended attributes of its source in different ways:
+When a directory is merged into an existing directory with ``ExistingTargetOption/overwrite``, each copied extended attribute replaces the attribute of the same name, and other extended attributes already on the existing directory are kept.
 
-- On Apple platforms, the whole set is replaced. The directory loses the extended attributes that its source does not have.
-- On Windows, each attribute replaces the one of the same name. The directory keeps the others.
-
-A failure to read or write them is reported with ``RecursiveCopyResult/ItemOperation/copyExtendedAttributes``.
+A failure to read or write extended attributes is reported with ``RecursiveCopyResult/ItemOperation/copyExtendedAttributes``.
 
 ### Darwin ACL
 

@@ -14,7 +14,6 @@ extension FileSystemAPITests.CopyTests {
     struct DarwinExtendedAttributeCopyTests {
 
         typealias Support = FileSystemAPITests.Support
-        typealias CopyTests = FileSystemAPITests.CopyTests
 
         let fileSystem = FileSystem()
         let workspace: Support.Workspace
@@ -30,25 +29,15 @@ extension FileSystemAPITests.CopyTests {
 
 
 
-// NOTE: Extended attributes are not part of `ItemSnapshot`. The tests write the source's extended
-// attributes natively before taking snapshots, spell the expected ones out, and read the copy's
-// back after comparing the copy with `expectTree`. Only the names the tests set are read: the
-// system adds attributes of its own, such as `com.apple.provenance` on every item a test makes.
+// NOTE: Common regular-file and directory extended attribute copy cases live in
+// `ExtendedAttributeCopyTests`; POSIX empty-value and read-only file cases live in
+// `POSIXExtendedAttributeCopyTests`. This suite covers Darwin-specific symlink xattrs and
+// chunked `com.apple.ResourceFork` copying.
 extension FileSystemAPITests.CopyTests.DarwinExtendedAttributeCopyTests {
 
-    /// The kinds of items that carry extended attributes of their own.
-    enum ItemKind: String, CaseIterable {
-        case file
-        case directory
-        case symlink
-    }
+    private static let attributeNames = ["com.example.link", "com.example.other", "com.example.old"]
 
 
-    /// The names of every extended attribute the tests set.
-    private static let attributeNames = ["com.example.root", "com.example.sub", "com.example.other"]
-
-
-    /// Gives the item at `path` itself the extended attribute `name` with `value`.
     private func setExtendedAttribute(
         _ name: String,
         to value: String,
@@ -63,57 +52,6 @@ extension FileSystemAPITests.CopyTests.DarwinExtendedAttributeCopyTests {
     }
 
 
-    /// Creates `src` of the given kind, giving the item itself `com.example.root`. A directory holds
-    /// `child.txt`, and a link points to `target`, which has `com.example.other` instead.
-    private func makeSource(
-        _ kind: ItemKind,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) throws -> FilePath {
-        let src: FilePath
-        switch kind {
-            case .file:
-                src = try workspace.makeFile(
-                    at: "src",
-                    contents: "contents",
-                    sourceLocation: sourceLocation
-                )
-            case .directory:
-                src = try workspace.makeFixture(
-                    at: "src",
-                    [
-                        "child.txt": .file(contents: "child contents")
-                    ],
-                    sourceLocation: sourceLocation
-                )
-            case .symlink:
-                let target = try workspace.makeFile(
-                    at: "target",
-                    contents: "target contents",
-                    sourceLocation: sourceLocation
-                )
-                try setExtendedAttribute(
-                    "com.example.other",
-                    to: "target value",
-                    at: target,
-                    sourceLocation: sourceLocation
-                )
-                src = try workspace.makeSymlink(
-                    at: "src",
-                    pointingTo: target,
-                    sourceLocation: sourceLocation
-                )
-        }
-        try setExtendedAttribute(
-            "com.example.root",
-            to: "root value",
-            at: src,
-            sourceLocation: sourceLocation
-        )
-        return src
-    }
-
-
-    /// The extended attributes the item at `path` itself has among those the tests set.
     private func extendedAttributes(
         at path: FilePath,
         sourceLocation: SourceLocation = #_sourceLocation
@@ -134,61 +72,67 @@ extension FileSystemAPITests.CopyTests.DarwinExtendedAttributeCopyTests {
     }
 
 
-    @Test(arguments: ItemKind.allCases)
-    func `Copies the item's own extended attributes`(kind: ItemKind) throws {
+    private func makeSymlinkSource(sourceLocation: SourceLocation = #_sourceLocation) throws -> FilePath {
+        let target = try workspace.makeFile(
+            at: "target",
+            contents: "target contents",
+            sourceLocation: sourceLocation
+        )
+        try setExtendedAttribute("com.example.other", to: "target value", at: target, sourceLocation: sourceLocation)
+        let src = try workspace.makeSymlink(at: "src", pointingTo: target, sourceLocation: sourceLocation)
+        try setExtendedAttribute("com.example.link", to: "link value", at: src, sourceLocation: sourceLocation)
+        return src
+    }
 
-        let src = try makeSource(kind)
-        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+
+    @Test
+    func `Copies a symlink's own extended attributes without touching its target`() throws {
+
+        let src = try makeSymlinkSource()
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst")
 
         try fileSystem.copyItem(at: src, to: dst)
 
-        try Support.expectTree(at: dst, matches: srcSnapshot, using: .copiedItem)
-        // A link copy that read through the source link would have the target's `com.example.other`
-        // instead.
-        #expect(try extendedAttributes(at: dst) == ["com.example.root": "root value"])
-        if kind == .symlink {
-            // Written to the new link itself, never through it.
-            #expect(
-                try extendedAttributes(at: workspace.path("target"))
-                    == ["com.example.other": "target value"]
-            )
-        }
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
+        // A link copy that read through the source link would have the target's `com.example.other` instead.
+        #expect(try extendedAttributes(at: dst) == ["com.example.link": "link value"])
+        #expect(try extendedAttributes(at: workspace.path("target")) == ["com.example.other": "target value"])
 
     }
 
 
-    // The extended attributes of a directory are written when it is committed, after its entries.
     @Test
-    func `A copied directory gets the extended attributes of its source`() throws {
+    func `Copies extended attributes of a nested symlink in a tree`() throws {
 
         let src = try workspace.makeFixture(
             at: "src",
             [
                 "sub": [
-                    "file.txt": .file(contents: "contents")
+                    "inner.txt": .file(contents: "inner contents")
                 ]
             ]
         )
-        try setExtendedAttribute("com.example.root", to: "root value", at: src)
-        try setExtendedAttribute("com.example.sub", to: "sub value", at: src.appending("sub"))
+        let link = try workspace.makeSymlink(at: "src/sub/link", pointingTo: "inner.txt")
+        try setExtendedAttribute("com.example.other", to: "inner value", at: src.appending("sub/inner.txt"))
+        try setExtendedAttribute("com.example.link", to: "nested link value", at: link)
         let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
         let dst = workspace.path("dst")
 
         try fileSystem.copyItem(at: src, to: dst)
 
         try Support.expectTree(at: dst, matches: srcSnapshot, using: .copiedItem)
-        #expect(try extendedAttributes(at: dst) == ["com.example.root": "root value"])
-        #expect(try extendedAttributes(at: dst.appending("sub")) == ["com.example.sub": "sub value"])
+        #expect(try extendedAttributes(at: dst.appending("sub/link")) == ["com.example.link": "nested link value"])
+        #expect(try extendedAttributes(at: dst.appending("sub/inner.txt")) == ["com.example.other": "inner value"])
 
     }
 
 
-    @Test(arguments: ItemKind.allCases)
-    func `Does not copy extended attributes when they are not selected`(kind: ItemKind) throws {
+    @Test
+    func `Does not copy symlink extended attributes when they are not selected`() throws {
 
-        let src = try makeSource(kind)
-        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+        let src = try makeSymlinkSource()
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
         let dst = workspace.path("dst")
 
         try fileSystem.copyItem(
@@ -197,44 +141,73 @@ extension FileSystemAPITests.CopyTests.DarwinExtendedAttributeCopyTests {
             options: .init(metadataCopyOptions: .default.subtracting(.extendedAttributes))
         )
 
-        try Support.expectTree(at: dst, matches: srcSnapshot, using: .copiedItem)
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
         #expect(try extendedAttributes(at: dst) == [:])
 
     }
 
 
-    // The copy replaces the whole set of an existing directory with that of its source: those of the same name are
-    // overwritten, and those the source does not have are removed.
     @Test
-    func `A directory merged into an existing one gets exactly the extended attributes of its source`() throws {
+    func `Copies symlink extended attributes when they are the only metadata selected`() throws {
 
-        let src = try workspace.makeFixture(
-            at: "src",
-            [
-                "sub": [
-                    "file.txt": .file(contents: "contents")
-                ]
-            ]
+        let src = try makeSymlinkSource()
+        let dst = workspace.path("dst")
+
+        try fileSystem.copyItem(
+            at: src,
+            to: dst,
+            options: .init(metadataCopyOptions: [.extendedAttributes])
         )
-        try setExtendedAttribute("com.example.root", to: "root value", at: src)
-        try setExtendedAttribute("com.example.sub", to: "sub value", at: src.appending("sub"))
-        let dst = try workspace.makeFixture(at: "dst", ["sub": [:]])
-        try setExtendedAttribute("com.example.root", to: "existing root value", at: dst)
-        try setExtendedAttribute("com.example.other", to: "existing value", at: dst)
-        try setExtendedAttribute("com.example.sub", to: "existing sub value", at: dst.appending("sub"))
-        try setExtendedAttribute("com.example.other", to: "existing value", at: dst.appending("sub"))
-        let srcSnapshot = try Support.TreeSnapshot.capture(at: src)
+
+        #expect(try extendedAttributes(at: dst) == ["com.example.link": "link value"])
+
+    }
+
+
+    @Test
+    func `Overwriting an existing symlink leaves only the source's extended attributes`() throws {
+
+        let src = try makeSymlinkSource()
+        let existingTarget = try workspace.makeFile(at: "existing-target", contents: "old")
+        let dst = try workspace.makeSymlink(at: "dst", pointingTo: existingTarget)
+        try setExtendedAttribute("com.example.old", to: "old link", at: dst)
+        let srcSnapshot = try Support.ItemSnapshot.capture(at: src)
 
         try fileSystem.copyItem(at: src, to: dst, options: .init(existingTarget: .overwrite))
 
-        var expectation = Support.TreeExpectation(matching: srcSnapshot, using: .copiedItem)
-        try expectation.updatePolicies([
-            "": CopyTests.overwrittenExistingDirPolicy,
-            "sub": CopyTests.overwrittenExistingDirPolicy,
-        ])
-        try Support.expectTree(at: dst, matches: expectation)
-        #expect(try extendedAttributes(at: dst) == ["com.example.root": "root value"])
-        #expect(try extendedAttributes(at: dst.appending("sub")) == ["com.example.sub": "sub value"])
+        try Support.expectItem(at: dst, matches: srcSnapshot, using: .copiedItem)
+        #expect(try extendedAttributes(at: dst) == ["com.example.link": "link value"])
+        #expect(try extendedAttributes(at: existingTarget) == [:])
+
+    }
+
+
+    @Test
+    func `Copies a large ResourceFork across chunks`() throws {
+
+        let src = try workspace.makeFile(at: "src.bin", contents: "data")
+        let forkSize = 1_500_000
+        let payload = [UInt8]((0 ..< forkSize).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) })
+        let writeResult = src.withPlatformString { path in
+            payload.withUnsafeBytes {
+                setxattr(path, XATTR_RESOURCEFORK_NAME, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
+            }
+        }
+        try #require(writeResult == 0)
+        try setExtendedAttribute("com.example.link", to: "alongside fork", at: src)
+        let dst = workspace.path("dst.bin")
+
+        try fileSystem.copyItem(at: src, to: dst)
+
+        let readSize = dst.withPlatformString { getxattr($0, XATTR_RESOURCEFORK_NAME, nil, 0, 0, XATTR_NOFOLLOW) }
+        try #require(readSize == forkSize)
+        var readBack = [UInt8](repeating: 0, count: readSize)
+        let actualRead = dst.withPlatformString {
+            getxattr($0, XATTR_RESOURCEFORK_NAME, &readBack, readSize, 0, XATTR_NOFOLLOW)
+        }
+        try #require(actualRead == forkSize)
+        #expect(readBack == payload)
+        #expect(try extendedAttributes(at: dst) == ["com.example.link": "alongside fork"])
 
     }
 

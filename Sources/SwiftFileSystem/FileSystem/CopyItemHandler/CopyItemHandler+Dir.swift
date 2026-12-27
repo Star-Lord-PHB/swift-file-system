@@ -689,14 +689,108 @@ extension CopyItemHandler {
 
     #if !canImport(WinSDK)
 
-    /// Commits the copy of a directory on POSIX through a handle to it: (on Darwin its extended attributes,) its times,
+    /// Writes a POSIX directory's metadata through `dstHandle`: extended attributes, times, owner, group and mode,
+    /// (on Darwin its ACL,) then its flags. An abort before ownership and permissions still writes them best effort.
+    private mutating func writePosixDirMetadata(
+        fromSrcHandle srcHandle: borrowing MixedHandle,
+        toDstHandle dstHandle: borrowing UnsafeSystemHandle,
+        state: borrowing CopyDirContext.DirState
+    ) throws(RecursiveCopyAbortError) {
+
+        do {
+            #if canImport(Darwin) || os(FreeBSD) || os(Linux) || os(Android)
+            try srcHandle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
+                try copyPosixExtendedAttributes(
+                    fromHandle: ownedHandle,
+                    toHandle: dstHandle,
+                    srcMetadata: state.srcMetadata
+                )
+            }
+            #endif
+            // Times before the chown, once the directory belongs to someone else we may not set them anymore
+            try writeFileTimes(forHandle: dstHandle, srcMetadata: state.srcMetadata)
+        } catch {
+            // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
+            Self.writePosixDirOwnershipAndPermissionsNoReport(
+                forHandle: dstHandle,
+                srcMetadata: state.srcMetadata,
+                dirPermissionsState: state.permissionsState,
+                isExistingDir: state.isExistingDir
+            )
+            throw error
+        }
+
+        try writePosixDirOwnershipAndPermissions(
+            forHandle: dstHandle,
+            srcMetadata: state.srcMetadata,
+            dirPermissionsState: state.permissionsState,
+            isExistingDir: state.isExistingDir
+        )
+
+        #if canImport(Darwin)
+        try srcHandle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
+            try copyDarwinACL(fromHandle: ownedHandle, toHandle: dstHandle)
+        }
+        #endif
+
+        try writeFileAttributes(forHandle: dstHandle, srcMetadata: state.srcMetadata)
+
+    }
+
+
+    #if os(Linux) || os(Android)
+    /// Fallback metadata writer on Linux and Android when a destination directory cannot be reopened from its
+    /// `O_PATH` handle for reading: writes extended attributes via `/proc/self/fd/<fd>` and times, ownership,
+    /// permissions and inode flags relative to `"."` on `state.dstHandle`.
+    private mutating func writePosixDirMetadataFallback(
+        fromSrcHandle srcHandle: borrowing MixedHandle,
+        state: borrowing CopyDirContext.DirState
+    ) throws(RecursiveCopyAbortError) {
+
+        do {
+            let dstProcPath = FilePath("/proc/self/fd/\(state.dstHandle.unsafeRawHandle)")
+            try srcHandle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
+                try copyPosixExtendedAttributes(
+                    fromHandle: ownedHandle,
+                    toItemAt: dstProcPath,
+                    followDstSymlink: true,
+                    srcMetadata: state.srcMetadata
+                )
+            }
+            // Times before the chown, once the directory belongs to someone else we may not set them anymore
+            try writeFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
+        } catch {
+            // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
+            Self.writePosixDirOwnershipAndPermissionsNoReport(
+                forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
+                srcMetadata: state.srcMetadata,
+                dirPermissionsState: state.permissionsState,
+                isExistingDir: state.isExistingDir
+            )
+            throw error
+        }
+
+        try writePosixDirOwnershipAndPermissions(
+            forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
+            srcMetadata: state.srcMetadata,
+            dirPermissionsState: state.permissionsState,
+            isExistingDir: state.isExistingDir
+        )
+
+        try writeFileAttributes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
+
+    }
+    #endif
+
+
+    /// Commits the copy of a directory on POSIX through a handle to it: its extended attributes, its times,
     /// its owner, group and mode, (on Darwin its ACL,) then its flags. A skipped directory only gets the owner bits it
     /// was given removed.
     ///
     /// The directory is off the stack already, so this commit writes the owner, group and mode itself whatever
     /// happens, best effort when an abort comes before them. On Linux and Android, where the held descriptor is an
     /// `O_PATH` one, the directory is reopened for reading through it; when that fails, the metadata is written by
-    /// name relative to the held descriptor (`"."`).
+    /// name relative to the held descriptor (`"."`, and `/proc/self/fd/<fd>` for extended attributes).
     fileprivate mutating func commitDirCopyPosix(
         dirName: ItemName,
         srcHandleState: CopyDirContext.SrcHandleState,
@@ -709,17 +803,32 @@ extension CopyItemHandler {
         guard hasMetadataToCopy || !state.permissionsState.addedOwnerPermissionBits.isEmpty else { return }
 
         #if canImport(Darwin)
-        var srcHandle = MixedHandle.none
+        let copyAclRequired = state.srcMetadata.membersToWrite.contains([.permissions, .darwinACL])
+        #else
+        let copyAclRequired = false
         #endif
 
-        #if canImport(Darwin) || os(FreeBSD) || os(OpenBSD)
+        #if canImport(Darwin) || os(FreeBSD) || os(Linux) || os(Android)
+        let copyXattrsRequired = state.srcMetadata.membersToWrite.contains(.extendedAttributes)
+        #else
+        let copyXattrsRequired = false
+        #endif
 
-        do {
-            #if canImport(Darwin)
-            let copyAclRequired = state.srcMetadata.membersToWrite.contains([.permissions, .darwinACL])
-            let copyXattrsRequired = state.srcMetadata.membersToWrite.contains(.extendedAttributes)
+        #if os(Linux) || os(Android)
+        let dstReOpenedHandle = try? Self.openHandle(
+            forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
+            access: .readOnly,
+            flags: .directory
+        )
+        #endif
+
+        // Open the source handle upfront when EA or Darwin ACL needs it. An abort here occurs before ownership and
+        // permissions, so write them best effort like any directory left by an abort.
+        var srcHandle = MixedHandle.none
+        #if canImport(Darwin) || os(FreeBSD) || os(Linux) || os(Android)
+        if copyXattrsRequired || copyAclRequired {
             do {
-                if copyAclRequired || copyXattrsRequired {
+                do {
                     if let handle = srcHandleState.handle {
                         srcHandle = .view(handle)
                     } else {
@@ -728,94 +837,56 @@ extension CopyItemHandler {
                             access: .readOnly, flags: .directory
                         ))
                     }
+                } catch {
+                    if copyXattrsRequired { try errorCollector.handleError(error, operation: .copyExtendedAttributes) }
+                    #if canImport(Darwin)
+                    if copyAclRequired { try errorCollector.handleError(error, operation: .copyDarwinACL) }
+                    #endif
                 }
             } catch {
-                if copyAclRequired { try errorCollector.handleError(error, operation: .copyDarwinACL) }
-                if copyXattrsRequired { try errorCollector.handleError(error, operation: .copyExtendedAttributes) }
+                #if os(Linux) || os(Android)
+                if dstReOpenedHandle != nil {
+                    Self.writePosixDirOwnershipAndPermissionsNoReport(
+                        forHandle: dstReOpenedHandle!,
+                        srcMetadata: state.srcMetadata,
+                        dirPermissionsState: state.permissionsState,
+                        isExistingDir: state.isExistingDir
+                    )
+                } else {
+                    Self.writePosixDirOwnershipAndPermissionsNoReport(
+                        forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
+                        srcMetadata: state.srcMetadata,
+                        dirPermissionsState: state.permissionsState,
+                        isExistingDir: state.isExistingDir
+                    )
+                }
+                #else
+                Self.writePosixDirOwnershipAndPermissionsNoReport(
+                    forHandle: state.dstHandle,
+                    srcMetadata: state.srcMetadata,
+                    dirPermissionsState: state.permissionsState,
+                    isExistingDir: state.isExistingDir
+                )
+                #endif
+                throw error
             }
-            try srcHandle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
-                try copyDarwinExtendedAttrs(fromHandle: ownedHandle, toHandle: state.dstHandle)
-            }
-            #endif
-            // Times before the chown, once the directory belongs to someone else we may not set them anymore
-            try writeFileTimes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
-        } catch {
-            // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-            Self.writePosixDirOwnershipAndPermissionsNoReport(
-                forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
-            )
-            throw error
-        }
-
-        try writePosixDirOwnershipAndPermissions(
-            forHandle: state.dstHandle, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
-        )
-
-        #if canImport(Darwin)
-        try srcHandle.withOwnedHandle { ownedHandle throws(RecursiveCopyAbortError) in
-            try copyDarwinACL(fromHandle: ownedHandle, toHandle: state.dstHandle)
         }
         #endif
 
-        try writeFileAttributes(forHandle: state.dstHandle, srcMetadata: state.srcMetadata)
-
-        #else
-
-        let dstReOpenedHandle = try? Self.openHandle(
-            forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()),
-            access: .readOnly,
-            flags: .directory
-        )
-
+        #if os(Linux) || os(Android)
         if dstReOpenedHandle != nil {
-
-            do {
-                // Times before the chown, once the directory belongs to someone else we may not set them anymore
-                try writeFileTimes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
-            } catch {
-                // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-                Self.writePosixDirOwnershipAndPermissionsNoReport(
-                    forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
-                )
-                throw error
-            }
-
-            try writePosixDirOwnershipAndPermissions(
-                forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
-            )
-
-            try writeFileAttributes(forHandle: dstReOpenedHandle!, srcMetadata: state.srcMetadata)
-
+            try writePosixDirMetadata(fromSrcHandle: srcHandle, toDstHandle: dstReOpenedHandle!, state: state)
         } else {
-
-            do {
-                // Times before the chown, once the directory belongs to someone else we may not set them anymore
-                try writeFileTimes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
-            } catch {
-                // An abort before the owner, group and mode, so write them best effort like any directory left by an abort
-                Self.writePosixDirOwnershipAndPermissionsNoReport(
-                    forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
-                    srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
-                )
-                throw error
-            }
-
-            try writePosixDirOwnershipAndPermissions(
-                forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), 
-                srcMetadata: state.srcMetadata, dirPermissionsState: state.permissionsState, isExistingDir: state.isExistingDir
-            )
-
-            try writeFileAttributes(forItemAt: .dirRelative(".", state.dstHandle.unownedHandle()), srcMetadata: state.srcMetadata)
-
+            try writePosixDirMetadataFallback(fromSrcHandle: srcHandle, state: state)
         }
-
+        #else
+        try writePosixDirMetadata(fromSrcHandle: srcHandle, toDstHandle: state.dstHandle, state: state)
         #endif
 
         do {
             try state.close()
-            #if canImport(Darwin)
             try srcHandle.close()
-            #elseif os(Linux) || os(Android)
+            #if os(Linux) || os(Android)
             try dstReOpenedHandle?.close()
             #endif
         } catch { try errorCollector.handleError(error, operation: .releaseResources) }

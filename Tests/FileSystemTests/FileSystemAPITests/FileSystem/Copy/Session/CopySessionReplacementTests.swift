@@ -59,10 +59,11 @@ extension FileSystemAPITests.CopyTests.CopySessionReplacementTests {
 
 
     /// The errors reported when the commit of a directory the copy never entered opens its source by
-    /// name and the open fails with `kind`. Windows opens it to list its named streams, and Darwin for
-    /// its extended attributes and for its ACL, each only when the options copy them (the ACL needs both
-    /// `.permissions` and `.darwinACL`); the default options copy them all. The commit on other
-    /// platforms does not open the source.
+    /// name and the open fails with `kind`. Windows opens it to list its named streams, Darwin for
+    /// its extended attributes and for its ACL, and Linux, Android and FreeBSD for its extended
+    /// attributes, each only when the options copy them (the ACL needs both `.permissions` and
+    /// `.darwinACL`); the default options copy them all. The commit on OpenBSD does not open the
+    /// source.
     private static func sourceOpenAtCommitReports(
         at path: FilePath,
         kind: PlatformErrorKind
@@ -71,6 +72,8 @@ extension FileSystemAPITests.CopyTests.CopySessionReplacementTests {
         [(path, .copyAlternateDataStreams, kind)]
         #elseif canImport(Darwin)
         [(path, .copyExtendedAttributes, kind), (path, .copyDarwinACL, kind)]
+        #elseif os(Linux) || os(Android) || os(FreeBSD)
+        [(path, .copyExtendedAttributes, kind)]
         #else
         []
         #endif

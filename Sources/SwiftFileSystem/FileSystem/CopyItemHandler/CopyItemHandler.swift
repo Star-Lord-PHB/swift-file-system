@@ -334,6 +334,12 @@ extension CopyItemHandler {
                 case .none: nil
             }
         }
+        var currentDirRelativePath: FilePath {
+            switch dirContext {
+                case .some(let dirContext): dirContext.currentDirRelativePath
+                case .none: .init(root: nil)
+            }
+        }
         /// ``CopyDirContext/requireNotSrcRootDir(_:)`` of the directory copy in progress, passing outside one.
         func requireNotSrcRootDir(_ identifier: CheckedFileIdentifier?) throws(LowLevelError) {
             switch dirContext {

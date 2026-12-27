@@ -149,8 +149,9 @@ extension FileSystemAPITests.CopyTests {
     /// The errors a copy with the default options reports for a source directory at `path` that
     /// `makeUnenterable(at:)` keeps it from entering: its contents, and what else fails to be read
     /// through a handle to it. Linux and Android read the flags of a directory when they cache its
-    /// metadata, before entering it. Apple platforms read its extended attributes and ACL when they
-    /// commit its copy, which `committed` says the copy got to.
+    /// metadata, before entering it. Apple platforms, Linux, Android and FreeBSD read its extended
+    /// attributes (and Apple platforms its ACL) when they commit its copy, which `committed` says
+    /// the copy got to.
     static func unenterableDirectoryErrors(
         at path: FilePath,
         committed: Bool
@@ -162,7 +163,16 @@ extension FileSystemAPITests.CopyTests {
         ] as [(FilePath, RecursiveCopyResult.ItemOperation, PlatformErrorKind)]
         return [(path, .copyContents, .permissionDenied)] + (committed ? commitErrors : [])
         #elseif os(Linux) || os(Android)
+        let commitErrors = [
+            (path, .copyExtendedAttributes, .permissionDenied),
+        ] as [(FilePath, RecursiveCopyResult.ItemOperation, PlatformErrorKind)]
         return [(path, .copyAttributes, .permissionDenied), (path, .copyContents, .permissionDenied)]
+            + (committed ? commitErrors : [])
+        #elseif os(FreeBSD)
+        let commitErrors = [
+            (path, .copyExtendedAttributes, .permissionDenied),
+        ] as [(FilePath, RecursiveCopyResult.ItemOperation, PlatformErrorKind)]
+        return [(path, .copyContents, .permissionDenied)] + (committed ? commitErrors : [])
         #else
         return [(path, .copyContents, .permissionDenied)]
         #endif

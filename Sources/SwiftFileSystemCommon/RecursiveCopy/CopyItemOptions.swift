@@ -50,12 +50,13 @@ public struct MetadataCopyOptions: OptionSet, Sendable, Hashable {
     public static var attributes: MetadataCopyOptions { .init(rawValue: 1 << 4) }
     /// Whether to copy the extended attributes of the source item
     ///
-    /// The copy gets the extended attributes of its source on Apple platforms and Windows. On Linux and Android, no
-    /// extended attributes are copied, even with this option.
+    /// On Apple platforms and Windows, all extended attributes are copied (except Windows `$Kernel.*` attributes,
+    /// which only the system can set). On Linux and Android, extended attributes in the `user.` namespace are copied
+    /// for files and directories. On FreeBSD, extended attributes in the user namespace are copied (not yet built or
+    /// tested). On OpenBSD, no extended attributes are copied.
     ///
-    /// On Apple platforms, an existing directory that the copy merges into with
-    /// ``ExistingTargetOption/overwrite`` loses the extended attributes that its source does
-    /// not have.
+    /// When merging into an existing directory with ``ExistingTargetOption/overwrite``, each copied attribute replaces
+    /// the attribute of the same name and other attributes already on the directory are kept.
     ///
     /// - Seealso: [Extended Attributes](<doc:RecursiveCopy#Extended-Attributes>)
     public static var extendedAttributes: MetadataCopyOptions { .init(rawValue: 1 << 5) }
@@ -183,7 +184,7 @@ public struct CopyItemOptions: Sendable, Equatable, Hashable {
     public var windowsCopyAlternateDataStreams: Bool
 
     package var hasMetadataToCopy: Bool {
-        #if canImport(Darwin) || canImport(WinSDK)
+        #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD) || canImport(WinSDK)
         return !metadataCopyOptions.subtracting(.darwinACL).isEmpty
         #else
         return !metadataCopyOptions.subtracting([.darwinACL, .extendedAttributes]).isEmpty

@@ -205,8 +205,12 @@ extension CopyItemHandler {
         }
 
         do {
-            #if canImport(Darwin)
-            try copyDarwinExtendedAttrs(fromHandle: context.contentContext.srcHandle, toHandle: context.contentContext.dstHandle)
+            #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
+            try copyPosixExtendedAttributes(
+                fromHandle: context.contentContext.srcHandle,
+                toHandle: context.contentContext.dstHandle,
+                srcMetadata: context.srcMetadata
+            )
             #endif
             // Times before the chown, once the file belongs to someone else we may not set them anymore
             try writeFileTimes(forHandle: context.contentContext.dstHandle, srcMetadata: context.srcMetadata)

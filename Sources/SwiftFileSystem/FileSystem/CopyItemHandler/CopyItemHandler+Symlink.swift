@@ -159,7 +159,11 @@ extension CopyItemHandler {
             }
             if dstMetadataHandle != nil {
                 if srcMetadataHandle != nil {
-                    try copyDarwinExtendedAttrs(fromHandle: srcMetadataHandle!, toHandle: dstMetadataHandle!)
+                    try copyPosixExtendedAttributes(
+                        fromHandle: srcMetadataHandle!,
+                        toHandle: dstMetadataHandle!,
+                        srcMetadata: srcMetadata
+                    )
                 }
                 try writeFileTimes(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
                 try writeOwnershipAndPermissions(forHandle: dstMetadataHandle!, srcMetadata: srcMetadata)
@@ -168,6 +172,25 @@ extension CopyItemHandler {
                 }
             }
             #else
+            #if os(FreeBSD)
+            let srcFullPath = switch itemName {
+                case .copyRoot:
+                    srcAbsolutePath(of: .init(root: nil))
+                case .name(let name):
+                    srcAbsolutePath(of: context.currentDirRelativePath.appending(name))
+            }
+            let dstTmpFullPath = switch dstTmpName {
+                case .fullPath(let path):
+                    path
+                case .name(let name):
+                    dstAbsolutePath(of: context.currentDirRelativePath.appending(name))
+            }
+            try copyPosixExtendedAttributes(
+                fromItemAt: srcFullPath,
+                toItemAt: dstTmpFullPath,
+                srcMetadata: srcMetadata
+            )
+            #endif
             try writeFileTimes(
                 forItemAt: resolvedDstTmpName, srcMetadata: srcMetadata, 
                 ignoringErrorIf: { $0.kind == .unsupported }
