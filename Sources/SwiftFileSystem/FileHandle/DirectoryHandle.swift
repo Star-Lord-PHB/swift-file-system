@@ -33,12 +33,12 @@ extension DirectoryHandle {
             closeOnExec: options.closeOnExec
         )
 
-        let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        let handle = try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             try UnsafeSystemHandle.open(at: path, openOptions: systemOpenOptions)
         }
 
         #if canImport(WinSDK)
-        try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             if try handle.type() != .directory {
                 throw .init(kind: .notADirectory)
             }

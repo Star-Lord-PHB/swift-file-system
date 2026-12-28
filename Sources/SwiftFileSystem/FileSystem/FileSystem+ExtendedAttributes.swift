@@ -10,7 +10,7 @@ extension FileSystem {
         name: PlatformExtendedAttributeName,
         followSymlink: Bool = true
     ) throws(PlatformError) -> ByteBuffer? {
-        try catchLowLevelError(operation: .fetchExtendedAttribute(path, attributeName: name)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchExtendedAttribute(path, attributeName: name, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try Self.readSingleExtendedAttribute(ofItemAt: path, name: name, followSymlink: followSymlink)
         }
     }
@@ -25,7 +25,7 @@ extension FileSystem {
 
         #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD) || canImport(WinSDK)
 
-        let bodyResult = try catchLowLevelError(operation: .fetchExtendedAttribute(path, attributeName: name)) { () throws(LowLevelError) in
+        let bodyResult = try catchLowLevelError(operation: .fetchExtendedAttribute(path, attributeName: name, followSymlink: followSymlink)) { () throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android)
 
@@ -71,7 +71,7 @@ extension FileSystem {
 
         #else
 
-        throw PlatformError(lowLevelError: .init(kind: .unsupported), operation: .fetchExtendedAttribute(path, attributeName: name))
+        throw PlatformError(lowLevelError: .init(kind: .unsupported), operation: .fetchExtendedAttribute(path, attributeName: name, followSymlink: followSymlink))
 
         #endif
 
@@ -85,7 +85,7 @@ extension FileSystem {
         followSymlink: Bool = true
     ) throws(PlatformError) {
 
-        try catchLowLevelError(operation: .setExtendedAttribute(path, attributeName: name)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .setExtendedAttribute(path, attributeName: name, followSymlink: followSymlink)) { () throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android)
             try InternalFS.setExtendedAttribute(
@@ -132,7 +132,7 @@ extension FileSystem {
         followSymlink: Bool = true
     ) throws(PlatformError) {
 
-        try catchLowLevelError(operation: .removeExtendedAttribute(path, attributeName: name)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .removeExtendedAttribute(path, attributeName: name, followSymlink: followSymlink)) { () throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android)
 
@@ -182,7 +182,7 @@ extension FileSystem {
         scope: ExtendedAttributeScope = .user,
         followSymlink: Bool = true
     ) throws(PlatformError) -> [PlatformExtendedAttributeName] {
-        try catchLowLevelError(operation: .listExtendedAttributeNames(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .listExtendedAttributeNames(path, scope: scope, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try Self.listExtendedAttributeNames(ofItemAt: path, scope: scope, followSymlink: followSymlink)
         }
     }
@@ -194,7 +194,7 @@ extension FileSystem {
         followSymlink: Bool = true
     ) throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer] {
 
-        try catchLowLevelError(operation: .fetchExtendedAttributes(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchExtendedAttributes(path, scope: scope, followSymlink: followSymlink)) { () throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
 
@@ -246,7 +246,7 @@ extension FileSystem {
         followSymlink: Bool = true
     ) throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer] {
 
-        try catchLowLevelError(operation: .fetchExtendedAttributes(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchExtendedAttributes(path, followSymlink: followSymlink)) { () throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)
 

@@ -9,7 +9,7 @@ extension FileSystem {
         for accessMode: AccessCheckMode = [.read, .write],
         followSymlink: Bool = true
     ) throws(PlatformError) -> Bool {
-        try catchLowLevelError(operation: .checkAccess(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .checkAccess(path, accessMode: accessMode, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try InternalFS.canAccess(itemAt: path, for: accessMode, followSymlink: followSymlink)
         }
     }
@@ -22,7 +22,7 @@ extension FileSystem {
         querying members: WindowsSecurityInfoMembers = .allExceptAuditEntries,
         followSymlink: Bool = true
     ) throws(PlatformError) -> WindowsRawSecurityDescriptor {
-        return try catchLowLevelError(operation: .fetchSecurityInfo(path)) { () throws(LowLevelError) in
+        return try catchLowLevelError(operation: .fetchSecurityInfo(path, members: members, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try InternalFS.getSecurityInfo(forItemAt: path, flags: members.securityInfoFlags, followSymlink: followSymlink)
         }
     }
@@ -33,7 +33,7 @@ extension FileSystem {
         with request: WindowsSecurityInfoUpdateRequest,
         followSymlink: Bool = true
     ) throws(PlatformError) {
-        try catchLowLevelError(operation: .setSecurityInfo(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .setSecurityInfo(path, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try request.withSetSecurityInfoArguments { (flags, dacl, sacl, owner, group) throws(LowLevelError) in
                 try InternalFS.setSecurityInfo(
                     forItemAt: path,
@@ -51,14 +51,14 @@ extension FileSystem {
     #else
     
     public func posixPermissions(ofItemAt path: FilePath, followSymlink: Bool = true) throws(PlatformError) -> FilePermissions {
-        try catchLowLevelError(operation: .fetchPosixPermissions(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchPosixPermissions(path, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try InternalFS.getPosixPermissions(forItemAt: path, followSymlink: followSymlink)
         }
     }
     
     
     public func setPosixPermissions(forItemAt path: FilePath, permissions: FilePermissions, followSymlink: Bool = true) throws(PlatformError) {
-        try catchLowLevelError(operation: .setPosixPermissions(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .setPosixPermissions(path, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try InternalFS.setPosixPermissions(forItemAt: path, permissions: permissions, followSymlink: followSymlink)
         }
     }
@@ -70,14 +70,14 @@ extension FileSystem {
         ofItemAt path: FilePath,
         followSymlink: Bool = true
     ) throws(PlatformError) -> (owner: PlatformIdentity, group: PlatformIdentity) {
-        try catchLowLevelError(operation: .fetchOwner(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .fetchOwner(path, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try InternalFS.getOwner(forItemAt: path, followSymlink: followSymlink)
         }
     }
     
     
     public func setOwner(forItemAt path: FilePath, owner: PlatformIdentity?, group: PlatformIdentity?, followSymlink: Bool = true) throws(PlatformError) {
-        try catchLowLevelError(operation: .setOwner(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .setOwner(path, followSymlink: followSymlink)) { () throws(LowLevelError) in
             try InternalFS.chown(forItemAt: path, owner: owner, group: group, followSymlink: followSymlink)
         }
     }

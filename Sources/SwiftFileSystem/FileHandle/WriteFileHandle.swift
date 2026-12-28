@@ -58,7 +58,7 @@ extension WriteFileHandle {
             closeOnExec: options.closeOnExec
         )
 
-        let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        let handle = try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             try UnsafeSystemHandle.open(
                 at: path, 
                 openOptions: openOptions, 
@@ -123,7 +123,7 @@ extension WriteFileHandle {
             closeOnExec: options.closeOnExec
         )
 
-        let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        let handle = try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             switch creationPermissions {
                 case .inheritFromParent:
                     try UnsafeSystemHandle.open(at: path, openOptions: openOptions)
@@ -139,10 +139,10 @@ extension WriteFileHandle {
             }
         }
 
-        let type = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        let type = try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             try handle.type()
         }
-        try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             switch type {
                 case .symlink: throw .init(kind: .pathResolutionFailed)
                 case .directory: throw .init(kind: .isADirectory)
@@ -151,7 +151,7 @@ extension WriteFileHandle {
         }
 
         if defersTruncation && type == .regular {
-            try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+            try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
                 try handle.setAllocationSizeToZero()
             }
         }

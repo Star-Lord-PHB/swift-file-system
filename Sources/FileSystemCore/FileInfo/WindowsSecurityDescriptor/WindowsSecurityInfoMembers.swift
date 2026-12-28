@@ -55,6 +55,32 @@ public struct WindowsSecurityInfoMembers: Sendable, OptionSet {
 
 
 
+extension WindowsSecurityInfoMembers: CustomStringConvertible {
+
+    public var description: String {
+        let allWithName = [
+            (.owner, "owner"),
+            (.group, "group"),
+            (.dacl, "dacl"),
+            (.auditEntries, "auditEntries"),
+            (.mandatoryLabel, "mandatoryLabel"),
+            (.resourceAttributes, "resourceAttributes"),
+            (.scopedPolicyId, "scopedPolicyId"),
+            (.processTrustLabel, "processTrustLabel"),
+            (.accessFilters, "accessFilters"),
+        ] as [(Self, StaticString)]
+        let names = allWithName
+            .compactMap { member, name in
+                self.contains(member) ? name.description : nil
+            }
+            .joined(separator: ", ")
+        return "0x\(String(rawValue, radix: 16)) [\(names)]"
+    }
+
+}
+
+
+
 /// The `SECURITY_INFORMATION` passed to the Win32 security APIs, which mixes the members to query or update with
 /// write-only modifiers
 package struct WindowsSecurityInfoFlags: Sendable, OptionSet {

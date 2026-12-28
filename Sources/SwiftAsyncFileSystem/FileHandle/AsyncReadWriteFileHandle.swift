@@ -46,7 +46,7 @@ public struct AsyncReadWriteFileHandle
         self.context = try await executor.runCancellable { () throws(PlatformError) in
             try ReadWriteFileHandle(forFileAt: path, options: options, creationPermissions: creationPermissions)
         }
-        .getThrowingPlatformError(operation: .open(path))
+        .getThrowingPlatformError(operation: .open(path, followSymlink: !options.noFollow))
         .takeUnsafeHandleContext()
         self.executor = executor
         self.path = path
@@ -73,7 +73,7 @@ public struct AsyncReadWriteFileHandle
         self.context = try await executor.runCancellable { () throws(PlatformError) in
             try ReadWriteFileHandle(forFileAt: path, options: options, creationPermissions: creationPermissions)
         }
-        .getThrowingPlatformError(operation: .open(path))
+        .getThrowingPlatformError(operation: .open(path, followSymlink: !options.noFollow))
         .takeUnsafeHandleContext()
         self.executor = executor
         self.path = path

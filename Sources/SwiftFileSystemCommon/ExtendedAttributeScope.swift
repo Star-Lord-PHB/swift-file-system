@@ -18,3 +18,16 @@ public enum ExtendedAttributeScope: Hashable, Sendable {
     case all
 
 }
+
+
+
+extension ExtendedAttributeScope: CustomStringConvertible {
+
+    public var description: String {
+        switch self {
+            case .user: "user"
+            case .all: "all"
+        }
+    }
+
+}

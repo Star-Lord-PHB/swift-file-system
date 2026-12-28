@@ -18,7 +18,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> Bool {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.canAccess(itemAt: path, for: accessMode, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .checkAccess(path))
+        }.getThrowingPlatformError(operation: .checkAccess(path, accessMode: accessMode, followSymlink: followSymlink))
     }
 
 
@@ -32,7 +32,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> WindowsRawSecurityDescriptor {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.securityInfo(ofItemAt: path, querying: members, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchSecurityInfo(path))
+        }.getThrowingPlatformError(operation: .fetchSecurityInfo(path, members: members, followSymlink: followSymlink))
     }
 
 
@@ -44,7 +44,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setSecurityInfo(forItemAt: path, with: request, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setSecurityInfo(path))
+        }.getThrowingPlatformError(operation: .setSecurityInfo(path, followSymlink: followSymlink))
     }
 
     #else
@@ -53,7 +53,7 @@ extension AsyncFileSystem {
     public func posixPermissions(ofItemAt path: FilePath, followSymlink: Bool = true) async throws(PlatformError) -> FilePermissions {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.posixPermissions(ofItemAt: path, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchPosixPermissions(path))
+        }.getThrowingPlatformError(operation: .fetchPosixPermissions(path, followSymlink: followSymlink))
     }
 
 
@@ -61,7 +61,7 @@ extension AsyncFileSystem {
     public func setPosixPermissions(forItemAt path: FilePath, permissions: FilePermissions, followSymlink: Bool = true) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setPosixPermissions(forItemAt: path, permissions: permissions, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setPosixPermissions(path))
+        }.getThrowingPlatformError(operation: .setPosixPermissions(path, followSymlink: followSymlink))
     }
 
     #endif
@@ -74,7 +74,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) -> (owner: PlatformIdentity, group: PlatformIdentity) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.owner(ofItemAt: path, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchOwner(path))
+        }.getThrowingPlatformError(operation: .fetchOwner(path, followSymlink: followSymlink))
     }
 
 
@@ -87,7 +87,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setOwner(forItemAt: path, owner: owner, group: group, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setOwner(path))
+        }.getThrowingPlatformError(operation: .setOwner(path, followSymlink: followSymlink))
     }
 
 }

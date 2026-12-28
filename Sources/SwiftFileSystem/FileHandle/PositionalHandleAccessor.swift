@@ -38,7 +38,7 @@ struct PositionalHandleAccessor
     @discardableResult
     @_lifetime(self: copy self)
     mutating func seek(to offset: Int64, relativeTo origin: SeekOrigin = .beginning) throws(PlatformError) -> Int64 {
-        let newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path)) { () throws(LowLevelError) in
+        let newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path, offset: offset, origin: origin)) { () throws(LowLevelError) in
             switch origin {
             case .current:
                 try UnsafeHandleContext.View.trySeek(from: self.currentOffset, by: offset)
@@ -58,9 +58,9 @@ struct PositionalHandleAccessor
     @_lifetime(self: copy self)
     @_lifetime(buffer: copy buffer)
     mutating func read(into buffer: inout MutableRawSpan) throws(PlatformError) -> Int64 {
-        try catchLowLevelError(operation: .readHandle(openedPath: path)) { () throws(LowLevelError) in
+        let currentOffset = self.currentOffset
+        return try catchLowLevelError(operation: .readHandle(openedPath: path, offset: currentOffset)) { () throws(LowLevelError) in
             do throws(LowLevelError) {
-                let currentOffset = self.currentOffset
                 let bytesRead = try context.withUnsafeSystemHandle { (handle) throws(LowLevelError) in
                     try handle.pread(into: &buffer, from: currentOffset)
                 }
@@ -79,8 +79,8 @@ struct PositionalHandleAccessor
     @discardableResult
     @_lifetime(self: copy self)
     mutating func write(_ buffer: RawSpan) throws(PlatformError) -> Int64 {
-        try catchLowLevelError(operation: .writeHandle(openedPath: path)) { () throws(LowLevelError) in
-            let currentOffset = self.currentOffset
+        let currentOffset = self.currentOffset
+        return try catchLowLevelError(operation: .writeHandle(openedPath: path, offset: currentOffset)) { () throws(LowLevelError) in
             let bytesWritten = try context.withUnsafeSystemHandle { (handle) throws(LowLevelError) in
                 try handle.pwrite(contentsOf: buffer, to: currentOffset)
             }

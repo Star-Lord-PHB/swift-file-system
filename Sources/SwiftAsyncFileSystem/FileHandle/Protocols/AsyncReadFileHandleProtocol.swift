@@ -81,7 +81,7 @@ extension AsyncPositionalReadFileHandleProtocol where Self: ~Copyable & ~Escapab
         return try await withSyncHandleAdapterInExecutor { adapter throws(PlatformError) in
             try adapter.read(fromOffset: offset, into: &buffer)
         }
-        .getThrowingPlatformError(operation: .readHandle(openedPath: path))
+        .getThrowingPlatformError(operation: .readHandle(openedPath: path, offset: offset))
     }
 
 }

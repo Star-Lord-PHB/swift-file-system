@@ -22,7 +22,7 @@ extension UnsafeHandleContext {
             closeOnExec: options.closeOnExec
         )
 
-        let handle = try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        let handle = try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             try UnsafeSystemHandle.open(at: path, openOptions: openOptions)
         } kindConversion: { error in
             switch error.systemCode {
@@ -36,7 +36,7 @@ extension UnsafeHandleContext {
             }
         }
 
-        try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             switch try handle.type() {
                 case .symlink: throw .init(kind: .pathResolutionFailed)
                 case .directory: throw .init(kind: .isADirectory)
@@ -45,7 +45,7 @@ extension UnsafeHandleContext {
         }
 
         #if !canImport(WinSDK)
-        try catchLowLevelError(operation: .open(path)) { () throws(LowLevelError) in
+        try catchLowLevelError(operation: .open(path, followSymlink: !options.noFollow)) { () throws(LowLevelError) in
             try handle.setNonBlocking(false)
             #if canImport(Darwin) || os(FreeBSD)
             // A torn-down peer should surface as a brokenPipe error instead of raising

@@ -16,7 +16,7 @@ public struct PlatformAccountSystem: PlatformAccountSystemProtocol {
 extension PlatformAccountSystem {
 
     public func accountName(for identity: PlatformIdentity) throws(PlatformError) -> String? {
-        return try catchLowLevelError(operation: .queryAccountNameFromIdentity) { () throws(LowLevelError) in
+        return try catchLowLevelError(operation: .queryAccountNameFromIdentity(identity)) { () throws(LowLevelError) in
             try InternalPlatformAPI.accountName(for: identity)
         }
     }

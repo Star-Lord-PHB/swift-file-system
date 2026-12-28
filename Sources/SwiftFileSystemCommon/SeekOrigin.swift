@@ -18,3 +18,17 @@ public enum SeekOrigin: Sendable, Hashable {
     }
 
 }
+
+
+
+extension SeekOrigin: CustomStringConvertible {
+
+    public var description: String {
+        switch self {
+            case .beginning: "beginning"
+            case .current: "current"
+            case .end: "end"
+        }
+    }
+
+}

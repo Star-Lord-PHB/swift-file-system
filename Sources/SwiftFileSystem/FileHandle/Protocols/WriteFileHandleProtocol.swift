@@ -39,7 +39,7 @@ public protocol ResizableFileHandleProtocol: ~Copyable, ~Escapable, FileHandlePr
 extension ResizableFileHandleProtocol where Self: ~Copyable & ~Escapable & SystemHandleSupportedFileHandleProtocol {
 
     public func resize(to size: Int64) throws(PlatformError) {
-        return try withUnsafeSystemHandle(operation: .resizeHandle(openedPath: path)) { (handle) throws(LowLevelError) in
+        return try withUnsafeSystemHandle(operation: .resizeHandle(openedPath: path, size: size)) { (handle) throws(LowLevelError) in
             try handle.truncate(to: size)
         }
     }
@@ -87,10 +87,10 @@ extension PositionalWriteFileHandleProtocol where Self: ~Copyable & ~Escapable &
         // A negative OVERLAPPED offset is the append-at-end sentinel for WriteFile; reject it up
         // front like POSIX pwrite reports EINVAL instead of silently appending.
         guard offset >= 0 else {
-            throw .init(lowLevelError: .init(kind: .invalidInput), operation: .writeHandle(openedPath: path))
+            throw .init(lowLevelError: .init(kind: .invalidInput), operation: .writeHandle(openedPath: path, offset: offset))
         }
         #endif
-        return try self.withUnsafeSystemHandle(operation: .writeHandle(openedPath: path)) { handle throws(LowLevelError) in
+        return try self.withUnsafeSystemHandle(operation: .writeHandle(openedPath: path, offset: offset)) { handle throws(LowLevelError) in
             try handle.pwrite(contentsOf: buffer, to: offset)
         }
     }

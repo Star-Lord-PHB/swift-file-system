@@ -190,7 +190,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
         let flags = members.securityInfoFlags
         return try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: flags.accessRequiredToQuery,
-            operation: .fetchSecurityInfo(openedPath: path)
+            operation: .fetchSecurityInfo(openedPath: path, members: members)
         ) { (handle) throws(LowLevelError) in
             try handle.securityInfo(flags)
         }
@@ -281,7 +281,7 @@ extension SeekableFileHandleProtocol where Self: ~Copyable & ~Escapable & System
 
     @discardableResult
     public func seek(to offset: Int64, relativeTo origin: SeekOrigin) throws(PlatformError) -> Int64 {
-        return try withUnsafeSystemHandle(operation: .seekHandle(openedPath: path)) { (handle) throws(LowLevelError) in
+        return try withUnsafeSystemHandle(operation: .seekHandle(openedPath: path, offset: offset, origin: origin)) { (handle) throws(LowLevelError) in
             try handle.seek(offset: offset, whence: origin.platformSeekWhence)
         }
     }

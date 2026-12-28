@@ -222,7 +222,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
     ) throws(PlatformError) -> [PlatformExtendedAttributeName] {
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .listExtendedAttributeNames(openedPath: path)
+            operation: .listExtendedAttributeNames(openedPath: path, scope: scope)
         ) { handle throws(LowLevelError) in
             try Self.listExtendedAttributeNames(from: handle, scope: scope)
         }
@@ -239,7 +239,7 @@ extension FileHandleProtocol where Self: ~Copyable & ~Escapable, Self: SystemHan
 
         try withUnsafeSystemHandleForMetadata(
             requiringWindowsAccess: .readExtendedAttrs,
-            operation: .fetchExtendedAttributes(openedPath: path)
+            operation: .fetchExtendedAttributes(openedPath: path, scope: scope)
         ) { handle throws(LowLevelError) in
 
             #if canImport(Darwin) || os(Linux) || os(Android) || os(FreeBSD)

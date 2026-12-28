@@ -11,3 +11,17 @@ public struct AccessCheckMode: OptionSet, Sendable {
     /// Access mode for executing
     public static var execute: AccessCheckMode { .init(rawValue: 1 << 2) }
 }
+
+
+
+extension AccessCheckMode: CustomStringConvertible {
+
+    public var description: String {
+        var parts = [String]()
+        if self.contains(.read) { parts.append("read") }
+        if self.contains(.write) { parts.append("write") }
+        if self.contains(.execute) { parts.append("execute") }
+        return "[\(parts.joined(separator: ", "))]"
+    }
+
+}

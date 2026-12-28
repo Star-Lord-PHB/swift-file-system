@@ -228,7 +228,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
         return try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.securityInfo(querying: members)
         }
-        .getThrowingPlatformError(operation: .fetchSecurityInfo(openedPath: path))
+        .getThrowingPlatformError(operation: .fetchSecurityInfo(openedPath: path, members: members))
     }
 
 

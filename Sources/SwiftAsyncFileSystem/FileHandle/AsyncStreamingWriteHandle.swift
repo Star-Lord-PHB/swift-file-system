@@ -34,7 +34,7 @@ public struct AsyncStreamingWriteHandle
         self.context = try await executor.runCancellable { () throws(PlatformError) in
             try StreamingWriteHandle(forFileAt: path, options: options)
         }
-        .getThrowingPlatformError(operation: .open(path))
+        .getThrowingPlatformError(operation: .open(path, followSymlink: !options.noFollow))
         .takeUnsafeHandleContext()
         self.executor = executor
         self.path = path

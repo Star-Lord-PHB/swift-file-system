@@ -180,12 +180,87 @@ extension PlatformTypesAPITests.ErrorTests.PlatformErrorTests {
         let attrName = PlatformExtendedAttributeName.user("com.example.tag")
         let xattrOp = PlatformError.Operation.fetchExtendedAttribute(notesPath, attributeName: attrName)
         #expect(xattrOp[.path]?.pathValue == notesPath)
-        #expect(xattrOp[.attributeName]?.stringValue == attrName.description)
-        #expect(xattrOp.description == "fetchExtendedAttribute(path: \(notesPath), attributeName: \(attrName.description))")
+        #expect(xattrOp[.extendedAttributeName]?.stringValue == attrName.description)
+        #expect(xattrOp.description == "fetchExtendedAttribute(path: \(notesPath), extendedAttributeName: \(attrName.description))")
 
         let accountOp = PlatformError.Operation.queryIdentityFromName("alice")
         #expect(accountOp[.accountName]?.stringValue == "alice")
         #expect(accountOp.description == "queryIdentity(accountName: alice)")
+
+    }
+
+
+    @Test
+    func `Built-in operations record rich context fields`() {
+
+        let filePath = FilePath("/tmp/data.bin")
+
+        let seekOp = PlatformError.Operation.seekHandle(openedPath: filePath, offset: -12, origin: .current)
+        #expect(seekOp[.openedPath]?.pathValue == filePath)
+        #expect(seekOp[.offset]?.intValue == -12)
+        #expect(seekOp[.seekOrigin]?.stringValue == "current")
+        #expect(seekOp.description == "seekHandle(openedPath: \(filePath), offset: -12, seekOrigin: current)")
+
+        let resizeOp = PlatformError.Operation.resizeHandle(openedPath: filePath, size: 4096)
+        #expect(resizeOp[.size]?.intValue == 4096)
+        #expect(resizeOp.description == "resizeHandle(openedPath: \(filePath), size: 4096)")
+
+        let positionalReadOp = PlatformError.Operation.readHandle(openedPath: filePath, offset: 64)
+        #expect(positionalReadOp[.offset]?.intValue == 64)
+        #expect(positionalReadOp.description == "readHandle(openedPath: \(filePath), offset: 64)")
+
+        let streamingWriteOp = PlatformError.Operation.writeHandle(openedPath: filePath)
+        #expect(streamingWriteOp[.offset] == nil)
+
+        let accessOp = PlatformError.Operation.checkAccess(filePath, accessMode: [.read, .write], followSymlink: false)
+        #expect(accessOp[.path]?.pathValue == filePath)
+        #expect(accessOp[.accessCheckMode]?.stringValue == "[read, write]")
+        #expect(accessOp[.followSymlink]?.boolValue == false)
+        #expect(accessOp.description == "checkAccess(path: \(filePath), accessCheckMode: [read, write], followSymlink: false)")
+        #expect(AccessCheckMode([]).description == "[]")
+
+        let openFollowOp = PlatformError.Operation.open(filePath, followSymlink: true)
+        #expect(openFollowOp[.followSymlink] == nil)
+        #expect(openFollowOp.description == "open(\(filePath))")
+
+        let openNoFollowOp = PlatformError.Operation.open(filePath, followSymlink: false)
+        #expect(openNoFollowOp[.followSymlink]?.boolValue == false)
+        #expect(openNoFollowOp.description == "open(path: \(filePath), followSymlink: false)")
+
+        let listXattrOp = PlatformError.Operation.listExtendedAttributeNames(filePath, scope: .all, followSymlink: false)
+        #expect(listXattrOp[.extendedAttributeScope]?.stringValue == "all")
+        #expect(listXattrOp[.followSymlink]?.boolValue == false)
+
+        let currentProcAccessOp = PlatformError.Operation.queryEffectiveAccessMaskForCurrentProcess
+        #expect(currentProcAccessOp.name == .queryEffectiveAccessMask)
+        #expect(currentProcAccessOp[.forCurrentProcess]?.boolValue == true)
+        #expect(currentProcAccessOp.description == "queryEffectiveAccessMask(forCurrentProcess: true)")
+
+        #if canImport(WinSDK)
+        let sampleIdentity = PlatformIdentity(rawId: .everyone, platformKind: .wellknownGroup)
+        let requestedMembers: WindowsSecurityInfoMembers = [.owner, .dacl, .auditEntries]
+        let secOp = PlatformError.Operation.fetchSecurityInfo(
+            filePath,
+            members: requestedMembers,
+            followSymlink: false
+        )
+        #expect(
+            secOp[.securityInfoMembers]?.stringValue
+                == "0x\(String(requestedMembers.rawValue, radix: 16)) [owner, dacl, auditEntries]"
+        )
+        #expect(WindowsSecurityInfoMembers([]).description == "0x0 []")
+        #expect(secOp[.followSymlink]?.boolValue == false)
+        #else
+        let sampleIdentity = PlatformIdentity(rawId: 501, platformKind: .user)
+        #endif
+
+        let accountLookupOp = PlatformError.Operation.queryAccountNameFromIdentity(sampleIdentity)
+        #expect(accountLookupOp[.identity]?.stringValue == sampleIdentity.description)
+        #expect(accountLookupOp.description == "queryAccountName(identity: \(sampleIdentity.description))")
+
+        let effectiveAccessOp = PlatformError.Operation.queryEffectiveAccessMask(for: sampleIdentity)
+        #expect(effectiveAccessOp.name == .queryEffectiveAccessMask)
+        #expect(effectiveAccessOp[.identity]?.stringValue == sampleIdentity.description)
 
     }
 

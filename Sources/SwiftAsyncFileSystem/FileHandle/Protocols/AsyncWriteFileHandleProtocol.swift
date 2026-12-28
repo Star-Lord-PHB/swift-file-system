@@ -51,7 +51,7 @@ extension AsyncResizableFileHandleProtocol where Self: ~Copyable & ~Escapable & 
         return try await withSyncHandleAdapterInExecutor { adapter throws(PlatformError) in
             try adapter.resize(to: size)
         }
-        .getThrowingPlatformError(operation: .resizeHandle(openedPath: path))
+        .getThrowingPlatformError(operation: .resizeHandle(openedPath: path, size: size))
     }
 
 }
@@ -99,7 +99,7 @@ extension AsyncPositionalWriteFileHandleProtocol where Self: ~Copyable & ~Escapa
         return try await withSyncHandleAdapterInExecutor { adapter throws(PlatformError) in
             try adapter.write(buffer, toOffset: offset)
         }
-        .getThrowingPlatformError(operation: .writeHandle(openedPath: path))
+        .getThrowingPlatformError(operation: .writeHandle(openedPath: path, offset: offset))
     }
 
 }

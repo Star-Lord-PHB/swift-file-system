@@ -105,7 +105,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     ) async throws(PlatformError) -> [PlatformExtendedAttributeName] {
         try await withSyncHandleAdapterInExecutor { adapter throws(PlatformError) in
             try adapter.extendedAttributeNames(scope: scope)
-        }.getThrowingPlatformError(operation: .listExtendedAttributeNames(openedPath: path))
+        }.getThrowingPlatformError(operation: .listExtendedAttributeNames(openedPath: path, scope: scope))
     }
 
     /// Reads all extended attributes matching `scope` from the item referred to by this handle.
@@ -118,7 +118,7 @@ extension AsyncFileHandleProtocol where Self: ~Copyable & ~Escapable & AutoSynth
     ) async throws(PlatformError) -> [PlatformExtendedAttributeName: ByteBuffer] {
         try await withSyncHandleAdapterInExecutor { adapter throws(PlatformError) in
             try adapter.extendedAttributes(scope: scope)
-        }.getThrowingPlatformError(operation: .fetchExtendedAttributes(openedPath: path))
+        }.getThrowingPlatformError(operation: .fetchExtendedAttributes(openedPath: path, scope: scope))
     }
 
     /// Reads a specified set of extended attributes from the item referred to by this handle.

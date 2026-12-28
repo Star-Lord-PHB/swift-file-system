@@ -15,9 +15,27 @@ extension PlatformError.Operation.FieldLabel {
     /// Label for the path recorded when a handle was opened.
     public static var openedPath: Self { "openedPath" }
     /// Label for the name of an extended attribute.
-    public static var attributeName: Self { "attributeName" }
+    public static var extendedAttributeName: Self { "extendedAttributeName" }
     /// Label for an account name being queried.
     public static var accountName: Self { "accountName" }
+    /// Label for the byte offset of a read, write, or seek operation.
+    public static var offset: Self { "offset" }
+    /// Label for the reference origin of a seek operation.
+    public static var seekOrigin: Self { "seekOrigin" }
+    /// Label for the target byte size of a resize operation.
+    public static var size: Self { "size" }
+    /// Label for a platform identity being queried or evaluated.
+    public static var identity: Self { "identity" }
+    /// Label indicating that an access check targets the current process token.
+    public static var forCurrentProcess: Self { "forCurrentProcess" }
+    /// Label for the Windows security descriptor members being queried.
+    public static var securityInfoMembers: Self { "securityInfoMembers" }
+    /// Label for the extended attribute scope being queried.
+    public static var extendedAttributeScope: Self { "extendedAttributeScope" }
+    /// Label for the access mode being checked.
+    public static var accessCheckMode: Self { "accessCheckMode" }
+    /// Label indicating whether symbolic links are followed.
+    public static var followSymlink: Self { "followSymlink" }
 
 }
 
@@ -142,6 +160,19 @@ extension PlatformError.Operation.Name {
 
 extension PlatformError.Operation {
 
+    private static func pathFields(
+        _ path: FilePath,
+        followSymlink: Bool = true,
+        extra: [Field] = []
+    ) -> [Field] {
+        var fields = [Field(.path, .path(path))]
+        fields.append(contentsOf: extra)
+        if !followSymlink {
+            fields.append(.init(.followSymlink, .bool(false)))
+        }
+        return fields
+    }
+
     private static func handleFields(openedPath: FilePath?, extra: [Field] = []) -> [Field] {
         var fields = [Field]()
         if let openedPath {
@@ -155,8 +186,8 @@ extension PlatformError.Operation {
     // MARK: - Path-based file system operations
 
     /// Operation of opening an item.
-    public static func open(_ path: FilePath) -> Self {
-        .init(name: .open, fields: [.init(.path, .path(path))])
+    public static func open(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .open, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of creating a file.
@@ -233,8 +264,8 @@ extension PlatformError.Operation {
     // MARK: - Metadata operations (path-based and handle-based)
 
     /// Operation of fetching file information by path.
-    public static func fetchFileInfo(_ path: FilePath) -> Self {
-        .init(name: .fetchFileInfo, fields: [.init(.path, .path(path))])
+    public static func fetchFileInfo(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .fetchFileInfo, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of fetching file information through a handle.
@@ -253,8 +284,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of updating timestamps by path.
-    public static func setTimes(_ path: FilePath) -> Self {
-        .init(name: .setTimes, fields: [.init(.path, .path(path))])
+    public static func setTimes(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .setTimes, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of updating timestamps through a handle.
@@ -268,8 +299,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of updating platform file attributes by path.
-    public static func setAttributes(_ path: FilePath) -> Self {
-        .init(name: .setAttributes, fields: [.init(.path, .path(path))])
+    public static func setAttributes(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .setAttributes, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of updating platform file attributes through a handle.
@@ -278,8 +309,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of fetching Linux inode flags by path.
-    public static func fetchInodeFlags(_ path: FilePath) -> Self {
-        .init(name: .fetchInodeFlags, fields: [.init(.path, .path(path))])
+    public static func fetchInodeFlags(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .fetchInodeFlags, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of fetching Linux inode flags through a handle.
@@ -288,8 +319,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of updating Linux inode flags by path.
-    public static func setInodeFlags(_ path: FilePath) -> Self {
-        .init(name: .setInodeFlags, fields: [.init(.path, .path(path))])
+    public static func setInodeFlags(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .setInodeFlags, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of updating Linux inode flags through a handle.
@@ -298,13 +329,18 @@ extension PlatformError.Operation {
     }
 
     /// Operation of checking access permissions for an item by path.
-    public static func checkAccess(_ path: FilePath) -> Self {
-        .init(name: .checkAccess, fields: [.init(.path, .path(path))])
+    public static func checkAccess(
+        _ path: FilePath,
+        accessMode: AccessCheckMode? = nil,
+        followSymlink: Bool = true
+    ) -> Self {
+        let extra = accessMode.map { [Field(.accessCheckMode, .string($0.description))] } ?? []
+        return .init(name: .checkAccess, fields: pathFields(path, followSymlink: followSymlink, extra: extra))
     }
 
     /// Operation of fetching POSIX permissions by path.
-    public static func fetchPosixPermissions(_ path: FilePath) -> Self {
-        .init(name: .fetchPosixPermissions, fields: [.init(.path, .path(path))])
+    public static func fetchPosixPermissions(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .fetchPosixPermissions, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of fetching POSIX permissions through a handle.
@@ -313,8 +349,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of updating POSIX permissions by path.
-    public static func setPosixPermissions(_ path: FilePath) -> Self {
-        .init(name: .setPosixPermissions, fields: [.init(.path, .path(path))])
+    public static func setPosixPermissions(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .setPosixPermissions, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of updating POSIX permissions through a handle.
@@ -323,8 +359,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of fetching the owner and group of an item by path.
-    public static func fetchOwner(_ path: FilePath) -> Self {
-        .init(name: .fetchOwner, fields: [.init(.path, .path(path))])
+    public static func fetchOwner(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .fetchOwner, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of fetching the owner and group of an item through a handle.
@@ -333,8 +369,8 @@ extension PlatformError.Operation {
     }
 
     /// Operation of updating the owner and group of an item by path.
-    public static func setOwner(_ path: FilePath) -> Self {
-        .init(name: .setOwner, fields: [.init(.path, .path(path))])
+    public static func setOwner(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .setOwner, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of updating the owner and group of an item through a handle.
@@ -342,19 +378,40 @@ extension PlatformError.Operation {
         .init(name: .setOwner, fields: handleFields(openedPath: openedPath))
     }
 
+    #if canImport(WinSDK)
     /// Operation of fetching Windows security information by path.
-    public static func fetchSecurityInfo(_ path: FilePath) -> Self {
-        .init(name: .fetchSecurityInfo, fields: [.init(.path, .path(path))])
+    public static func fetchSecurityInfo(
+        _ path: FilePath,
+        members: WindowsSecurityInfoMembers? = nil,
+        followSymlink: Bool = true
+    ) -> Self {
+        let extra = members.map { [Field(.securityInfoMembers, .string($0.description))] } ?? []
+        return .init(name: .fetchSecurityInfo, fields: pathFields(path, followSymlink: followSymlink, extra: extra))
+    }
+
+    /// Operation of fetching Windows security information through a handle.
+    public static func fetchSecurityInfo(
+        openedPath: FilePath?,
+        members: WindowsSecurityInfoMembers? = nil
+    ) -> Self {
+        let extra = members.map { [Field(.securityInfoMembers, .string($0.description))] } ?? []
+        return .init(name: .fetchSecurityInfo, fields: handleFields(openedPath: openedPath, extra: extra))
+    }
+    #else
+    /// Operation of fetching Windows security information by path.
+    public static func fetchSecurityInfo(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .fetchSecurityInfo, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of fetching Windows security information through a handle.
     public static func fetchSecurityInfo(openedPath: FilePath?) -> Self {
         .init(name: .fetchSecurityInfo, fields: handleFields(openedPath: openedPath))
     }
+    #endif
 
     /// Operation of updating Windows security information by path.
-    public static func setSecurityInfo(_ path: FilePath) -> Self {
-        .init(name: .setSecurityInfo, fields: [.init(.path, .path(path))])
+    public static func setSecurityInfo(_ path: FilePath, followSymlink: Bool = true) -> Self {
+        .init(name: .setSecurityInfo, fields: pathFields(path, followSymlink: followSymlink))
     }
 
     /// Operation of updating Windows security information through a handle.
@@ -365,12 +422,17 @@ extension PlatformError.Operation {
     /// Operation of reading a single extended attribute by path.
     public static func fetchExtendedAttribute(
         _ path: FilePath,
-        attributeName: PlatformExtendedAttributeName
+        attributeName: PlatformExtendedAttributeName,
+        followSymlink: Bool = true
     ) -> Self {
-        .init(name: .fetchExtendedAttribute, fields: [
-            .init(.path, .path(path)),
-            .init(.attributeName, .string(attributeName.description)),
-        ])
+        .init(
+            name: .fetchExtendedAttribute,
+            fields: pathFields(
+                path,
+                followSymlink: followSymlink,
+                extra: [.init(.extendedAttributeName, .string(attributeName.description))]
+            )
+        )
     }
 
     /// Operation of reading a single extended attribute through a handle.
@@ -382,7 +444,7 @@ extension PlatformError.Operation {
             name: .fetchExtendedAttribute,
             fields: handleFields(
                 openedPath: openedPath,
-                extra: [.init(.attributeName, .string(attributeName.description))]
+                extra: [.init(.extendedAttributeName, .string(attributeName.description))]
             )
         )
     }
@@ -390,12 +452,17 @@ extension PlatformError.Operation {
     /// Operation of setting an extended attribute by path.
     public static func setExtendedAttribute(
         _ path: FilePath,
-        attributeName: PlatformExtendedAttributeName
+        attributeName: PlatformExtendedAttributeName,
+        followSymlink: Bool = true
     ) -> Self {
-        .init(name: .setExtendedAttribute, fields: [
-            .init(.path, .path(path)),
-            .init(.attributeName, .string(attributeName.description)),
-        ])
+        .init(
+            name: .setExtendedAttribute,
+            fields: pathFields(
+                path,
+                followSymlink: followSymlink,
+                extra: [.init(.extendedAttributeName, .string(attributeName.description))]
+            )
+        )
     }
 
     /// Operation of setting an extended attribute through a handle.
@@ -407,7 +474,7 @@ extension PlatformError.Operation {
             name: .setExtendedAttribute,
             fields: handleFields(
                 openedPath: openedPath,
-                extra: [.init(.attributeName, .string(attributeName.description))]
+                extra: [.init(.extendedAttributeName, .string(attributeName.description))]
             )
         )
     }
@@ -415,12 +482,17 @@ extension PlatformError.Operation {
     /// Operation of removing an extended attribute by path.
     public static func removeExtendedAttribute(
         _ path: FilePath,
-        attributeName: PlatformExtendedAttributeName
+        attributeName: PlatformExtendedAttributeName,
+        followSymlink: Bool = true
     ) -> Self {
-        .init(name: .removeExtendedAttribute, fields: [
-            .init(.path, .path(path)),
-            .init(.attributeName, .string(attributeName.description)),
-        ])
+        .init(
+            name: .removeExtendedAttribute,
+            fields: pathFields(
+                path,
+                followSymlink: followSymlink,
+                extra: [.init(.extendedAttributeName, .string(attributeName.description))]
+            )
+        )
     }
 
     /// Operation of removing an extended attribute through a handle.
@@ -432,42 +504,74 @@ extension PlatformError.Operation {
             name: .removeExtendedAttribute,
             fields: handleFields(
                 openedPath: openedPath,
-                extra: [.init(.attributeName, .string(attributeName.description))]
+                extra: [.init(.extendedAttributeName, .string(attributeName.description))]
             )
         )
     }
 
     /// Operation of listing extended attribute names by path.
-    public static func listExtendedAttributeNames(_ path: FilePath) -> Self {
-        .init(name: .listExtendedAttributeNames, fields: [.init(.path, .path(path))])
+    public static func listExtendedAttributeNames(
+        _ path: FilePath,
+        scope: ExtendedAttributeScope? = nil,
+        followSymlink: Bool = true
+    ) -> Self {
+        let extra = scope.map { [Field(.extendedAttributeScope, .string($0.description))] } ?? []
+        return .init(
+            name: .listExtendedAttributeNames,
+            fields: pathFields(path, followSymlink: followSymlink, extra: extra)
+        )
     }
 
     /// Operation of listing extended attribute names through a handle.
-    public static func listExtendedAttributeNames(openedPath: FilePath?) -> Self {
-        .init(name: .listExtendedAttributeNames, fields: handleFields(openedPath: openedPath))
+    public static func listExtendedAttributeNames(
+        openedPath: FilePath?,
+        scope: ExtendedAttributeScope? = nil
+    ) -> Self {
+        let extra = scope.map { [Field(.extendedAttributeScope, .string($0.description))] } ?? []
+        return .init(
+            name: .listExtendedAttributeNames,
+            fields: handleFields(openedPath: openedPath, extra: extra)
+        )
     }
 
     /// Operation of reading multiple extended attributes by path.
-    public static func fetchExtendedAttributes(_ path: FilePath) -> Self {
-        .init(name: .fetchExtendedAttributes, fields: [.init(.path, .path(path))])
+    public static func fetchExtendedAttributes(
+        _ path: FilePath,
+        scope: ExtendedAttributeScope? = nil,
+        followSymlink: Bool = true
+    ) -> Self {
+        let extra = scope.map { [Field(.extendedAttributeScope, .string($0.description))] } ?? []
+        return .init(
+            name: .fetchExtendedAttributes,
+            fields: pathFields(path, followSymlink: followSymlink, extra: extra)
+        )
     }
 
     /// Operation of reading multiple extended attributes through a handle.
-    public static func fetchExtendedAttributes(openedPath: FilePath?) -> Self {
-        .init(name: .fetchExtendedAttributes, fields: handleFields(openedPath: openedPath))
+    public static func fetchExtendedAttributes(
+        openedPath: FilePath?,
+        scope: ExtendedAttributeScope? = nil
+    ) -> Self {
+        let extra = scope.map { [Field(.extendedAttributeScope, .string($0.description))] } ?? []
+        return .init(
+            name: .fetchExtendedAttributes,
+            fields: handleFields(openedPath: openedPath, extra: extra)
+        )
     }
 
 
     // MARK: - Handle I/O operations
 
     /// Operation of reading from a file handle.
-    public static func readHandle(openedPath: FilePath?) -> Self {
-        .init(name: .readHandle, fields: handleFields(openedPath: openedPath))
+    public static func readHandle(openedPath: FilePath?, offset: Int64? = nil) -> Self {
+        let extra = offset.map { [Field(.offset, .int($0))] } ?? []
+        return .init(name: .readHandle, fields: handleFields(openedPath: openedPath, extra: extra))
     }
 
     /// Operation of writing to a file handle.
-    public static func writeHandle(openedPath: FilePath?) -> Self {
-        .init(name: .writeHandle, fields: handleFields(openedPath: openedPath))
+    public static func writeHandle(openedPath: FilePath?, offset: Int64? = nil) -> Self {
+        let extra = offset.map { [Field(.offset, .int($0))] } ?? []
+        return .init(name: .writeHandle, fields: handleFields(openedPath: openedPath, extra: extra))
     }
 
     /// Operation of closing a file handle.
@@ -476,8 +580,19 @@ extension PlatformError.Operation {
     }
 
     /// Operation of seeking the pointer of a file handle.
-    public static func seekHandle(openedPath: FilePath?) -> Self {
-        .init(name: .seekHandle, fields: handleFields(openedPath: openedPath))
+    public static func seekHandle(
+        openedPath: FilePath?,
+        offset: Int64? = nil,
+        origin: SeekOrigin? = nil
+    ) -> Self {
+        var extra = [Field]()
+        if let offset {
+            extra.append(.init(.offset, .int(offset)))
+        }
+        if let origin {
+            extra.append(.init(.seekOrigin, .string(origin.description)))
+        }
+        return .init(name: .seekHandle, fields: handleFields(openedPath: openedPath, extra: extra))
     }
 
     /// Operation of reading the current offset of the pointer of a file handle.
@@ -486,8 +601,9 @@ extension PlatformError.Operation {
     }
 
     /// Operation of resizing a file through a file handle.
-    public static func resizeHandle(openedPath: FilePath?) -> Self {
-        .init(name: .resizeHandle, fields: handleFields(openedPath: openedPath))
+    public static func resizeHandle(openedPath: FilePath?, size: Int64? = nil) -> Self {
+        let extra = size.map { [Field(.size, .int($0))] } ?? []
+        return .init(name: .resizeHandle, fields: handleFields(openedPath: openedPath, extra: extra))
     }
 
     /// Operation of synchronizing a file with the device through a file handle.
@@ -517,7 +633,9 @@ extension PlatformError.Operation {
     // MARK: - Account and access-check operations
 
     /// Operation of getting the account name for an identity.
-    public static var queryAccountNameFromIdentity: Self { .init(name: .queryAccountNameFromIdentity) }
+    public static func queryAccountNameFromIdentity(_ identity: PlatformIdentity) -> Self {
+        .init(name: .queryAccountNameFromIdentity, fields: [.init(.identity, .string(identity.description))])
+    }
 
     /// Operation of getting the identity for an account name.
     public static func queryIdentityFromName(_ accountName: String) -> Self {
@@ -527,7 +645,14 @@ extension PlatformError.Operation {
     /// Operation of getting the current identity.
     public static var queryCurrentIdentity: Self { .init(name: .queryCurrentIdentity) }
 
-    /// Operation of evaluating the effective access mask for a Windows security descriptor.
-    public static var queryEffectiveAccessMask: Self { .init(name: .queryEffectiveAccessMask) }
+    /// Operation of evaluating the effective access mask for a specific identity against a Windows security descriptor.
+    public static func queryEffectiveAccessMask(for identity: PlatformIdentity) -> Self {
+        .init(name: .queryEffectiveAccessMask, fields: [.init(.identity, .string(identity.description))])
+    }
+
+    /// Operation of evaluating the effective access mask for the current process token against a Windows security descriptor.
+    public static var queryEffectiveAccessMaskForCurrentProcess: Self {
+        .init(name: .queryEffectiveAccessMask, fields: [.init(.forCurrentProcess, .bool(true))])
+    }
 
 }

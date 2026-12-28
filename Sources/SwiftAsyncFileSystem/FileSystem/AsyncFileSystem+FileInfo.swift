@@ -14,7 +14,7 @@ extension AsyncFileSystem {
     public func info(ofItemAt path: FilePath, followSymlink: Bool = true) async throws(PlatformError) -> FileInfo {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.info(ofItemAt: path, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchFileInfo(path))
+        }.getThrowingPlatformError(operation: .fetchFileInfo(path, followSymlink: followSymlink))
     }
 
 
@@ -34,7 +34,7 @@ extension AsyncFileSystem {
                 creation: creation,
                 followSymlink: followSymlink
             )
-        }.getThrowingPlatformError(operation: .setTimes(path))
+        }.getThrowingPlatformError(operation: .setTimes(path, followSymlink: followSymlink))
     }
 
 
@@ -46,7 +46,7 @@ extension AsyncFileSystem {
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setAttributes(forItemAt: path, attributes: attributes, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setAttributes(path))
+        }.getThrowingPlatformError(operation: .setAttributes(path, followSymlink: followSymlink))
     }
 
 
@@ -56,7 +56,7 @@ extension AsyncFileSystem {
     public func inodeFlags(ofItemAt path: FilePath, followSymlink: Bool = true) async throws(PlatformError) -> LinuxInodeFlags {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.inodeFlags(ofItemAt: path, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .fetchInodeFlags(path))
+        }.getThrowingPlatformError(operation: .fetchInodeFlags(path, followSymlink: followSymlink))
     }
 
 
@@ -64,7 +64,7 @@ extension AsyncFileSystem {
     public func setInodeFlags(forItemAt path: FilePath, flags: LinuxInodeFlags, followSymlink: Bool = true) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.setInodeFlags(forItemAt: path, flags: flags, followSymlink: followSymlink)
-        }.getThrowingPlatformError(operation: .setInodeFlags(path))
+        }.getThrowingPlatformError(operation: .setInodeFlags(path, followSymlink: followSymlink))
     }
 
     #endif

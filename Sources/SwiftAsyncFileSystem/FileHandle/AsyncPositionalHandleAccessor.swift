@@ -44,16 +44,16 @@ struct AsyncPositionalHandleAccessor
         let newOffset: Int64
         switch origin {
         case .current:
-            newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path)) { () throws(LowLevelError) in
+            newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path, offset: offset, origin: origin)) { () throws(LowLevelError) in
                 try UnsafeHandleContext.View.trySeek(from: self.currentOffset, by: offset)
             }
         case .beginning:
-            newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path)) { () throws(LowLevelError) in
+            newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path, offset: offset, origin: origin)) { () throws(LowLevelError) in
                 try UnsafeHandleContext.View.trySeek(from: 0, by: offset)
             }
         case .end:
             let fileSize = try await self.info().size
-            newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path)) { () throws(LowLevelError) in
+            newOffset = try catchLowLevelError(operation: .seekHandle(openedPath: path, offset: offset, origin: origin)) { () throws(LowLevelError) in
                 try UnsafeHandleContext.View.trySeek(from: Int64(fileSize), by: offset)
             }
         }
@@ -70,7 +70,7 @@ struct AsyncPositionalHandleAccessor
         let bytesRead = try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.read(fromOffset: currentOffset, into: &buffer)
         }
-        .getThrowingPlatformError(operation: .readHandle(openedPath: path))
+        .getThrowingPlatformError(operation: .readHandle(openedPath: path, offset: currentOffset))
         self.currentOffset = currentOffset + bytesRead
         return bytesRead
     }
@@ -84,7 +84,7 @@ struct AsyncPositionalHandleAccessor
         let bytesWritten = try await withSyncHandleAdapterInExecutor { (adapter) throws(PlatformError) in
             try adapter.write(bytes, toOffset: currentOffset)
         }
-        .getThrowingPlatformError(operation: .writeHandle(openedPath: path))
+        .getThrowingPlatformError(operation: .writeHandle(openedPath: path, offset: currentOffset))
         self.currentOffset = currentOffset + bytesWritten
         return bytesWritten
     }

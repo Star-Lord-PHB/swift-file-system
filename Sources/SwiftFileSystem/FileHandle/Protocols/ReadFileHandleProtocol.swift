@@ -79,10 +79,10 @@ extension PositionalReadFileHandleProtocol where Self: ~Copyable & ~Escapable & 
         // A negative OVERLAPPED offset would be read as a position near the end of the unsigned
         // 64-bit range; reject it up front like POSIX pread reports EINVAL.
         guard offset >= 0 else {
-            throw .init(lowLevelError: .init(kind: .invalidInput), operation: .readHandle(openedPath: path))
+            throw .init(lowLevelError: .init(kind: .invalidInput), operation: .readHandle(openedPath: path, offset: offset))
         }
         #endif
-        return try self.withUnsafeSystemHandle(operation: .readHandle(openedPath: path)) { (handle) throws(LowLevelError) in
+        return try self.withUnsafeSystemHandle(operation: .readHandle(openedPath: path, offset: offset)) { (handle) throws(LowLevelError) in
             do throws(LowLevelError) {
                 return try handle.pread(into: &buffer, from: offset)
             } catch {

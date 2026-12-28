@@ -33,7 +33,7 @@ extension WindowsAccessChecker {
         for identity: PlatformIdentity,
         whenAccessing securityDescriptor: WindowsRawSecurityDescriptor.View
     ) throws(PlatformError) -> WindowsAccessMask {
-        return try catchLowLevelError(operation: .queryEffectiveAccessMask) { () throws(LowLevelError) in
+        return try catchLowLevelError(operation: .queryEffectiveAccessMask(for: identity)) { () throws(LowLevelError) in
             try InternalPlatformAPI.effectiveAccessMask(for: identity, whenAccessing: securityDescriptor)
         }
     }
@@ -66,7 +66,7 @@ extension WindowsAccessChecker {
     public func effectiveAccessMaskForCurrentProcess(
         whenAccessing securityDescriptor: WindowsRawSecurityDescriptor.View
     ) throws(PlatformError) -> WindowsAccessMask {
-        return try catchLowLevelError(operation: .queryEffectiveAccessMask) { () throws(LowLevelError) in
+        return try catchLowLevelError(operation: .queryEffectiveAccessMaskForCurrentProcess) { () throws(LowLevelError) in
             try InternalPlatformAPI.effectiveAccessMaskForCurrentProcess(whenAccessing: securityDescriptor)
         }
     }

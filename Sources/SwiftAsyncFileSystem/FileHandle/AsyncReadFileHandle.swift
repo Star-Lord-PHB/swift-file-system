@@ -32,7 +32,7 @@ public struct AsyncReadFileHandle
         self.context = try await executor.runCancellable { () throws(PlatformError) in
             try ReadFileHandle(forFileAt: path, options: options)
         }
-        .getThrowingPlatformError(operation: .open(path))
+        .getThrowingPlatformError(operation: .open(path, followSymlink: !options.noFollow))
         .takeUnsafeHandleContext()
         self.executor = executor
         self.path = path

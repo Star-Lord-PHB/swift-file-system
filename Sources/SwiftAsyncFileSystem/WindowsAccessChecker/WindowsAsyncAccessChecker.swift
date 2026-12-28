@@ -45,7 +45,7 @@ extension WindowsAsyncAccessChecker {
         return try await executor.runCancellable { () throws(PlatformError) in
             try self.syncAccessChecker.effectiveAccessMask(for: identity, whenAccessing: securityDescriptor)
         }
-        .getThrowingPlatformError(operation: .queryEffectiveAccessMask)
+        .getThrowingPlatformError(operation: .queryEffectiveAccessMask(for: identity))
     }
 
 
@@ -85,7 +85,7 @@ extension WindowsAsyncAccessChecker {
         return try await executor.runCancellable { () throws(PlatformError) in
             try self.syncAccessChecker.effectiveAccessMaskForCurrentProcess(whenAccessing: securityDescriptor)
         }
-        .getThrowingPlatformError(operation: .queryEffectiveAccessMask)
+        .getThrowingPlatformError(operation: .queryEffectiveAccessMaskForCurrentProcess)
     }
 
 

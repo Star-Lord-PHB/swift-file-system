@@ -28,7 +28,7 @@ extension AsyncPlatformAccountSystem {
         return try await executor.runCancellable { () throws(PlatformError) in
             try self.syncAccountSystem.accountName(for: identity)
         }
-        .getThrowingPlatformError(operation: .queryAccountNameFromIdentity)
+        .getThrowingPlatformError(operation: .queryAccountNameFromIdentity(identity))
     }
 
 
