@@ -106,4 +106,67 @@ extension AsyncFileSystemAPITests.CopyTests.CopyForwardingTests {
 
     }
 
+
+    @Test
+    func `Forwards the item callback for filtering and non-Sendable capture`() async throws {
+
+        final class Collector {
+            var visited: [FilePath] = []
+        }
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "keep.txt": .file(contents: "keep"),
+                "skip.tmp": .file(contents: "skip"),
+                "ignored": [
+                    "nested.txt": .file(contents: "nested"),
+                ],
+            ]
+        )
+        let dst = workspace.path("dst")
+        let collector = Collector()
+
+        try await asyncFileSystem.copyItem(at: src, to: dst) { item in
+            collector.visited.append(item.relativePath)
+            if item.name == "ignored" || item.name?.extension == "tmp" {
+                return .skip
+            }
+            return .copy
+        }
+
+        #expect(collector.visited.first == "")
+        #expect(!collector.visited.contains("ignored/nested.txt"))
+        try Support.expectItemExistNoFollow(at: dst.appending("keep.txt"))
+        try Support.expectItemNotExistNoFollow(at: dst.appending("skip.tmp"))
+        try Support.expectItemNotExistNoFollow(at: dst.appending("ignored"))
+
+    }
+
+
+    @Test
+    func `Forwards abort from the item callback without marking the copy cancelled`() async throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file.txt": .file(contents: "contents"),
+            ]
+        )
+        let dst = workspace.path("dst")
+
+        let result = await asyncFileSystem.copyItem(
+            at: src,
+            to: dst,
+            errorStrategy: .collectAndReturn
+        ) { item in
+            item.isRoot ? .copy : .abort
+        }
+
+        #expect(result.operationCancelled == false)
+        #expect(result.itemErrors == nil)
+        try Support.expectItemNotExistNoFollow(at: dst.appending("file.txt"))
+
+    }
+
 }

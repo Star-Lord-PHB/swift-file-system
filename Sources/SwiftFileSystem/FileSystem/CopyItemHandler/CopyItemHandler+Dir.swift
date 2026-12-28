@@ -1137,7 +1137,10 @@ extension CopyItemHandler {
     }
 
 
-    mutating func copyDirectoryRecursiveStep(context: inout CopyContext) throws(RecursiveCopyAbortError) {
+    mutating func copyDirectoryRecursiveStep(
+        context: inout CopyContext,
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction
+    ) throws(RecursiveCopyAbortError) {
 
         precondition(context.dirContext != nil, "There is no in-progress directory copy context")
 
@@ -1163,7 +1166,7 @@ extension CopyItemHandler {
                 return
             }
             #endif
-            if try _copyDirectoryRecursiveStep(context: &context) == .completed {
+            if try _copyDirectoryRecursiveStep(context: &context, onItem: onItem) == .completed {
                 cleanCopyDirContext(context.dirContext.take()!)
             }
         } catch {
@@ -1174,7 +1177,10 @@ extension CopyItemHandler {
     }
 
 
-    private mutating func _copyDirectoryRecursiveStep(context: inout CopyContext) throws(RecursiveCopyAbortError) -> StepResult {
+    private mutating func _copyDirectoryRecursiveStep(
+        context: inout CopyContext,
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction
+    ) throws(RecursiveCopyAbortError) -> StepResult {
 
         try checkCancellationRequest()
 
@@ -1228,6 +1234,18 @@ extension CopyItemHandler {
 
         // technically not necessary since the enumerator will skip '.' and '..' by default, just be defensive
         guard entry.path.lastComponent?.kind == .regular else { return .paused }
+
+        switch onItem(.init(relativePath: entry.path, type: entry.type)) {
+            case .copy:
+                break
+            case .skip:
+                if entry.type == .directory {
+                    dirContext.skipDescendants = true
+                }
+                return .paused
+            case .abort:
+                try errorCollector.abort()
+        }
 
         // the enumerator's element paths are already relative to the source root, which is the copy root here
         let itemName = ItemName(entry.name)

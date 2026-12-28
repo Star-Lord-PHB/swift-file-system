@@ -113,6 +113,8 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///     on Windows a junction or a mount point. The default is `false`.
     ///   - options: What happens to items already at the destination, and which metadata goes with each item.
     ///   - errorStrategy: What happens when an item fails, and what the call returns or throws.
+    ///   - onItem: A synchronous closure executed on the executor once for each encountered item (the root item
+    ///     included) to decide whether to copy it, skip it or stop the copy early. The default copies every item.
     /// - Returns: What ``RecursiveCopyErrorStrategyProtocol/reportResult(_:)`` of `errorStrategy`
     ///   returns. Of the built-in strategies, only
     ///   ``RecursiveCopyErrorStrategyProtocol/collectAndReturn`` and
@@ -159,6 +161,7 @@ public protocol AsyncFileSystemProtocol: Sendable {
     /// - [Symbolic Links](<doc:RecursiveCopy#Symbolic-Links>)
     /// - [Existing Destination Items](<doc:RecursiveCopy#Existing-Destination-Items>)
     /// - [Copying a Directory into Itself](<doc:RecursiveCopy#Copying-a-Directory-into-Itself>)
+    /// - [Filtering and Stopping Early](<doc:RecursiveCopy#Filtering-and-Stopping-Early>)
     /// - [Metadata](<doc:RecursiveCopy#Metadata>)
     /// - [Windows Alternate Data Streams](<doc:RecursiveCopy#Windows-Alternate-Data-Streams>)
     /// - [Source Access Time](<doc:RecursiveCopy#Source-Access-Time>)
@@ -168,13 +171,16 @@ public protocol AsyncFileSystemProtocol: Sendable {
     ///
     /// - Seealso: ``CopyItemOptions``
     /// - Seealso: ``RecursiveCopyErrorStrategyProtocol``
+    /// - Seealso: ``RecursiveCopyItem``
+    /// - Seealso: ``RecursiveCopyItemAction``
     @concurrent
     func copyItem<ErrorStrategy: RecursiveCopyErrorStrategyProtocol>(
         at srcPath: FilePath,
         to dstPath: FilePath,
         followSrcRootSymlink: Bool,
         options: CopyItemOptions,
-        errorStrategy: ErrorStrategy
+        errorStrategy: ErrorStrategy,
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction
     ) async throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned
 
     /// Moves the item at the specified path to another location.

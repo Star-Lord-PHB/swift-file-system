@@ -137,7 +137,8 @@ package struct CopyItemHandler<ErrorStrategy: RecursiveCopyErrorStrategyProtocol
         to dstPath: FilePath,
         followSrcRootSymlink: Bool,
         options: CopyItemOptions,
-        errorStrategy: ErrorStrategy
+        errorStrategy: ErrorStrategy,
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction = { _ in .copy }
     ) throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
         var handler = Self(
             srcRootPath: srcPath,
@@ -146,7 +147,7 @@ package struct CopyItemHandler<ErrorStrategy: RecursiveCopyErrorStrategyProtocol
             options: options,
             errorStrategy: errorStrategy
         )
-        return try handler.perform()
+        return try handler.perform(onItem: onItem)
     }
 
 
@@ -173,13 +174,17 @@ enum RecursiveCopyAbortError: Error {
 
 extension CopyItemHandler {
 
-    package mutating func perform() throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
-        while copyStep() == .paused {}
+    package mutating func perform(
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction = { _ in .copy }
+    ) throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
+        while copyStep(onItem: onItem) == .paused {}
         return try reportResult()
     }
 
 
-    package mutating func copyStep() -> StepResult {
+    package mutating func copyStep(
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction = { _ in .copy }
+    ) -> StepResult {
 
         defer {
             switch self.state?.case {
@@ -191,7 +196,7 @@ extension CopyItemHandler {
         }
 
         do throws(RecursiveCopyAbortError) {
-            return try _copyStep()
+            return try _copyStep(onItem: onItem)
         } catch {
             abortCleanup(error)
         }
@@ -232,7 +237,9 @@ extension CopyItemHandler {
     }
 
 
-    fileprivate mutating func _copyStep() throws(RecursiveCopyAbortError) -> StepResult {
+    fileprivate mutating func _copyStep(
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction
+    ) throws(RecursiveCopyAbortError) -> StepResult {
 
         switch self.state.take() {
 
@@ -250,6 +257,16 @@ extension CopyItemHandler {
                 // through the handle it opens of it, or by name where it reads it by name
                 guard let rootBasicInfo = try readSrcBasicInfo(forItemAt: resolveItemName(.copyRoot, relativeTo: .src(nil))) else {
                     try errorCollector.abort()
+                }
+
+                switch onItem(.init(relativePath: .init(root: nil), type: rootBasicInfo.type)) {
+                    case .copy:
+                        break
+                    case .skip:
+                        self.state = .ended()
+                        return .completed
+                    case .abort:
+                        try errorCollector.abort()
                 }
 
                 var context = CopyContext()
@@ -276,7 +293,7 @@ extension CopyItemHandler {
 
             case .copying(var context):
                 self.state = .copying()
-                try _copyContextStep(&context)
+                try _copyContextStep(&context, onItem: onItem)
                 if context.isEmpty {
                     self.state = .ended()
                     return .completed
@@ -297,9 +314,12 @@ extension CopyItemHandler {
     }
 
 
-    fileprivate mutating func _copyContextStep(_ context: inout CopyContext) throws(RecursiveCopyAbortError) {
+    fileprivate mutating func _copyContextStep(
+        _ context: inout CopyContext,
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction
+    ) throws(RecursiveCopyAbortError) {
         if context.dirContext != nil {
-            try copyDirectoryRecursiveStep(context: &context)
+            try copyDirectoryRecursiveStep(context: &context, onItem: onItem)
         } else if context.itemContext != nil {
             try copyItemStep(context: &context)
         } else {

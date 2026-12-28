@@ -407,6 +407,37 @@ extension ResourceLifetimeTests.OperationLeakTests {
 
 
     @Test
+    func `Copy skipped or aborted by item callback does not leak resources`() throws {
+
+        let src = try workspace.makeFixture(
+            at: "src",
+            [
+                "file.txt": .file(contents: "file"),
+                "skipped-dir": [
+                    "inner.txt": .file(contents: "inner"),
+                ],
+                "sub": [
+                    "deep": [
+                        "nested.txt": .file(contents: "nested"),
+                    ],
+                ],
+            ]
+        )
+        let dst = workspace.path("dst")
+
+        try LeakChecker.expectNoLeak {
+            try fileSystem.copyItem(at: src, to: dst) { item in
+                if item.name == "skipped-dir" { return .skip }
+                if item.relativePath == "sub/deep" { return .abort }
+                return .copy
+            }
+            try fileSystem.removeItem(at: dst)
+        }
+
+    }
+
+
+    @Test
     func `Move does not leak resources`() throws {
 
         let file = try workspace.makeFile(at: "file-a.txt", contents: "contents")

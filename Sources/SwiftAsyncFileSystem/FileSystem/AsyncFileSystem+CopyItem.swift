@@ -12,7 +12,8 @@ extension AsyncFileSystem {
         to dstPath: FilePath,
         followSrcRootSymlink: Bool = false,
         options: CopyItemOptions = .init(),
-        errorStrategy: ErrorStrategy = .collectAndThrow
+        errorStrategy: ErrorStrategy = .collectAndThrow,
+        onItem: (RecursiveCopyItem) -> RecursiveCopyItemAction = { _ in .copy }
     ) async throws(ErrorStrategy.ThrowedError) -> ErrorStrategy.Returned {
 
         do {
@@ -44,7 +45,7 @@ extension AsyncFileSystem {
                         let deadline = MonotonicInstant.now() + Self.defaultMultiStepExecTimeSlice
                         var result: CopyItemHandler<ErrorStrategy>.StepResult
                         repeat {
-                            result = handler.copyStep()
+                            result = handler.copyStep(onItem: onItem)
                         } while result == .paused && MonotonicInstant.now() < deadline
                         return result
                     }

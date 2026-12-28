@@ -19,6 +19,8 @@ The synchronous module SwiftFileSystem and the asynchronous module SwiftAsyncFil
 - ``CopyItemOptions``
 - ``MetadataCopyOptions``
 - ``ExistingTargetOption``
+- ``RecursiveCopyItem``
+- ``RecursiveCopyItemAction``
 
 ### Handling the Errors of a Recursive Copy
 

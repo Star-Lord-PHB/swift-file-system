@@ -68,6 +68,8 @@ Documented in SwiftFileSystemCommon.
 - ``CopyItemOptions``
 - ``MetadataCopyOptions``
 - ``ExistingTargetOption``
+- ``RecursiveCopyItem``
+- ``RecursiveCopyItemAction``
 - ``RecursiveCopyErrorStrategyProtocol``
 - ``RecursiveCopyAbortOnErrorStrategy``
 - ``RecursiveCopyCollectAndThrowStrategy``

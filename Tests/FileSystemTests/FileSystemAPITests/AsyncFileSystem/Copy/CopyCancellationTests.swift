@@ -65,4 +65,23 @@ extension AsyncFileSystemAPITests.CopyTests.CopyCancellationTests {
 
     }
 
+
+    @Test
+    func `Pre-cancelled copy does not invoke the item callback`() async throws {
+
+        let src = try workspace.makeFile(at: "src", contents: "src contents")
+        let dst = workspace.path("dst")
+        let asyncFileSystem = self.asyncFileSystem
+
+        await Support.expectPreCancelled {
+            try await asyncFileSystem.copyItem(at: src, to: dst) { _ in
+                Issue.record("onItem must not execute when task is already cancelled")
+                return .copy
+            }
+        }
+
+        try Support.expectItemNotExistNoFollow(at: dst)
+
+    }
+
 }

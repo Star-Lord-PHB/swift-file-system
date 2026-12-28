@@ -1,10 +1,10 @@
 # Recursive Copy
 
-How `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` copies a file, a symbolic link or a whole directory tree, and how its arguments shape the result.
+How `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:onItem:)` copies a file, a symbolic link or a whole directory tree, and how its arguments shape the result.
 
 ## Overview
 
-`copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` copies the item at the source path to the destination path. The source can be a file, a symbolic link or a directory. A directory is copied with everything below it.
+`copyItem(at:to:followSrcRootSymlink:options:errorStrategy:onItem:)` copies the item at the source path to the destination path. The source can be a file, a symbolic link or a directory. A directory is copied with everything below it.
 
 The destination path names the copy itself, and its parent directory must already exist. For example, copying the directory `photos` to `backup/photos` creates `backup/photos`. When `backup` does not exist, nothing is copied.
 
@@ -12,11 +12,12 @@ The copy checks whether the destination is the source directory or a directory i
 
 `FileSystem` copies synchronously, and its copy cannot be cancelled. `AsyncFileSystem` copies asynchronously in short steps, and stops when its task is cancelled (see [Cancellation](<doc:#Cancellation>)). Otherwise the two copy in the same way.
 
-Three arguments shape a copy:
+Four arguments shape a copy:
 
 - `followSrcRootSymlink` says whether a source that is a symbolic link is copied as the item it leads to. By default, it is copied as a link. Links inside a copied directory are always copied as links (see [Symbolic Links](<doc:#Symbolic-Links>)).
 - `options` is a ``CopyItemOptions``. It says what happens to items already at the destination, and selects the metadata that goes with each item. By default, the copy replaces existing items and merges directories, and copies the metadata in ``MetadataCopyOptions/default``.
 - `errorStrategy` decides what happens when an item fails, and what the call returns or throws. The default, ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``, copies everything it can. It throws once at the end if anything failed, even when only some metadata could not be copied. To ignore the failures of some steps, such as copying metadata, use ``RecursiveCopyErrorStrategyProtocol/collectAndThrow(ignoringErrorsOf:)``.
+- `onItem` is a closure called once for each encountered item, starting with the root item. It returns a ``RecursiveCopyItemAction`` to copy the item, skip it without error, or stop the copy early (see [Filtering and Stopping Early](<doc:#Filtering-and-Stopping-Early>)). By default, every item is copied.
 
 Items show up at the destination in two ways:
 
@@ -30,6 +31,7 @@ The sections below cover each part of a copy:
 - [Supported Item Types](<doc:#Supported-Item-Types>) and [Symbolic Links](<doc:#Symbolic-Links>) say which items are copied, and how.
 - [Existing Destination Items](<doc:#Existing-Destination-Items>) says what happens to items already at the destination.
 - [Copying a Directory into Itself](<doc:#Copying-a-Directory-into-Itself>) says what happens when the destination is the source directory, or one of the two is inside the other.
+- [Filtering and Stopping Early](<doc:#Filtering-and-Stopping-Early>) says how `onItem` inspects items, skips them, or stops the copy early.
 - [Metadata](<doc:#Metadata>) says what goes with each item, such as its times, permissions and owner.
 - [Windows Alternate Data Streams](<doc:#Windows-Alternate-Data-Streams>) and [Source Access Time](<doc:#Source-Access-Time>) cover two more options.
 - [Error Handling](<doc:#Error-Handling>), [Error Strategies](<doc:#Error-Strategies>) and [Cancellation](<doc:#Cancellation>) say what happens when something fails or the copy is stopped.
@@ -128,6 +130,24 @@ These reports go to the error strategy like any other failure. With the default 
 Only directories are compared. A file or a symbolic link copied onto itself is handled like any other existing item. With ``ExistingTargetOption/overwrite``, it is replaced by a copy of itself. On Windows, FAT and exFAT volumes refuse this, and so may network shares. The item is then reported with ``RecursiveCopyResult/ItemOperation/copyContents`` and stays as it is.
 
 The copy tells directories apart by the file IDs that their volume reports, which are the inode numbers on POSIX platforms. When a volume reports no file ID for a directory, or the copy cannot read its file ID, the copy has nothing to compare. It then goes on as if the directories were different.
+
+## Filtering and Stopping Early
+
+The `onItem` closure runs once for each item the copy encounters, starting with the root item and then each entry inside copied directories. It receives a ``RecursiveCopyItem`` with the item's ``RecursiveCopyItem/relativePath`` (empty for the root item), ``RecursiveCopyItem/type``, ``RecursiveCopyItem/isRoot`` and ``RecursiveCopyItem/name`` (`nil` for the root item). It returns a ``RecursiveCopyItemAction``:
+
+- ``RecursiveCopyItemAction/copy`` copies the item as usual.
+- ``RecursiveCopyItemAction/skip`` leaves the item out without reporting an error. For a directory, the copy does not create or enter it, and none of its entries are visited or copied. For the root item, the copy ends immediately without touching the destination.
+- ``RecursiveCopyItemAction/abort`` stops the copy early without reporting an error. The current item is not copied, and the copy is not marked as cancelled.
+
+For the root item, the copy first resolves `srcPath` when `followSrcRootSymlink` is `true` and reads its basic type. If that fails, the copy stops with a ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` report and does not call `onItem`. Otherwise, `onItem` runs before the copy checks the destination or opens the item's contents, also when the root has an unsupported type.
+
+For an entry inside a directory, `onItem` runs as soon as directory enumeration yields the entry, before any other check or read on it. Skipping an entry therefore avoids reading its metadata and avoids reporting errors on it, such as an unsupported item type, an unreadable file, an unenterable directory, or a subdirectory that is the destination of the copy. An entry whose type directory enumeration itself could not determine is reported as ``RecursiveCopyResult/ItemOperation/getSrcMetadata`` and is not passed to `onItem`.
+
+> Attention: Because `onItem` also runs for the root item, filters that check ``RecursiveCopyItem/name`` or ``RecursiveCopyItem/relativePath`` (for example, skipping names starting with `.`) can match the root item unless they check ``RecursiveCopyItem/isRoot`` first.
+
+When `onItem` returns ``RecursiveCopyItemAction/abort``, the destination is cleaned up like any other early stop (see [Error Handling](<doc:#Error-Handling>)). In-progress directories get their permissions restored or written best effort, and read source items get their access times set back when ``CopyItemOptions/preserveSrcAccessTime`` is `true`. Because stopping via `onItem` is not a cancellation, ``RecursiveCopyResult/operationCancelled`` stays `false`. Any errors collected before that point are still passed to `errorStrategy`.
+
+In `AsyncFileSystem`, `onItem` is a synchronous closure executed on the executor of the file system. When the task is already cancelled before the copy starts, `onItem` is not called.
 
 ## Metadata
 
@@ -416,7 +436,7 @@ A directory with a `copyContents` error may be missing or incomplete. If the cop
 
 Most failures affect only their own item. The error strategy can stop the copy at any failure. A failure that leaves out the root item stops it whatever the strategy decides, for example because the source does not exist. Nothing else is left to copy then. The strategy still decides whether the failure is collected. When the strategy ignores the failures of its step, the copy ends without an error, although nothing was copied.
 
-A copy can stop early in three ways. It stops at the failure above, when the error strategy aborts it, or when it is cancelled (see [Cancellation](<doc:#Cancellation>)). It does not remove what it has already copied. The destination is then left like this:
+A copy can stop early in four ways. It stops at the root failure above, when the error strategy aborts it, when `onItem` returns ``RecursiveCopyItemAction/abort``, or when it is cancelled (see [Cancellation](<doc:#Cancellation>)). It does not remove what it has already copied. The destination is then left like this:
 
 - Items already copied stay.
 - The copy removes the temporary item of the file or symbolic link in progress. An existing item at its destination stays as it was. On POSIX platforms, an abort while writing the flags of a file or link is the exception. That item is already in place, so it stays (see [File Flags and Attributes](<doc:#File-Flags-and-Attributes>)).
@@ -426,7 +446,7 @@ A copy can stop early in three ways. It stops at the failure above, when the err
 
 ## Error Strategies
 
-The `errorStrategy` argument of `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:)` decides two things. It decides what the copy does with each failure, and what the copy returns or throws at the end. Without this argument, `FileSystem` and `AsyncFileSystem` use ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``.
+The `errorStrategy` argument of `copyItem(at:to:followSrcRootSymlink:options:errorStrategy:onItem:)` decides two things. It decides what the copy does with each failure, and what the copy returns or throws at the end. Without this argument, `FileSystem` and `AsyncFileSystem` use ``RecursiveCopyErrorStrategyProtocol/collectAndThrow``.
 
 For each failure, the copy calls ``RecursiveCopyErrorStrategyProtocol/handleError(_:)`` with its ``RecursiveCopyResult/SingleItemError``. The strategy answers with two flags. When `collectError` is `true`, the error goes into the result. When `abort` is `true`, the copy stops and cleans up as described in [Error Handling](<doc:#Error-Handling>).
 
