@@ -67,6 +67,19 @@ extension AsyncFileSystemAPITests.BasicForwardingTests {
 
 
     @Test
+    func `createFile forwards RawSpan content`() async throws {
+
+        let path = try workspace.makeFile(at: "file", contents: "old content")
+        let newContent = ByteBuffer("new raw span content".utf8)
+
+        try await asyncFileSystem.createFile(at: path, replaceExisting: true, contents: newContent.bytes)
+
+        #expect(try Data(contentsOf: URL(filePath: path.string)) == Data(newContent))
+
+    }
+
+
+    @Test
     func `createFile passes through the existing-item error`() async throws {
 
         let path = try workspace.makeFile(at: "file", contents: "old content")

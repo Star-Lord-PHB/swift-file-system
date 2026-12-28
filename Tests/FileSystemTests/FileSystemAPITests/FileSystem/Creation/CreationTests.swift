@@ -166,6 +166,41 @@ extension FileSystemAPITests.CreationTests {
 
 
     @Test
+    func `Creates a file with RawSpan content`() throws {
+
+        let path = workspace.path("file")
+        let content = ByteBuffer("Hello, RawSpan!".utf8)
+
+        try fileSystem.createFile(at: path, contents: content.bytes)
+
+        let metadata = try Support.ItemMetadata.capture(at: path)
+        #expect(metadata.type == .typeRegular)
+        #expect(metadata.size == UInt64(content.count))
+        #expect(try Data(contentsOf: URL(filePath: path.string)) == Data(content))
+
+    }
+
+
+    @Test
+    func `Creates an empty file with explicit nil or empty RawSpan contents`() throws {
+
+        let nilPath = workspace.path("nil-contents")
+        let emptySpanPath = workspace.path("empty-span-contents")
+
+        try fileSystem.createFile(at: nilPath, contents: nil)
+        try fileSystem.createFile(at: emptySpanPath, contents: RawSpan())
+
+        for path in [nilPath, emptySpanPath] {
+            let metadata = try Support.ItemMetadata.capture(at: path)
+            #expect(metadata.type == .typeRegular)
+            #expect(metadata.size == 0)
+            #expect(try Data(contentsOf: URL(filePath: path.string)).isEmpty)
+        }
+
+    }
+
+
+    @Test
     func `Replace option creates missing file`() throws {
 
         let path = workspace.path("file")

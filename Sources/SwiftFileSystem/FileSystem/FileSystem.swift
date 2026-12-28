@@ -39,7 +39,7 @@ extension FileSystem {
     }
 
 
-    public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: FilePermissions? = nil, contents: ByteBuffer? = nil) throws(PlatformError) {
+    public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: FilePermissions? = nil, contents: RawSpan? = nil) throws(PlatformError) {
 
         let handle = try catchLowLevelError(operation: .createFile(path)) { () throws(LowLevelError) in 
             try UnsafeSystemHandle.open(
@@ -58,9 +58,7 @@ extension FileSystem {
 
         do {
             if let contents {
-                try contents.withUnsafeBytes { (ptr) throws(LowLevelError) in 
-                    _ = try handle.write(contentsOf: ptr)
-                }
+                _ = try handle.write(contentsOf: contents)
             }
             try handle.close()
         } catch {
@@ -72,7 +70,7 @@ extension FileSystem {
 
     #if canImport(WinSDK)
 
-    public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: WindowsRawSecurityDescriptor.View, contents: ByteBuffer? = nil) throws(PlatformError) {
+    public func createFile(at path: FilePath, replaceExisting: Bool = false, permissions: WindowsRawSecurityDescriptor.View, contents: RawSpan? = nil) throws(PlatformError) {
 
         let handle = try catchLowLevelError(operation: .createFile(path)) { () throws(LowLevelError) in 
             try UnsafeSystemHandle.open(
@@ -89,9 +87,7 @@ extension FileSystem {
 
         do {
             if let contents {
-                try contents.withUnsafeBytes { (ptr) throws(LowLevelError) in 
-                    _ = try handle.write(contentsOf: ptr)
-                }
+                _ = try handle.write(contentsOf: contents)
             }
             try handle.close()
         } catch {

@@ -29,7 +29,7 @@ public protocol FileSystemProtocol: Sendable {
     /// - Attention: Windows does not support Posix style permissions directly, so this API will try to map
     ///              the Posix permissions to Windows DACL with best effort. If more fine-grained control is 
     ///              required, use the overloads that accept Windows security descriptors.
-    func createFile(at path: FilePath, replaceExisting: Bool, permissions: FilePermissions?, contents: ByteBuffer?) throws(PlatformError)
+    func createFile(at path: FilePath, replaceExisting: Bool, permissions: FilePermissions?, contents: RawSpan?) throws(PlatformError)
 
     /// Creates a new directory at the specified path.
     /// - Parameters:
@@ -62,7 +62,7 @@ public protocol FileSystemProtocol: Sendable {
     ///   - permissions: The security descriptor specifying the permissions for the new file, ignored if
     ///                  there is an existing file.
     ///   - contents: The content to write to the new file, or `nil` for an empty file.
-    func createFile(at path: FilePath, replaceExisting: Bool, permissions: WindowsRawSecurityDescriptor.View, contents: ByteBuffer?) throws(PlatformError)
+    func createFile(at path: FilePath, replaceExisting: Bool, permissions: WindowsRawSecurityDescriptor.View, contents: RawSpan?) throws(PlatformError)
 
     /// Creates a new directory at the specified path.
     /// - Parameters:
@@ -507,6 +507,30 @@ public protocol FileSystemProtocol: Sendable {
 
 extension FileSystemProtocol {
 
+    /// Creates a new file at the specified path.
+    /// - Parameters:
+    ///   - path: The path to create the new file.
+    ///   - replaceExisting: Whether to replace the existing file if there is one.
+    ///   - permissions: The permissions for the new file, or `nil` to use the default permissions, 
+    ///                  ignored if there is an existing file.
+    ///   - contents: The content to write to the new file.
+    /// 
+    /// The default permissions being used when `permissions` is not specified are `0o644` for Posix
+    /// and inheriting from parent directory for Windows.
+    /// 
+    /// - Attention: Windows does not support Posix style permissions directly, so this API will try to map
+    ///              the Posix permissions to Windows DACL with best effort. If more fine-grained control is 
+    ///              required, use the overloads that accept Windows security descriptors.
+    public func createFile(
+        at path: FilePath,
+        replaceExisting: Bool = false,
+        permissions: FilePermissions? = nil,
+        contents: ByteBuffer
+    ) throws(PlatformError) {
+        try createFile(at: path, replaceExisting: replaceExisting, permissions: permissions, contents: contents.bytes)
+    }
+
+
     /// Sets the value of an extended attribute of the item at the specified path, creating or replacing it.
     /// - Parameters:
     ///   - path: The path to the item to update.
@@ -536,14 +560,48 @@ extension FileSystemProtocol {
     ///   - replaceExisting: Whether to replace the existing file if there is one.
     ///   - permissions: The security descriptor specifying the permissions for the new file, ignored if
     ///                  there is an existing file.
+    ///   - contents: The content to write to the new file.
+    public func createFile(
+        at path: FilePath,
+        replaceExisting: Bool = false,
+        permissions: WindowsRawSecurityDescriptor.View,
+        contents: ByteBuffer
+    ) throws(PlatformError) {
+        try createFile(at: path, replaceExisting: replaceExisting, permissions: permissions, contents: contents.bytes)
+    }
+
+
+    /// Creates a new file at the specified path.
+    /// - Parameters:
+    ///   - path: The path to create the new file.
+    ///   - replaceExisting: Whether to replace the existing file if there is one.
+    ///   - permissions: The security descriptor specifying the permissions for the new file, ignored if
+    ///                  there is an existing file.
     ///   - contents: The content to write to the new file, or `nil` for an empty file.
     public func createFile(
         at path: FilePath, 
         replaceExisting: Bool = false, 
         permissions: borrowing WindowsRawSecurityDescriptor, 
-        contents: ByteBuffer? = nil
+        contents: RawSpan? = nil
     ) throws(PlatformError) {
         try createFile(at: path, replaceExisting: replaceExisting, permissions: permissions.view, contents: contents)
+    }
+
+
+    /// Creates a new file at the specified path.
+    /// - Parameters:
+    ///   - path: The path to create the new file.
+    ///   - replaceExisting: Whether to replace the existing file if there is one.
+    ///   - permissions: The security descriptor specifying the permissions for the new file, ignored if
+    ///                  there is an existing file.
+    ///   - contents: The content to write to the new file.
+    public func createFile(
+        at path: FilePath,
+        replaceExisting: Bool = false,
+        permissions: borrowing WindowsRawSecurityDescriptor,
+        contents: ByteBuffer
+    ) throws(PlatformError) {
+        try createFile(at: path, replaceExisting: replaceExisting, permissions: permissions.view, contents: contents.bytes)
     }
 
 

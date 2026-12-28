@@ -49,7 +49,7 @@ extension AsyncFileSystem {
         at path: FilePath,
         replaceExisting: Bool = false,
         permissions: FilePermissions? = nil,
-        contents: ByteBuffer? = nil
+        contents: RawSpan? = nil
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.createFile(at: path, replaceExisting: replaceExisting, permissions: permissions, contents: contents)
@@ -76,7 +76,7 @@ extension AsyncFileSystem {
         at path: FilePath,
         replaceExisting: Bool = false,
         permissions: WindowsRawSecurityDescriptor.View,
-        contents: ByteBuffer? = nil
+        contents: RawSpan? = nil
     ) async throws(PlatformError) {
         return try await executor.runCancellable { () throws(PlatformError) in
             try fileSystem.createFile(at: path, replaceExisting: replaceExisting, permissions: permissions, contents: contents)

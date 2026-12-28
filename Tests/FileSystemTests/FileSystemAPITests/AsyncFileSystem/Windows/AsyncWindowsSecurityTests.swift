@@ -1,5 +1,6 @@
 #if canImport(WinSDK)
 
+import Foundation
 import PlatformCLib
 import Testing
 import SwiftFileSystem
@@ -116,6 +117,29 @@ extension AsyncFileSystemAPITests.WindowsSecurityForwardingTests {
         try await asyncFileSystem.createFile(at: path, permissions: security)
 
         try expectSampleTargetSecurity(at: path)
+
+    }
+
+
+    @Test
+    func `createFile forwards security descriptor with RawSpan and ByteBuffer contents`() async throws {
+
+        let security = Self.makeSampleTargetSecurityDescriptor()
+        let content = ByteBuffer("async windows content".utf8)
+        let ownedSpanPath = workspace.path("owned-span")
+        let ownedBufferPath = workspace.path("owned-buffer")
+        let viewSpanPath = workspace.path("view-span")
+        let viewBufferPath = workspace.path("view-buffer")
+
+        try await asyncFileSystem.createFile(at: ownedSpanPath, permissions: security, contents: content.bytes)
+        try await asyncFileSystem.createFile(at: ownedBufferPath, permissions: security, contents: content)
+        try await asyncFileSystem.createFile(at: viewSpanPath, permissions: security.view, contents: content.bytes)
+        try await asyncFileSystem.createFile(at: viewBufferPath, permissions: security.view, contents: content)
+
+        for path in [ownedSpanPath, ownedBufferPath, viewSpanPath, viewBufferPath] {
+            try expectSampleTargetSecurity(at: path)
+            #expect(try Data(contentsOf: URL(filePath: path.string)) == Data(content))
+        }
 
     }
 

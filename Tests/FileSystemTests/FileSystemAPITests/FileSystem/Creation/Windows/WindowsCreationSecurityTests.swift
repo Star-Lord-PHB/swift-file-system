@@ -1,5 +1,6 @@
 #if canImport(WinSDK)
 
+import Foundation
 import PlatformCLib
 import Testing
 import SwiftFileSystem
@@ -132,14 +133,41 @@ extension FileSystemAPITests.CreationTests.WindowsSecurityTests {
 
         let path = workspace.path("file")
         let security = makeSampleTargetSecurityDescriptor()
+        let content = ByteBuffer("content".utf8)
 
         try fileSystem.createFile(
             at: path,
             permissions: security,
-            contents: ByteBuffer("content".utf8)
+            contents: content
         )
 
         try expectSampleTargetSecurity(at: path)
+        #expect(try Data(contentsOf: URL(filePath: path.string)) == Data(content))
+
+    }
+
+
+    @Test
+    func `Protected file DACL accepts RawSpan and descriptor view overloads`() throws {
+
+        let security = makeSampleTargetSecurityDescriptor()
+        let content = ByteBuffer("span content".utf8)
+        let ownedSpanPath = workspace.path("owned-span")
+        let viewSpanPath = workspace.path("view-span")
+        let viewBufferPath = workspace.path("view-buffer")
+        let viewNilPath = workspace.path("view-nil")
+
+        try fileSystem.createFile(at: ownedSpanPath, permissions: security, contents: content.bytes)
+        try fileSystem.createFile(at: viewSpanPath, permissions: security.view, contents: content.bytes)
+        try fileSystem.createFile(at: viewBufferPath, permissions: security.view, contents: content)
+        try fileSystem.createFile(at: viewNilPath, permissions: security.view, contents: nil)
+
+        for path in [ownedSpanPath, viewSpanPath, viewBufferPath] {
+            try expectSampleTargetSecurity(at: path)
+            #expect(try Data(contentsOf: URL(filePath: path.string)) == Data(content))
+        }
+        try expectSampleTargetSecurity(at: viewNilPath)
+        #expect(try Data(contentsOf: URL(filePath: viewNilPath.string)).isEmpty)
 
     }
 
