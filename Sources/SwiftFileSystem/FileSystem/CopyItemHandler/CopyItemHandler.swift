@@ -151,9 +151,9 @@ package struct CopyItemHandler<ErrorStrategy: RecursiveCopyErrorStrategyProtocol
     }
 
 
-    func checkCancellationRequest() throws(RecursiveCopyAbortError) {
+    mutating func checkCancellationRequest() throws(RecursiveCopyAbortError) {
         if cancellationToken.isCancelled {
-            throw .cancelled
+            try errorCollector.abort(cancelled: true)
         }
     }
 
@@ -488,11 +488,12 @@ extension CopyItemHandler {
 
         /// Aborts without registering a new item error: for use where the error has already been
         /// reported through ``handleError(_:operation:)`` but the copy cannot continue regardless of
-        /// what the strategy decided, or where the copy is to end with nothing to report.
-        mutating func abort() throws(RecursiveCopyAbortError) -> Never {
+        /// what the strategy decided, where the copy is to end with nothing to report, or when
+        /// cancellation is requested (`cancelled: true`).
+        mutating func abort(cancelled: Bool = false) throws(RecursiveCopyAbortError) -> Never {
             assert(aborted == false, "Should not abort after aborted")
             aborted = true
-            throw .errorAborted
+            throw cancelled ? .cancelled : .errorAborted
         }
 
 
