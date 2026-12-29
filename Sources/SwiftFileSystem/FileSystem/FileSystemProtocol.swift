@@ -127,8 +127,7 @@ public protocol FileSystemProtocol: Sendable {
     ///   item of another kind never replace each other.
     /// - A file or link is built under a temporary name and then renamed into place, so its contents never show up half
     ///   copied.
-    /// - By default, each item takes most of its metadata from its source, but not its owner and group. On Linux and
-    ///   Android, it gets no extended attributes either.
+    /// - By default, each item takes most of its metadata from its source, but not its owner and group.
     /// - A failed item does not stop the copy, unless the error strategy aborts. Some failures at the root, such as a
     ///   source that does not exist, stop it anyway. The copy never removes what it has already copied.
     ///
