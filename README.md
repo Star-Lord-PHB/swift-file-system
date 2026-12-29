@@ -27,7 +27,8 @@ Where behavior can be made consistent across platforms, it is, but where it cann
 - File handles are split by capability, with handles for positional I/O, streaming I/O, appending and directories. Positional handles can also derive sequential views with independent cursors.
 - Extensibility through a low-level wrapper over the native file handle (`UnsafeSystemHandle`), on which the high-level APIs are built. You can use it to reach platform features the high-level APIs don't cover.
 - Span-based APIs that read into and write from caller-owned memory.
-- Recursive directory traversal with skip controls, recursive copy with configurable error strategies and platform-aware metadata preservation, and recursive removal.
+- Recursive directory traversal with skip controls, recursive copy with per-item filtering, configurable error strategies and platform-aware metadata preservation, and recursive removal.
+- Cross-platform extended attribute APIs for both path-based operations and file handles.
 - Additional APIs for account lookup and Windows effective access evaluation.
 
 
@@ -76,7 +77,7 @@ The API documentation of each module is hosted on the Swift Package Index:
 Add this package to the dependencies of your SPM project:
 
 ```swift
-.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.5.0"))
+.package(url: "https://github.com/Star-Lord-PHB/swift-file-system", .upToNextMinor(from: "0.6.0"))
 ```
 
 Add the module you need to your target's dependencies:
@@ -427,21 +428,21 @@ do {
     _ = try await fs.info(ofItemAt: "missing.txt")
 } catch {
     print(error.kind)         // Item not found
-    print(error.operation)    // fetchMeta(missing.txt)
+    print(error.operation)    // fetchFileInfo(missing.txt)
 }
 ```
 
-Match on `kind` to handle specific failures:
+Match directly on a `PlatformErrorKind` or use a `PlatformError.Matcher` (such as `.maybe(_:)` or `.systemCode(_:)`) to handle specific failures:
 
 ```swift
 let fs = AsyncFileSystem()
 
 do {
     try await fs.createFile(at: "file.txt", replaceExisting: false)
-} catch let error where error.kind == .alreadyExists {
+} catch .alreadyExists {
     print("File already exists")
-} catch let error where error.kind.maybe(.permissionDenied) {
-    // `maybe(_:)` also matches more general kinds that include it, such as
+} catch .maybe(.permissionDenied) {
+    // `.maybe(_:)` also matches more general kinds that include it, such as
     // `.windows.permissionDeniedOrIsADirectory`, reported on Windows when
     // the error could mean either
     print("No permission to create file")
@@ -548,6 +549,31 @@ let dacl = WindowsRawAcl(entries: [
 ])
 try await fs.setSecurityInfo(forItemAt: "private.txt", with: .init(dacl: .replace(dacl)))
 ```
+
+### Extended Attributes
+
+Extended attributes attach small name-value pairs to files, directories and symbolic links, and are available on both `AsyncFileSystem` and file handles. Use `.user(_:)` for portable user-space names: it adds the `user.` prefix automatically on Linux and Android and uses the name directly on Apple platforms and Windows.
+
+```swift
+let fs = AsyncFileSystem()
+
+try await fs.setExtendedAttribute(
+    forItemAt: "file.txt",
+    name: .user("com.example.tag"),
+    value: ByteBuffer("important".utf8)
+)
+
+if let value = try await fs.extendedAttribute(ofItemAt: "file.txt", name: .user("com.example.tag")) {
+    print(String(decoding: value, as: UTF8.self))    // important
+}
+
+let names = try await fs.extendedAttributeNames(ofItemAt: "file.txt")
+print(names)
+
+try await fs.removeExtendedAttribute(forItemAt: "file.txt", name: .user("com.example.tag"))
+```
+
+To read an attribute without allocating a `ByteBuffer`, use `withExtendedAttribute(ofItemAt:name:_:)` to inspect its bytes through a `RawSpan?`. Use `.raw(_:)` when you need a platform-native name directly (such as `"com.apple.quarantine"` on Apple platforms or `"security.selinux"` on Linux).
 
 ### Using the Synchronous Module
 
